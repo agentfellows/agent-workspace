@@ -26,7 +26,10 @@
 | Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 |
 | SSH join with Charm Wish (`ssh join.<host>` + one-time code), terminal + status line | `internal/relay` | RFC 0005; supersedes ADR 0007 for remote sessions |
 | Output filtering (OSC 52 etc.) and asciicast recording | `internal/relay` | RFC 0005 |
-| Internal Docker network, gateway inside it, egress proxy | `internal/sandbox`, `internal/gateway` | RFC 0006 (to write) |
+| Per-session internal network and edge (model forwarder, allow-list proxy, DNS) | `internal/sandbox`, `internal/edge` | [RFC 0006](../rfcs/0006-sandbox-network-policy.md) |
+| Allow-list syntax and validation (`network.allow`, `max_egress_mb`) | `internal/manifest` | RFC 0006 |
+| Network events (`network.allowed`, `network.blocked`, …) | `internal/edge` | RFC 0006 |
+| Evaluate hosted sandbox providers against RFC 0006 §10 criteria | — | RFC 0006 |
 | Gateway model/MCP policy | `internal/gateway` | RFC 0003 open questions |
 | OpenAI metering adapter | `internal/gateway` | RFC 0003 |
 | TLS for the gateway and relay | — | — |
