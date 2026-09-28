@@ -1,0 +1,241 @@
+// Package gateway is the reverse proxy between an agent harness and the model
+// provider. It swaps the participant's session token for the owner's
+// credential, meters usage, and enforces the session budget and expiry. The
+// harness is untrusted: all enforcement happens here, not in prompts.
+// See docs/rfcs/0003-model-gateway.md.
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kannandreams/agent-workspace/internal/ledger"
+)
+
+const source = "gateway"
+
+// DefaultUpstream is the Anthropic API.
+const DefaultUpstream = "https://api.anthropic.com"
+
+// Config configures a Gateway.
+type Config struct {
+	Upstream     *url.URL
+	UpstreamKey  string // owner's API key; never sent to the participant
+	SessionToken string // what the participant's harness presents
+	TokenBudget  int64  // 0 = unlimited
+	CostBudget   float64
+	ExpiresAt    time.Time // zero = never
+	Ledger       ledger.Writer
+	Now          func() time.Time
+}
+
+// Totals is cumulative metered usage.
+type Totals struct {
+	Requests int     `json:"requests"`
+	Tokens   int64   `json:"tokens"`
+	CostUSD  float64 `json:"cost_usd"`
+}
+
+// Consumed is the payload of a budget.consumed event.
+type Consumed struct {
+	Model        string  `json:"model"`
+	Usage        Usage   `json:"usage"`
+	Tokens       int64   `json:"tokens"`
+	CostUSD      float64 `json:"cost_usd"`
+	PriceUnknown bool    `json:"price_unknown,omitempty"`
+	Totals       Totals  `json:"totals"`
+}
+
+// Gateway is an http.Handler.
+type Gateway struct {
+	cfg   Config
+	proxy *httputil.ReverseProxy
+
+	mu        sync.Mutex
+	totals    Totals
+	exhausted bool
+}
+
+type ctxKey struct{}
+
+type reqInfo struct {
+	model   string
+	metered bool
+}
+
+// New builds a Gateway.
+func New(cfg Config) *Gateway {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	g := &Gateway{cfg: cfg}
+	g.proxy = &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(cfg.Upstream)
+			r.Out.Host = cfg.Upstream.Host
+			r.Out.Header.Del("Authorization")
+			r.Out.Header.Set("x-api-key", cfg.UpstreamKey)
+			// Let the transport negotiate and transparently decode gzip so the
+			// meter sees plain bytes.
+			r.Out.Header.Del("Accept-Encoding")
+		},
+		ModifyResponse: g.modifyResponse,
+		FlushInterval:  -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeError(w, http.StatusBadGateway, "api_error", "agent-workspace gateway: upstream error: "+err.Error())
+		},
+	}
+	return g
+}
+
+// Seed restores totals, e.g. when resuming a session from its ledger.
+func (g *Gateway) Seed(t Totals) {
+	g.mu.Lock()
+	g.totals = t
+	g.mu.Unlock()
+}
+
+// Totals returns current cumulative usage.
+func (g *Gateway) Totals() Totals {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.totals
+}
+
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !g.authorized(r) {
+		writeError(w, http.StatusUnauthorized, "authentication_error", "agent-workspace gateway: invalid session token")
+		return
+	}
+	if reason := g.blocked(); reason != "" {
+		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+		return
+	}
+
+	info := reqInfo{metered: r.Method == http.MethodPost && r.URL.Path == "/v1/messages"}
+	if info.metered {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: read body: "+err.Error())
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var req struct {
+			Model  string `json:"model"`
+			Stream bool   `json:"stream"`
+		}
+		_ = json.Unmarshal(body, &req)
+		info.model = req.Model
+		g.record(ledger.ModelRequest, map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)})
+	}
+	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
+}
+
+func (g *Gateway) authorized(r *http.Request) bool {
+	tok := r.Header.Get("x-api-key")
+	if tok == "" {
+		tok = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	return subtle.ConstantTimeCompare([]byte(tok), []byte(g.cfg.SessionToken)) == 1
+}
+
+// blocked returns a non-empty reason when no further requests may proceed.
+// Requests already in flight when the budget runs out are allowed to finish,
+// so a session can overshoot by at most its concurrent requests.
+func (g *Gateway) blocked() string {
+	if !g.cfg.ExpiresAt.IsZero() && !g.cfg.Now().Before(g.cfg.ExpiresAt) {
+		return "session expired"
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.cfg.TokenBudget > 0 && g.totals.Tokens >= g.cfg.TokenBudget {
+		return fmt.Sprintf("token budget exhausted (%d/%d)", g.totals.Tokens, g.cfg.TokenBudget)
+	}
+	if g.cfg.CostBudget > 0 && g.totals.CostUSD >= g.cfg.CostBudget {
+		return fmt.Sprintf("cost budget exhausted ($%.2f/$%.2f)", g.totals.CostUSD, g.cfg.CostBudget)
+	}
+	return ""
+}
+
+func (g *Gateway) modifyResponse(resp *http.Response) error {
+	info, _ := resp.Request.Context().Value(ctxKey{}).(reqInfo)
+	if !info.metered || resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
+	resp.Body = newMeter(resp.Body, sse, func(model string, u Usage) {
+		if model == "" {
+			model = info.model
+		}
+		g.consume(model, u)
+	})
+	return nil
+}
+
+func (g *Gateway) consume(model string, u Usage) {
+	cost, known := Cost(model, u)
+	tokens := u.BudgetTokens()
+
+	g.mu.Lock()
+	g.totals.Requests++
+	g.totals.Tokens += tokens
+	g.totals.CostUSD += cost
+	totals := g.totals
+	newlyExhausted := !g.exhausted &&
+		((g.cfg.TokenBudget > 0 && totals.Tokens >= g.cfg.TokenBudget) ||
+			(g.cfg.CostBudget > 0 && totals.CostUSD >= g.cfg.CostBudget))
+	if newlyExhausted {
+		g.exhausted = true
+	}
+	g.mu.Unlock()
+
+	g.record(ledger.BudgetConsumed, Consumed{
+		Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, Totals: totals,
+	})
+	if newlyExhausted {
+		g.record(ledger.BudgetExhausted, totals)
+	}
+}
+
+func (g *Gateway) record(typ string, data any) {
+	if g.cfg.Ledger != nil {
+		_, _ = g.cfg.Ledger.Append(source, typ, data)
+	}
+}
+
+// writeError replies in the Messages API error shape so harnesses surface the
+// message to the participant.
+func writeError(w http.ResponseWriter, status int, typ, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"type":  "error",
+		"error": map[string]string{"type": typ, "message": msg},
+	})
+}
+
+// TotalsFromLedger recomputes totals from budget.consumed events.
+func TotalsFromLedger(evs []ledger.Event) Totals {
+	var t Totals
+	for _, ev := range evs {
+		if ev.Type != ledger.BudgetConsumed {
+			continue
+		}
+		var c Consumed
+		if ev.Decode(&c) == nil {
+			t = c.Totals
+		}
+	}
+	return t
+}

@@ -1,0 +1,12 @@
+# Smallest useful session: an empty workspace, Claude Code, a $1 budget.
+# Try it without Docker:  aw run -f examples/manifests/hello.yaml --sandbox=none
+version: 1
+name: hello
+duration: 15m
+
+agent:
+  harnesses: [claude-code]
+
+budget:
+  tokens: 200000
+  cost_usd: 1.00

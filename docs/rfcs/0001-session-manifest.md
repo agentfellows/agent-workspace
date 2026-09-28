@@ -1,0 +1,110 @@
+# RFC 0001: Session manifest
+
+- **Status:** Accepted · partially implemented (M0)
+- **Created:** 2026-09-26
+- **Component:** `internal/manifest`
+- **Related:** [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [RFC 0003](0003-model-gateway.md)
+
+## Summary
+
+A session is fully described by a YAML **manifest**: workspace, allowed harnesses, budget,
+and filesystem, network, tool and git policies. The same manifest always produces the same
+environment. The manifest is the contract between the owner and every component.
+
+## Motivation
+
+- **Reproducibility:** every participant given the same template must get an identical environment.
+- **Reviewability:** the rules a participant worked under are an artifact you can read, diff
+  and attach to evidence.
+- **Decoupling:** components read the slice of the manifest they enforce and don't call each other.
+
+## Design
+
+### Schema (version 1)
+
+```yaml
+version: 1                        # required; only 1 is accepted
+name: debug-checkout-service      # required
+duration: 75m                     # required; Go duration; clock starts when the harness starts
+
+workspace:
+  repository: https://github.com/acme/checkout-service   # git URL or local path; empty = empty dir
+  commit: 918af23                 # optional pin; default branch head if empty
+  image: agent-workspace/claude-code:latest   # default shown
+  setup: ["npm ci"]               # run in /workspace before the clock starts
+
+agent:
+  harnesses: [claude-code]        # default [claude-code]; known: claude-code, codex, opencode, gemini-cli
+  model: claude-sonnet-5          # optional pin
+
+budget:                           # 0 or omitted = unlimited
+  tokens: 250000                  # counted as defined in RFC 0003
+  cost_usd: 5.00
+
+filesystem:
+  writable: [/workspace]          # default
+  denied: [~/.ssh, ~/.aws]
+
+network:
+  egress: deny                    # deny (default) | allow
+  allow: [registry.npmjs.org]     # only with egress: deny
+
+tools:
+  shell: true
+  browser: false
+  mcp:
+    allow: [documentation]
+
+git:
+  push: false
+
+observers:
+  live: true                      # default true
+  record: true                    # default true
+```
+
+### Parsing rules
+
+- **Strict:** unknown keys are errors (catches typos like `budgte:`).
+- **Complete errors:** validation reports every problem at once, not just the first.
+- **Defaults** are applied before validation (`ApplyDefaults`), so every component sees
+  explicit values.
+
+### Enforcement map
+
+| Field | Enforced by | M0 |
+|---|---|---|
+| `duration` | gateway (reject) + control plane (destroy sandbox) | ✅ |
+| `workspace.*` | control plane + sandbox | ✅ |
+| `agent.harnesses` | control plane (only listed harnesses can be launched) | ✅ |
+| `agent.model` | gateway request policy | ❌ recorded as `policy.unenforced` |
+| `budget.*` | gateway | ✅ |
+| `filesystem.*` | sandbox mount boundary | ✅ docker (only `/workspace` is mounted) · ❌ none |
+| `network.*` | sandbox network + egress proxy | ❌ M1 |
+| `tools.shell` / `tools.browser` | sandbox image | ❌ M1 |
+| `tools.mcp.allow` | gateway / harness config injection | ❌ M1 |
+| `git.push` | no git credentials in the sandbox | ✅ by construction |
+| `observers.*` | control plane / relay | recorded; relay in M1 |
+
+## Alternatives considered
+
+- **Flags only:** not reviewable, not reproducible across participants.
+- **JSON:** fine for machines, worse for people writing challenge configs. The schema is
+  JSON-compatible if an API needs it.
+- **CUE/Jsonnet:** more power than needed now. Can be layered on to *generate* manifests.
+
+## Security considerations
+
+The manifest is written by the owner and trusted. It's never read from inside the sandbox.
+A participant can't alter it: it's loaded once, before the sandbox exists.
+
+## Open questions
+
+- Should the harness list allow per-harness model pins (e.g. Codex → an OpenAI model)?
+- How are hidden tests attached? Probably an application-layer extension, not core schema.
+- Do we sign manifests so evidence can prove which rules were in force?
+
+## Implementation status
+
+M0: full schema parsing, defaults and validation (`internal/manifest`). Enforcement as in
+the table above.

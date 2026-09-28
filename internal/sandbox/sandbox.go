@@ -1,0 +1,71 @@
+// Package sandbox provisions the isolated workspace a participant's harness
+// runs in. M0 ships a Docker implementation driven through the docker CLI and
+// an unisolated "none" implementation for local experiments.
+// See docs/decisions/0005-docker-cli-sandbox-for-m0.md.
+package sandbox
+
+import (
+	"context"
+	"fmt"
+	"io"
+)
+
+// Spec describes a workspace to provision.
+type Spec struct {
+	SessionID string
+	Image     string
+	// HostDir is the prepared workspace on the host, mounted at /workspace.
+	HostDir string
+	// Env is the complete harness environment added on top of the image's.
+	Env map[string]string
+	// GatewayHostPort is the host:port the gateway listens on; the provider
+	// rewrites it into an address reachable from inside the sandbox.
+	GatewayHostPort string
+}
+
+// Stdio is the terminal wiring for an interactive command.
+type Stdio struct {
+	In       io.Reader
+	Out, Err io.Writer
+	TTY      bool
+}
+
+// Instance is a provisioned sandbox.
+type Instance interface {
+	// GatewayURL is the base URL the harness should use to reach the gateway.
+	GatewayURL() string
+	// Run executes a non-interactive command in the workspace.
+	Run(ctx context.Context, shellCmd string, out io.Writer) error
+	// Exec runs an interactive command attached to the given terminal and
+	// returns its exit code.
+	Exec(ctx context.Context, argv []string, stdio Stdio) (int, error)
+	// Remove destroys the sandbox. Safe to call more than once.
+	Remove(ctx context.Context) error
+	// Enforced reports which manifest policies this sandbox actually enforces.
+	Enforced() Enforcement
+}
+
+// Enforcement is what a sandbox provider can guarantee.
+type Enforcement struct {
+	FilesystemIsolation bool
+	NetworkEgressDeny   bool
+	CredentialIsolation bool
+}
+
+// Provider creates instances.
+type Provider interface {
+	Name() string
+	Create(ctx context.Context, spec Spec) (Instance, error)
+}
+
+// New returns the provider with the given name.
+func New(name string) (Provider, error) {
+	switch name {
+	case "docker":
+		return Docker{}, nil
+	case "none":
+		return None{}, nil
+	default:
+		return nil, fmt.Errorf("unknown sandbox %q (want docker or none)", name)
+	}
+}

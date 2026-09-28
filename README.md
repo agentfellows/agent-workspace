@@ -1,1 +1,130 @@
-# agent-workspace
+# Agent Workspace
+
+Hand someone an AI coding agent, under your rules.
+
+Agent Workspace is open-source infrastructure for **delegated agent sessions**. You define a
+workspace (a codebase, an agent such as Claude Code or Codex, a time limit, a budget, and
+what it can reach), hand it to a person, and get back a complete record of what happened.
+The person never sees your model API key, can't exceed the budget or the clock, and can't
+reach anything you didn't allow.
+
+```text
+ your application ──API──► Agent Workspace ──► sandbox + agent ◄── participant (browser, terminal, ssh)
+                                 │
+                                 ├── gateway: your key stays here, every model call is metered and capped
+                                 └── ledger:  every step recorded, for replay and review
+```
+
+## What it's for
+
+Anything shaped like *"let this person use our AI agent, under our rules, and show us what
+they did"*:
+
+- technical assessments with identical tools for every participant
+- courses and workshops where each student gets an agent with a budget
+- controlled AI rollouts inside a company, without handing out API keys
+- scoped, time-boxed access for contractors or outside experts
+- product trials where prospects try an agent on a sample repository
+
+Applications are built on the public API; nothing application-specific lives here
+([ADR 0008](docs/decisions/0008-standalone-open-source-platform.md)).
+
+## How it works
+
+| Component | Job | Status |
+|---|---|---|
+| **Manifest** | Declarative description of a session: workspace, agents, budget, network, tools | Built |
+| **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker) |
+| **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
+| **Ledger** | Append-only record of everything that happened in a session | Built (JSONL) |
+| **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
+| **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
+| **Control plane API, SDKs, webhooks** | Templates, sessions, join tokens, usage, tenants | Planned (M1–M3) |
+
+Every limit is enforced outside the agent, never by asking it nicely
+([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
+
+## Try it locally
+
+Requirements: Go 1.23+, Docker (optional with `--sandbox=none`), an Anthropic API key.
+
+```sh
+make build                     # → bin/aw
+make test
+make image                     # sandbox image with Claude Code
+
+export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters the sandbox
+
+./bin/aw manifest validate examples/manifests/hello.yaml
+./bin/aw run -f examples/manifests/hello.yaml --sandbox=none   # quickest: no Docker, no isolation
+./bin/aw run -f examples/manifests/hello.yaml                  # Docker sandbox
+./bin/aw watch <ID>            # in another terminal: timer, budget, live events
+./bin/aw sessions
+./bin/aw events <ID> | jq .
+```
+
+State lives in `~/.agent-workspace/sessions/<ID>/` (override with `AW_HOME`).
+
+A session file:
+
+```yaml
+version: 1
+name: debug-checkout-service
+duration: 75m
+workspace:
+  repository: https://github.com/acme/checkout-service
+  commit: 918af23
+  setup: ["npm ci"]
+agent:
+  harnesses: [claude-code]
+budget:
+  tokens: 250000
+  cost_usd: 5.00
+network:
+  egress: deny
+  allow: [registry.npmjs.org]
+git:
+  push: false
+```
+
+## Repository layout
+
+```text
+cmd/aw/                 CLI entry point
+internal/
+  manifest/             session manifest schema + validation       (RFC 0001)
+  ledger/               append-only event log                      (RFC 0002)
+  gateway/              model proxy: key swap, metering, budgets   (RFC 0003)
+  sandbox/              workspace isolation: docker, none          (ADR 0005)
+  session/              lifecycle orchestration (M0 control plane)
+  replay/               derive state from the ledger
+  tui/                  Bubble Tea views
+examples/manifests/     sample session files
+images/claude-code/     sandbox image
+docs/                   architecture, flows, ADRs, RFCs, milestones
+```
+
+## Documentation
+
+- [Architecture](docs/architecture.md): components, lifecycle, trust model
+- [Technical flows](docs/technical-flows.md): end to end, and how applications use it
+- [Decisions](docs/decisions/) · [RFCs](docs/rfcs/) · [Milestones](docs/milestones/)
+
+## Roadmap
+
+| Milestone | Delivers | Status |
+|---|---|---|
+| [M0: Local](docs/milestones/m0-local.md) | manifest → sandbox → gateway → ledger → `aw watch`, on one machine | 🟡 core done; manual Docker run pending |
+| [M1: Delegation](docs/milestones/m1-delegation.md) | remote join, live observing, revoke, egress and model/MCP enforcement, second provider | ⚪ |
+| [M2: Evidence](docs/milestones/m2-evidence.md) | timelines and summaries, sandbox activity capture, tamper-evident ledger | ⚪ |
+| [M3: Public API and SDKs](docs/milestones/m3-public-api.md) | tenants, templates, server and embed SDKs, webhooks, metering | ⚪ |
+
+## Status
+
+Early. The local core runs and is covered by unit and end-to-end tests; it hasn't yet been
+exercised with a real agent against the live API. APIs will change before 1.0.
+
+## License
+
+[Apache License 2.0](LICENSE), provisionally. The license will be confirmed before the
+repository is made public.

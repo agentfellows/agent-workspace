@@ -1,0 +1,134 @@
+# Architecture
+
+Status: living document · Last updated: 2026-09-26 (milestone 0)
+
+## 1. What we're building
+
+Agent Workspace is open-source infrastructure for **delegated agent sessions**: an *owner*
+provisions an ephemeral, budgeted, policy-bound workspace with an AI coding-agent *harness*
+(Claude Code, Codex, OpenCode, …) and hands it to a *participant*. The owner watches live,
+replays afterwards, and the session expires or is revoked.
+
+Applications (an assessment tool, a training platform, a contractor-access portal) are
+built on top through the public API. Nothing in the core knows about any application's
+domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
+
+### Vocabulary
+
+| Term | Meaning |
+|---|---|
+| **Owner** | Creates sessions and pays for model usage. Holds the upstream credential. |
+| **Participant** | Uses the session. Never holds a credential of the owner's. |
+| **Observer** | Watches a session read-only (usually the owner). |
+| **Harness** | The agent program the participant drives (e.g. `claude`). Treated as **untrusted**. |
+| **Manifest** | Declarative description of one session ([RFC 0001](rfcs/0001-session-manifest.md)). |
+| **Ledger** | Append-only event log per session ([RFC 0002](rfcs/0002-event-ledger.md)). |
+| **Session token** | Random per-session secret the harness presents to the gateway instead of an API key. |
+
+## 2. Components
+
+```text
+                           ┌──────────────────────────────┐
+  owner ── aw CLI ─►│         control plane        │  internal/session  (M0: in-process)
+                           │ manifest → workspace, token, │
+                           │ gateway, sandbox, lifecycle  │
+                           └───┬───────────────┬──────────┘
+                    provisions │               │ starts
+                               ▼               ▼
+  participant ◄─ terminal ─ ┌──────────────┐  ┌──────────────────┐
+     (M0: same machine;     │   sandbox    │  │     gateway      │  internal/gateway
+      M1: relay / ssh)      │ container +  │  │ token swap,      │
+                            │ /workspace + │─►│ metering, budget,│──► model provider
+                            │ harness      │  │ expiry           │
+                            └──────┬───────┘  └────────┬─────────┘
+                 internal/sandbox  │                   │
+                                   ▼                   ▼
+                            ┌─────────────────────────────────┐
+                            │       ledger (JSONL, M0)        │  internal/ledger
+                            └───────────────┬─────────────────┘
+                                            ▼
+                            ┌─────────────────────────────────┐
+                            │ replay (fold → state; M2 adds   │  internal/replay
+                            │ timeline + summary) → tui watch │  internal/tui
+                            └─────────────────────────────────┘
+```
+
+| Package | Responsibility | Depends on | Must not know about |
+|---|---|---|---|
+| `internal/manifest` | Schema, defaults, validation | — | runtime |
+| `internal/ledger` | Ordered, durable, append-only events | — | event meaning |
+| `internal/gateway` | Credential swap, usage metering, budget and expiry enforcement | ledger | filesystems, UI, harness type |
+| `internal/sandbox` | Provision/exec/destroy an isolated workspace; declare what it enforces | — | models, billing |
+| `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
+| `internal/replay` | Derive state/timelines/summaries from events | ledger (+ payload types) | how events were produced |
+| `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
+| `cmd/aw` | CLI wiring | everything | — |
+
+Dependency rule: arrows only point *down* this table. `ledger` and `manifest` are leaves;
+`gateway` and `sandbox` never import each other.
+
+## 3. Session lifecycle (M0)
+
+```text
+aw run -f m.yaml
+  │
+  ├─ load + validate manifest                     (error → exit, nothing created)
+  ├─ new session id, ~/.agent-workspace/sessions/<id>/  ─► session.created
+  ├─ prepare workspace (git clone + checkout)
+  ├─ listen for gateway on host
+  ├─ sandbox.Create(env: ANTHROPIC_BASE_URL=gateway, ANTHROPIC_API_KEY=<session token>)
+  ├─ report policies the sandbox can't enforce   ─► policy.unenforced (one per gap)
+  ├─ run manifest setup commands                 ─► sandbox.ready
+  ├─ clock starts; gateway starts serving        ─► session.started {expires_at}
+  ├─ exec harness attached to the owner's terminal ─► harness.started
+  │     ↳ every model call:  model.request → budget.consumed [→ budget.exhausted]
+  │     ↳ after budget/expiry: gateway.rejected
+  │     ↳ at expires_at:     session.expired, sandbox destroyed (kills the harness)
+  ├─ harness exits                               ─► harness.exited {code}
+  ├─                                             ─► session.ended {totals}
+  └─ sandbox removed (unless --keep)             ─► sandbox.removed
+```
+
+## 4. Trust model
+
+The design assumes **the harness is hostile**. It may be prompt-injected, misconfigured, or
+driven by a participant trying to exceed the rules. See
+[ADR 0004](decisions/0004-enforce-boundaries-outside-the-harness.md).
+
+| Asset | Protection | M0 status |
+|---|---|---|
+| Owner's model credential | Lives only in the gateway process; harness gets a session token that only the gateway accepts | ✅ enforced |
+| Spend | Gateway meters every `/v1/messages` response and rejects new requests once a budget is hit | ✅ enforced (in-flight requests may overshoot) |
+| Time | Gateway rejects after `expires_at`; control plane destroys sandbox | ✅ enforced |
+| Host filesystem | Container sees only `/workspace` | ✅ docker · ❌ `--sandbox=none` |
+| Network egress | Container on an internal network, gateway as the only route out | ❌ M1 (container needs to reach host gateway) |
+| Model choice / MCP servers | Gateway request policy | ❌ M1 (recorded as `policy.unenforced`) |
+| Integrity of evidence | Ledger written only by trusted components, never by the harness | ✅ by construction |
+
+Every gap is written to the ledger as `policy.unenforced`, so a session's evidence always
+states what was *not* guaranteed.
+
+## 5. Where state lives
+
+```text
+~/.agent-workspace/                       ($AW_HOME)
+└── sessions/<ID>/
+    ├── ledger.jsonl                source of truth for everything that happened
+    └── workspace/                  the participant's working copy (mounted at /workspace)
+```
+
+The ledger is the only record of a session. `sessions`, `watch` and (M2) `replay` all derive
+from it; nothing keeps a second copy of state.
+
+## 6. Evolution
+
+| Concern | M0 (now) | Later |
+|---|---|---|
+| Control plane | In-process in `aw run` | Long-running daemon/API (M1) |
+| Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
+| Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
+| Sandbox | Docker via CLI | Internal network + egress proxy (M1); Firecracker microVM or a hosted sandbox provider |
+| Ledger | JSONL file | SQLite or a service when multi-host |
+| Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
+| Tenants | Single owner, local | Tenants, API keys, webhooks, server and embed SDKs (M3, [RFC 0004](rfcs/0004-platform-api-and-sdks.md)) |
+| Money | Session budgets only | Per-tenant usage metering and spend caps (M3, RFC 0004) |

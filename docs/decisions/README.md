@@ -1,0 +1,16 @@
+# Architecture Decision Records
+
+Each ADR records one decision and why. Accepted ADRs are not edited; a new one supersedes
+it. Template: [0000-template.md](0000-template.md).
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record decisions as ADRs, designs as RFCs | Accepted |
+| [0002](0002-go-as-implementation-language.md) | Go as the implementation language | Accepted |
+| [0003](0003-charm-bubble-tea-for-the-tui.md) | Charm (Bubble Tea, Lip Gloss) for the TUI | Accepted |
+| [0004](0004-enforce-boundaries-outside-the-harness.md) | Enforce every boundary outside the harness | Accepted |
+| [0005](0005-docker-cli-sandbox-for-m0.md) | Docker, driven via its CLI, as the M0 sandbox | Accepted |
+| [0006](0006-jsonl-ledger-for-m0.md) | One JSONL file per session as the M0 ledger | Accepted |
+| [0007](0007-harness-owns-the-terminal-in-m0.md) | In M0 the harness owns the terminal; observing is a separate TUI | Accepted |
+| [0008](0008-standalone-open-source-platform.md) | A standalone, open-source platform with applications on top | Accepted |
+| [0009](0009-participants-and-joining.md) | Participants are opaque; applications deliver joins | Accepted |

@@ -1,0 +1,201 @@
+// Command aw is the Agent Workspace terminal entry point for delegated agent sessions.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
+
+	"github.com/kannandreams/agent-workspace/internal/gateway"
+	"github.com/kannandreams/agent-workspace/internal/ledger"
+	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/kannandreams/agent-workspace/internal/replay"
+	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/kannandreams/agent-workspace/internal/tui"
+)
+
+var version = "dev"
+
+const usage = `aw: Agent Workspace, delegated agent sessions
+
+Usage:
+  aw run -f <manifest.yaml> [flags]   start a session and attach to its harness
+  aw watch <session-id>               live view of a session's timer, budget and events
+  aw sessions                         list sessions
+  aw events <session-id>              print a session's raw ledger
+  aw manifest validate <file>         check a manifest
+  aw version
+
+Environment:
+  AW_HOME              state directory (default ~/.agent-workspace)
+  AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var err error
+	switch cmd, args := os.Args[1], os.Args[2:]; cmd {
+	case "run":
+		err = runCmd(ctx, args)
+	case "watch":
+		err = watchCmd(args)
+	case "sessions", "ls":
+		err = sessionsCmd()
+	case "events":
+		err = eventsCmd(args)
+	case "manifest":
+		err = manifestCmd(args)
+	case "version":
+		fmt.Println(version)
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "aw:", err)
+		os.Exit(1)
+	}
+}
+
+func home() string {
+	if h := os.Getenv("AW_HOME"); h != "" {
+		return h
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return ".agent-workspace"
+	}
+	return filepath.Join(h, ".agent-workspace")
+}
+
+func runCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("run", flag.ExitOnError)
+	file := fs.String("f", "", "session manifest (required)")
+	sb := fs.String("sandbox", "docker", "sandbox provider: docker | none (no isolation, for local experiments)")
+	harness := fs.String("harness", "", "harness to launch (default: first in manifest)")
+	addr := fs.String("gateway-addr", "127.0.0.1:0", "gateway listen address on the host")
+	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
+	keep := fs.Bool("keep", false, "keep the sandbox after the session ends")
+	fs.Parse(args)
+	if *file == "" {
+		return errors.New("run: -f <manifest.yaml> is required")
+	}
+
+	m, err := manifest.Load(*file)
+	if err != nil {
+		return err
+	}
+	key := os.Getenv("AW_UPSTREAM_API_KEY")
+	if key == "" {
+		key = os.Getenv("ANTHROPIC_API_KEY")
+	}
+	if key == "" {
+		return errors.New("set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key")
+	}
+	up, err := url.Parse(*upstream)
+	if err != nil {
+		return fmt.Errorf("upstream: %w", err)
+	}
+	provider, err := sandbox.New(*sb)
+	if err != nil {
+		return err
+	}
+	if *sb == "none" {
+		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs the harness on this machine with no isolation")
+	}
+
+	_, err = session.Run(ctx, session.Options{
+		Manifest:    m,
+		Home:        home(),
+		Sandbox:     provider,
+		Harness:     *harness,
+		GatewayAddr: *addr,
+		Upstream:    up,
+		UpstreamKey: key,
+		Keep:        *keep,
+		Stdio: sandbox.Stdio{
+			In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
+			TTY: term.IsTerminal(int(os.Stdin.Fd())),
+		},
+		Log: os.Stderr,
+	})
+	return err
+}
+
+func watchCmd(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: aw watch <session-id>")
+	}
+	path := session.LedgerPath(home(), args[0])
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("session %s: %w", args[0], err)
+	}
+	_, err := tea.NewProgram(tui.NewWatch(path), tea.WithAltScreen()).Run()
+	return err
+}
+
+func sessionsCmd() error {
+	dirs, _ := filepath.Glob(filepath.Join(home(), "sessions", "*"))
+	var states []replay.State
+	for _, d := range dirs {
+		evs, err := ledger.ReadFile(filepath.Join(d, "ledger.jsonl"))
+		if err != nil || len(evs) == 0 {
+			continue
+		}
+		states = append(states, replay.Fold(evs))
+	}
+	sort.Slice(states, func(i, j int) bool { return states[i].CreatedAt.After(states[j].CreatedAt) })
+
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tNAME\tSTATUS\tCREATED\tREQUESTS\tTOKENS\tCOST")
+	for _, s := range states {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t$%.4f\n", s.ID, s.Created.Name, s.Status,
+			s.CreatedAt.Local().Format(time.DateTime), s.Totals.Requests, s.Totals.Tokens, s.Totals.CostUSD)
+	}
+	return tw.Flush()
+}
+
+func eventsCmd(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: aw events <session-id>")
+	}
+	b, err := os.ReadFile(session.LedgerPath(home(), args[0]))
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(b)
+	return err
+}
+
+func manifestCmd(args []string) error {
+	if len(args) != 2 || args[0] != "validate" {
+		return errors.New("usage: aw manifest validate <file>")
+	}
+	m, err := manifest.Load(args[1])
+	if err != nil {
+		return err
+	}
+	fmt.Printf("ok: %s (%s, harnesses %v)\n", m.Name, m.Duration, m.Agent.Harnesses)
+	return nil
+}

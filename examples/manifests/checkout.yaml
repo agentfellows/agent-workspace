@@ -1,0 +1,32 @@
+# A realistic coding-exercise session (see docs/rfcs/0001-session-manifest.md).
+version: 1
+name: debug-checkout-service
+duration: 75m
+
+workspace:
+  repository: https://github.com/acme/checkout-service   # replace with a real repo
+  commit: main
+  image: agent-workspace/claude-code:latest
+  setup: ["npm ci"]
+
+agent:
+  harnesses: [claude-code]
+  model: claude-sonnet-5          # recorded in M0, enforced from M1
+
+budget:
+  tokens: 250000
+  cost_usd: 5.00
+
+filesystem:
+  writable: [/workspace]
+
+network:
+  egress: deny
+  allow: [registry.npmjs.org]     # enforced from M1
+
+tools:
+  shell: true
+  browser: false
+
+git:
+  push: false
