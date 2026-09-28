@@ -33,9 +33,10 @@ POST   /v1/templates                       create (name, manifest)
 POST   /v1/templates/{id}/versions         new immutable version
 GET    /v1/templates · GET /v1/templates/{id}
 
-POST   /v1/sessions                        {template_version, participant, overrides?, webhook?}
+POST   /v1/sessions                        {template_version, participant, overrides?, webhook?, prewarm?}
                                            → {id, join_token, join_url, ssh_code, expires_at}
 POST   /v1/sessions/{id}/join-tokens       issue a fresh token (e.g. participant lost the link)
+POST   /v1/sessions/{id}/observer-tokens   read-only viewing token (RFC 0005)
 GET    /v1/sessions?status=&participant=   list
 GET    /v1/sessions/{id}                   current state (fold of the ledger)
 GET    /v1/sessions/{id}/events            ledger, paginated; ?follow=1 streams (SSE)
@@ -47,6 +48,7 @@ PUT    /v1/provider-credentials/{provider} write-only
 GET    /v1/usage?from=&to=&group_by=       metered usage for billing your own customers
 PUT    /v1/spend-cap                       tenant-wide monthly cap
 POST   /v1/webhook-endpoints · DELETE …
+PUT    /v1/embed-origins                   origins allowed to embed the terminal (RFC 0005)
 ```
 
 Overrides let an application tighten a template per session (shorter duration, smaller
