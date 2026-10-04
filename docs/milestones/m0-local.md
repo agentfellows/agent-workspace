@@ -1,6 +1,6 @@
 # M0: Local, single machine
 
-- **Status:** 🟡 In progress
+- **Status:** ✅ Done (closed 2026-10-04)
 - **Goal:** Prove the core loop on one laptop. An owner runs a manifest, the harness works
   inside a sandbox through the gateway, the budget and clock are enforced, and everything
   lands in the ledger and shows in a live TUI.
@@ -22,8 +22,9 @@ non-Anthropic providers, replay/summary, browser UI.
 - [x] Every lifecycle step and every metered response is in the ledger
 - [x] `aw watch <id>` shows the timer, token/cost meters and a live event feed
 - [x] Policies the sandbox can't enforce are recorded as `policy.unenforced`
-- [ ] Manual run: real Claude Code in the Docker sandbox against the real API, with the budget
-      tripping mid-session (checklist below)
+- [x] Manual run: real Claude Code in the Docker sandbox against a real provider, with the budget
+      tripping mid-session (checklist below). Met with DeepSeek's Anthropic-compatible API;
+      the owner accepted that as enough on 2026-10-04 (see the real-provider run below)
 
 ## Work items
 
@@ -117,8 +118,10 @@ Code's first-run prompts), `--sandbox=none`, and `aw watch` during a run.
 
 The same setup against a real provider over the internet: DeepSeek's Anthropic-compatible
 endpoint, `--upstream https://api.deepseek.com/anthropic`, with a DeepSeek key as
-`AW_UPSTREAM_API_KEY`. No code changed. This is not Anthropic's own API, so the last M0 exit
-criterion is left unchecked.
+`AW_UPSTREAM_API_KEY`. No code changed. This is not Anthropic's own API. On 2026-10-04 the
+owner decided it is enough to close M0: the gateway speaks the same Messages API either way,
+and a run against Anthropic's own API adds no new code path. That run is still worth doing
+when an Anthropic key is available.
 
 | Run | Result |
 |---|---|
