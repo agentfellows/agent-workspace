@@ -40,6 +40,7 @@ Usage:
   aw sessions                         list sessions
   aw events <session-id>              print a session's raw ledger
   aw manifest validate <file>         check a manifest
+  aw prices [model-id]                show the price table, or the price of one model
   aw version
 
 Headless sessions also take the prompt from --prompt-file, or from stdin when
@@ -53,6 +54,7 @@ Exit status of aw run:
 Environment:
   AW_HOME              state directory (default ~/.agent-workspace)
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
+  AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
 `
 
 // exitError carries the exit status for a session that ran but did not complete.
@@ -83,6 +85,8 @@ func main() {
 		err = eventsCmd(args)
 	case "manifest":
 		err = manifestCmd(args)
+	case "prices":
+		err = pricesCmd(args)
 	case "version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -144,6 +148,10 @@ func runCmd(ctx context.Context, args []string) error {
 	if key == "" {
 		return errors.New("set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key")
 	}
+	prices, err := gateway.LoadPrices(pricesPath())
+	if err != nil {
+		return err
+	}
 	up, err := url.Parse(*upstream)
 	if err != nil {
 		return fmt.Errorf("upstream: %w", err)
@@ -167,6 +175,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Keep:         *keep,
 		Prompt:       text,
 		OutputFormat: *format,
+		Prices:       prices,
 		Stdio: sandbox.Stdio{
 			In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
 			TTY: stdinIsTerminal,
@@ -219,6 +228,53 @@ func readPrompt(flagValue, file string, stdinIsTerminal bool) (string, error) {
 		return string(b), nil
 	}
 	return "", nil
+}
+
+// pricesPath is the file whose rows are merged over the built-in price table.
+func pricesPath() string {
+	if p := os.Getenv("AW_PRICES"); p != "" {
+		return p
+	}
+	return filepath.Join(home(), "prices.toml")
+}
+
+func pricesCmd(args []string) error {
+	prices, err := gateway.LoadPrices(pricesPath())
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	const row = "%s\t%.4g\t%.4g\t%.4g\t%.4g\t%.4g\t%s\n"
+	fmt.Fprintln(tw, "MODEL PREFIX\tINPUT\tOUTPUT\tCACHE READ\tWRITE 5M\tWRITE 1H\tFROM")
+	switch len(args) {
+	case 0:
+		entries := append([]gateway.PriceEntry(nil), prices.Entries...)
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Prefix < entries[j].Prefix })
+		for _, e := range entries {
+			r := e.Rates
+			fmt.Fprintf(tw, row, e.Prefix, r.Input, r.Output, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h, e.Origin)
+		}
+	case 1:
+		r, known := prices.RatesFor(args[0])
+		from := "table"
+		if !known {
+			from = "unknown model: charged the highest rate in the table"
+		}
+		fmt.Fprintf(tw, row, args[0], r.Input, r.Output, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h, from)
+	default:
+		return errors.New("usage: aw prices [model-id]")
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Printf("\nUS dollars per million tokens. Built-in rows checked %s.", prices.Updated)
+	if prices.UserPath != "" {
+		fmt.Printf(" Overrides from %s.", prices.UserPath)
+	} else {
+		fmt.Printf(" No overrides (%s not found).", pricesPath())
+	}
+	fmt.Println()
+	return nil
 }
 
 func watchCmd(args []string) error {

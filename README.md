@@ -69,6 +69,10 @@ export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters t
 
 State lives in `~/.agent-workspace/sessions/<ID>/` (override with `AW_HOME`).
 
+Costs are worked out from a built-in price table. `aw prices` shows it, and rows in
+`~/.agent-workspace/prices.toml` replace or add to it, for example to price a local model at
+zero.
+
 A session file:
 
 ```yaml

@@ -99,4 +99,6 @@ completes. Overshoot is therefore bounded by the concurrent requests at the cros
 
 M0: Anthropic Messages API, token swap, SSE and JSON metering, token/cost budgets, expiry,
 ledger events, and tests with a fake upstream (`gateway_test.go`) plus an end-to-end session
-test. Pricing table as of 2026-06; verify before relying on it for billing.
+test. Prices come from a table copied from agent-top
+([ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md)); verify before relying
+on it for billing.
