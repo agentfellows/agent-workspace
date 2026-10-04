@@ -188,8 +188,8 @@ why `full` is fine in a sandbox and refused without one.
 ## 7. What is left behind
 
 ```text
+~/.agent-workspace/aw.db          the record of every session, written only by aw and the gateway
 ~/.agent-workspace/sessions/<ID>/
-├── ledger.jsonl     the record, written only by aw and the gateway
 ├── prompt.txt       the prompt as given (owner-only permissions)
 ├── harness.out      everything the harness printed to stdout
 ├── harness.err      everything it printed to stderr
@@ -198,7 +198,7 @@ why `full` is fine in a sandbox and refused without one.
 
 | File | Written by | Trust it? |
 |---|---|---|
-| `ledger.jsonl` | `aw` and the gateway | Yes. The agent cannot write to it |
+| The ledger (`aw.db`, read with `aw events <ID>`) | `aw` and the gateway | Yes. The agent cannot write to it |
 | `prompt.txt` | `aw` | Yes. Its fingerprint is in the ledger |
 | `harness.out`, `harness.err` | The agent | No. It is the agent's own account |
 | `workspace/` | The agent | No |
@@ -236,4 +236,5 @@ aw run -f examples/manifests/headless.yaml --prompt-file task.md --output-format
 aw sessions
 aw events <ID>
 ls ~/.agent-workspace/sessions/<ID>/
+sqlite3 ~/.agent-workspace/aw.db "SELECT type, COUNT(*) FROM events GROUP BY type"
 ```

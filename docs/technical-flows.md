@@ -182,4 +182,4 @@ None of these change §3. They add policy and lifecycle options around it.
 | Sandbox | Docker now; Firecracker for hosted | A hosted sandbox provider (E2B, Daytona or similar) behind `sandbox.Provider`; evaluate in RFC 0006 |
 | Gateway | Build: it's where the guarantees live | An existing LLM gateway as a fallback, losing session-level control |
 | Relay | Build on Charm Wish (SSH) and xterm.js (browser) | — |
-| Ledger | JSONL now; SQLite or a service later | — |
+| Ledger | SQLite now ([ADR 0012](decisions/0012-sqlite-store.md)); a server database behind the same store interface later | — |

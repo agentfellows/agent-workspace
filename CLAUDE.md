@@ -24,7 +24,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 
 | Milestone | Goal | Status |
 |---|---|---|
-| M0 Local | manifest → sandbox → gateway → ledger → `aw watch` on one machine | Core done; manual run with a real agent in Docker pending |
+| M0 Local | manifest → sandbox → gateway → ledger → `aw watch` on one machine | Done |
 | M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | Planned |
 | M2 Evidence | timeline and summary data, sandbox activity capture, tamper-evident ledger | Planned |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |

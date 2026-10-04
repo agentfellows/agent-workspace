@@ -183,9 +183,9 @@ workspace.
 
 ```text
 $AW_HOME/                                  default ~/.agent-workspace
+├── aw.db                                  every session's record (the ledger)
 ├── sessions/
 │   └── <ID>/
-│       ├── ledger.jsonl                   the session record
 │       ├── prompt.txt, harness.out, harness.err      headless sessions only
 │       └── workspace/                     only for a session with no named workspace
 └── workspaces/

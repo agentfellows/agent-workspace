@@ -1,9 +1,9 @@
 # RFC 0002: Event ledger
 
-- **Status:** Accepted · implemented for M0
+- **Status:** Accepted · implemented for M0, stored in SQLite since [ADR 0012](../decisions/0012-sqlite-store.md)
 - **Created:** 2026-09-26
 - **Component:** `internal/ledger`
-- **Related:** [ADR 0006](../decisions/0006-jsonl-ledger-for-m0.md)
+- **Related:** [ADR 0012](../decisions/0012-sqlite-store.md) (storage), [ADR 0006](../decisions/0006-jsonl-ledger-for-m0.md) (superseded)
 
 ## Summary
 
@@ -70,18 +70,20 @@ type Writer interface {
 ```
 
 It must be safe for concurrent use and assign `seq` under the same lock as the write.
-Appends are durable before returning (M0: fsync per event).
+Appends are durable before returning.
 
 ### Reader contract
 
-`ReadFrom(path, offset) → (events, nextOffset)` returns only complete lines. A trailing
-partial line is left for the next call, so a reader can safely poll a ledger that is being
-written.
+`Events(sessionID, afterSeq) → events` returns a session's events with a greater `seq`, in
+order. A reader polls with the last `seq` it has seen, so it can follow a ledger that is
+being written. A `Store` adds a `Writer` per session and a list of sessions; storage is
+SQLite ([ADR 0012](../decisions/0012-sqlite-store.md)). `aw events <id>` prints the
+envelope above, one event per line.
 
 ## Alternatives considered
 
-- **SQLite per session:** better querying, and likely in a later milestone. A JSONL file is
-  simpler to inspect and to attach to a review for now.
+- **A JSONL file per session:** the M0 storage ([ADR 0006](../decisions/0006-jsonl-ledger-for-m0.md)),
+  replaced by one SQLite database so that sessions can be queried together.
 - **Event bus (NATS/Kafka):** needed for multi-host only. The `Writer` interface keeps the
   option open.
 
@@ -99,5 +101,6 @@ written.
 
 ## Implementation status
 
-M0: JSONL writer and reader, envelope, and the M0 event types. Folding into state lives in
+M0: envelope and the M0 event types. Since ADR 0012 the store is one SQLite database,
+`$AW_HOME/aw.db`, and sessions recorded as JSONL are imported. Folding into state lives in
 `internal/replay`.
