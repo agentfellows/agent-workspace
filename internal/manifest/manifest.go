@@ -253,5 +253,10 @@ func (m *Manifest) Validate() error {
 	if m.Network.Egress == "allow" && len(m.Network.Allow) > 0 {
 		add("network.allow: only meaningful when network.egress is \"deny\"")
 	}
+	for _, rule := range m.Network.Allow {
+		if _, err := ParseAllowRule(rule); err != nil {
+			add("network.allow: %v", err)
+		}
+	}
 	return errors.Join(errs...)
 }

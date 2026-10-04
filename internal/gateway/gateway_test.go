@@ -174,3 +174,69 @@ func contains(xs []string, s string) bool {
 	}
 	return false
 }
+
+func TestEdgeSecretIsRequiredWhenConfigured(t *testing.T) {
+	srv, led, seen := setup(t, Config{EdgeSecret: "edge-secret"})
+	call := func(path, secret, token, body string) int {
+		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(body))
+		if secret != "" {
+			req.Header.Set(EdgeSecretHeader, secret)
+		}
+		req.Header.Set("x-api-key", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	const model = `{"model":"claude-sonnet-5"}`
+	// A valid session token is not enough without the edge secret.
+	if got := call("/v1/messages", "", "aw-session", model); got != http.StatusUnauthorized {
+		t.Errorf("no edge secret: status %d, want 401", got)
+	}
+	if got := call("/v1/messages", "wrong", "aw-session", model); got != http.StatusUnauthorized {
+		t.Errorf("wrong edge secret: status %d, want 401", got)
+	}
+	// The edge secret is not enough without the session token.
+	if got := call("/v1/messages", "edge-secret", "nope", model); got != http.StatusUnauthorized {
+		t.Errorf("edge secret without a session token: status %d, want 401", got)
+	}
+	if len(*seen) != 0 {
+		t.Fatalf("a refused request reached the upstream: %d", len(*seen))
+	}
+	if got := call("/v1/messages", "edge-secret", "aw-session", model); got != http.StatusOK {
+		t.Errorf("edge secret and session token: status %d, want 200", got)
+	}
+	if h := (*seen)[0]; h.Get(EdgeSecretHeader) != "" || h.Get("x-api-key") != "sk-owner" {
+		t.Errorf("upstream saw edge secret %q and key %q", h.Get(EdgeSecretHeader), h.Get("x-api-key"))
+	}
+
+	// Network events: only an edge can report them.
+	const report = `{"allowed":[{"host":"registry.npmjs.org","port":443,"connections":2,"bytes_in":10,"bytes_out":5}],"blocked":[{"host":"pastebin.com","port":443,"reason":"not_allowed","count":1}]}`
+	if got := call(EdgeEventsPath, "wrong", "", report); got != http.StatusUnauthorized {
+		t.Errorf("events without the secret: status %d, want 401", got)
+	}
+	if got := call(EdgeEventsPath, "edge-secret", "", report); got != http.StatusNoContent {
+		t.Errorf("events with the secret: status %d, want 204", got)
+	}
+	types := led.types()
+	if !contains(types, ledger.NetworkAllowed) || !contains(types, ledger.NetworkBlocked) {
+		t.Errorf("ledger has %v", types)
+	}
+}
+
+func TestEdgeEventsPathIsNotSpecialWithoutAnEdge(t *testing.T) {
+	// With no edge secret configured there is no edge, so the events path is
+	// just another request that needs a session token.
+	srv, led, _ := setup(t, Config{})
+	req, _ := http.NewRequest("POST", srv.URL+EdgeEventsPath, strings.NewReader(`{"blocked":[{"host":"x.test"}]}`))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || contains(led.types(), ledger.NetworkBlocked) {
+		t.Errorf("status %d, ledger %v", resp.StatusCode, led.types())
+	}
+}

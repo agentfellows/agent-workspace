@@ -35,6 +35,7 @@ Applications are built on the public API; nothing application-specific lives her
 |---|---|---|
 | **Manifest** | Declarative description of a session: workspace, agents, budget, network, tools | Built |
 | **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker) |
+| **Edge** | The sandbox's only way out: forwards model calls to the gateway and lets through only the hosts the manifest allows | Built (Docker), [RFC 0006](docs/rfcs/0006-sandbox-network-policy.md) |
 | **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
 | **Ledger** | Append-only record of everything that happened in a session | Built (JSONL) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
@@ -53,7 +54,7 @@ Requirements: Go 1.23+, Docker (optional with `--sandbox=none`), an Anthropic AP
 ```sh
 make build                     # → bin/aw
 make test
-make image                     # sandbox image with Claude Code
+make image                     # sandbox image with Claude Code, and the edge image
 
 export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters the sandbox
 
@@ -107,6 +108,7 @@ internal/
   ledger/               append-only event log                      (RFC 0002)
   gateway/              model proxy: key swap, metering, budgets   (RFC 0003)
   sandbox/              workspace isolation: docker, none          (ADR 0005)
+  edge/                 the sandbox's only way out to the network  (RFC 0006)
   workspace/            workspaces that outlive a session          (RFC 0009)
   session/              lifecycle orchestration (M0 control plane)
   replay/               derive state from the ledger

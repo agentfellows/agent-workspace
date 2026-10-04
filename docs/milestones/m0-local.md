@@ -147,8 +147,9 @@ shows both: the requested model on `model.request` and the served model on `budg
 
 ## Known limitations (accepted for M0)
 
-- Network egress is not restricted (container must reach the host gateway).
-- Linux: pass `--gateway-addr <docker0 IP>:0` so containers can reach the gateway.
+- Network egress was not restricted in M0. It is now, for the Docker sandbox: see
+  [RFC 0006](../rfcs/0006-sandbox-network-policy.md). The dry-run results above predate that.
+- Linux: pass `--gateway-addr <docker0 IP>:0` so the edge container can reach the gateway.
 - Model and MCP allow-lists are recorded, not enforced.
 - Only the Anthropic Messages API is metered. Codex/OpenCode against other providers won't work yet.
 - Owner and participant share one machine and one terminal.

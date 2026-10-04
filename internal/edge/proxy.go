@@ -1,0 +1,204 @@
+package edge
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Proxy is a forward proxy that connects only where the Policy allows. HTTPS
+// arrives as CONNECT and is tunnelled without being decrypted. Plain HTTP
+// arrives with an absolute URL and is forwarded.
+type Proxy struct {
+	Policy   Policy
+	Recorder *Recorder
+	// Dial opens the outbound connection. Nil means a dialer that refuses
+	// private and local addresses.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Self serves plain-HTTP requests addressed to the edge itself, so a
+	// harness that sends its model traffic through the proxy still reaches the
+	// gateway. Nil means such requests are refused like any other.
+	Self      http.Handler
+	SelfHosts []string
+
+	once      sync.Once
+	transport *http.Transport
+}
+
+func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	if p.Dial != nil {
+		return p.Dial(ctx, network, addr)
+	}
+	return publicDialer().DialContext(ctx, network, addr)
+}
+
+func (p *Proxy) roundTripper() *http.Transport {
+	p.once.Do(func() {
+		p.transport = &http.Transport{DialContext: p.dial, Proxy: nil, DisableCompression: true}
+	})
+	return p.transport
+}
+
+func splitHostPort(authority string, defaultPort int) (string, int, error) {
+	host, portStr, err := net.SplitHostPort(authority)
+	if err != nil {
+		// No port given.
+		return strings.TrimSuffix(strings.ToLower(authority), "."), defaultPort, nil
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, fmt.Errorf("bad port %q", portStr)
+	}
+	return strings.TrimSuffix(strings.ToLower(host), "."), port, nil
+}
+
+func (p *Proxy) refuse(w http.ResponseWriter, host string, port int, reason string) {
+	p.Recorder.Block(host, port, reason)
+	msg := fmt.Sprintf("agent-workspace edge: %s:%d is not allowed in this session (%s)\n", host, port, reason)
+	status := http.StatusForbidden
+	if reason == ReasonUnreachable {
+		status = http.StatusBadGateway
+	}
+	http.Error(w, msg, status)
+}
+
+func dialReason(err error) string {
+	if errors.Is(err, errPrivateAddress) {
+		return ReasonPrivateAddress
+	}
+	return ReasonUnreachable
+}
+
+func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodConnect {
+		p.connect(w, r)
+		return
+	}
+	if !r.URL.IsAbs() || r.URL.Scheme != "http" {
+		http.Error(w, "agent-workspace edge: this is a proxy; send a CONNECT or an absolute http:// request\n", http.StatusBadRequest)
+		return
+	}
+	p.forward(w, r)
+}
+
+// connect handles CONNECT host:port by opening a tunnel.
+func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
+	host, port, err := splitHostPort(r.Host, 443)
+	if err != nil {
+		http.Error(w, "agent-workspace edge: "+err.Error()+"\n", http.StatusBadRequest)
+		return
+	}
+	if reason := p.Policy.Check(host, port); reason != "" {
+		p.refuse(w, host, port, reason)
+		return
+	}
+	upstream, err := p.dial(r.Context(), "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		p.refuse(w, host, port, dialReason(err))
+		return
+	}
+	defer upstream.Close()
+
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "agent-workspace edge: cannot tunnel on this connection\n", http.StatusInternalServerError)
+		return
+	}
+	client, buf, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer client.Close()
+	if _, err := client.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+		return
+	}
+	p.Recorder.Connection(host, port)
+
+	var out, in int64
+	done := make(chan struct{}, 2)
+	go func() { // sandbox to host; buf may already hold bytes read past the request
+		out, _ = io.Copy(upstream, buf)
+		closeWrite(upstream)
+		done <- struct{}{}
+	}()
+	go func() { // host to sandbox
+		in, _ = io.Copy(client, upstream)
+		closeWrite(client)
+		done <- struct{}{}
+	}()
+	<-done
+	<-done
+	p.Recorder.Bytes(host, port, in, out)
+}
+
+func closeWrite(c net.Conn) {
+	if cw, ok := c.(interface{ CloseWrite() error }); ok {
+		_ = cw.CloseWrite()
+	}
+}
+
+// Headers that describe one connection and must not be passed along.
+var hopHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate",
+	"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+
+// forward handles a plain-HTTP proxy request.
+func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
+	host, port, err := splitHostPort(r.URL.Host, 80)
+	if err != nil {
+		http.Error(w, "agent-workspace edge: "+err.Error()+"\n", http.StatusBadRequest)
+		return
+	}
+	if p.Self != nil {
+		for _, h := range p.SelfHosts {
+			if host == h {
+				r.URL.Scheme, r.URL.Host, r.RequestURI = "", "", r.URL.RequestURI()
+				p.Self.ServeHTTP(w, r)
+				return
+			}
+		}
+	}
+	if reason := p.Policy.Check(host, port); reason != "" {
+		p.refuse(w, host, port, reason)
+		return
+	}
+	out := r.Clone(r.Context())
+	out.RequestURI = ""
+	for _, h := range hopHeaders {
+		out.Header.Del(h)
+	}
+	resp, err := p.roundTripper().RoundTrip(out)
+	if err != nil {
+		p.refuse(w, host, port, dialReason(err))
+		return
+	}
+	defer resp.Body.Close()
+	p.Recorder.Connection(host, port)
+	for _, h := range hopHeaders {
+		resp.Header.Del(h)
+	}
+	for k, vs := range resp.Header {
+		for _, v := range vs {
+			w.Header().Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	n, _ := io.Copy(flushWriter{w}, resp.Body)
+	p.Recorder.Bytes(host, port, n, max(r.ContentLength, 0))
+}
+
+// flushWriter sends each chunk on as it arrives, so streamed responses stream.
+type flushWriter struct{ w http.ResponseWriter }
+
+func (f flushWriter) Write(b []byte) (int, error) {
+	n, err := f.w.Write(b)
+	if fl, ok := f.w.(http.Flusher); ok {
+		fl.Flush()
+	}
+	return n, err
+}

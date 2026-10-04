@@ -101,7 +101,7 @@ driven by a participant trying to exceed the rules. See
 | Spend | Gateway meters every `/v1/messages` response and rejects new requests once a budget is hit | ✅ enforced (in-flight requests may overshoot) |
 | Time | Gateway rejects after `expires_at`; control plane destroys sandbox | ✅ enforced |
 | Host filesystem | Container sees only `/workspace` | ✅ docker · ❌ `--sandbox=none` |
-| Network egress | Container on an internal network, gateway as the only route out | ❌ M1 (container needs to reach host gateway) |
+| Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker · ❌ `--sandbox=none` |
 | Model choice / MCP servers | Gateway request policy | ❌ M1 (recorded as `policy.unenforced`) |
 | Integrity of evidence | Ledger written only by trusted components, never by the harness | ✅ by construction |
 
@@ -127,7 +127,7 @@ from it; nothing keeps a second copy of state.
 | Control plane | In-process in `aw run` | Long-running daemon/API (M1) |
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
-| Sandbox | Docker via CLI | Internal network + egress proxy (M1); Firecracker microVM or a hosted sandbox provider |
+| Sandbox | Docker via CLI, with an internal network and an edge per session | Firecracker microVM or a hosted sandbox provider |
 | Ledger | JSONL file | SQLite or a service when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
 | Tenants | Single owner, local | Tenants, API keys, webhooks, server and embed SDKs (M3, [RFC 0004](rfcs/0004-platform-api-and-sdks.md)) |
