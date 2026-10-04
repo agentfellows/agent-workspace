@@ -98,3 +98,27 @@ served by it, there were no `network.blocked` events (one to five before), and t
 output arrived as the session ran, from its start at 0.7 seconds to its answer at 41.
 
 For other harnesses the model is enforced at the gateway but not yet told to the harness.
+
+## Evidence: a second harness on a local model
+
+Run on 2026-10-05 to judge whether a lighter harness suits small open models: the same
+three tasks, twice each, on `qwen2.5:7b` under Ollama 0.35 (Apple M5 Pro, 48 GB), each run
+in its own Docker container, with a proxy in front of Ollama counting requests and tokens
+alike for every setup, and a script judging every result.
+
+| | Claude Code 2.1.289 | OpenCode 1.18.34, OpenAI format | OpenCode 1.18.34, Anthropic format |
+|---|---|---|---|
+| Write and run a script | 2 of 2 | 2 of 2 | 1 of 2 |
+| Fix a bug so a test passes | 1 of 2 | 0 of 2 | 1 of 2 |
+| Count rows in a CSV | 0 of 2 | 0 of 2 | 0 of 2 |
+| **Passed** | **3 of 6** | **2 of 6** | **2 of 6** |
+| Median time per run | 42 s | 9 s | 10 s |
+| Median input tokens per run | about 34,000 | about 13,700 | about 13,600 |
+
+- OpenCode was four to five times faster and used about 2.5 times fewer tokens. It was not
+  more successful: the 7B model was the limit in every setup.
+- **OpenCode works through the Anthropic Messages API** as well as through its usual
+  OpenAI-compatible setup. So it could run as a second headless harness through the
+  existing gateway and metering, without the OpenAI metering adapter RFC 0003 expected.
+  Telling it its model would then be a setting in its own configuration file rather than
+  environment variables.
