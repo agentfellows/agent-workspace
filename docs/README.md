@@ -5,6 +5,7 @@
 | [architecture.md](architecture.md) | How the system fits together: components, boundaries, trust model. Start here. |
 | [edge.md](edge.md) | How a sandbox reaches the network: the picture, three requests followed step by step, what is always refused, and what is recorded. |
 | [headless-sessions.md](headless-sessions.md) | How a session runs with nobody at a terminal: prompt in, result and exit code out, the outcomes, permissions, and what is left behind. |
+| [pricing.md](pricing.md) | How the gateway turns a reply into dollars: one request priced by hand, how a model finds its row, unknown models, your own prices, and how a budget stops a session. |
 | [workspace-lifecycle.md](workspace-lifecycle.md) | Where a workspace's files are at each moment, and what happens to it when a session starts, ends or fails. |
 | [technical-flows.md](technical-flows.md) | End-to-end flows: templates, sessions, joining, model calls, watching, ending, metering, and how applications use them. |
 | [decisions/](decisions/) | **ADRs**: short, immutable records of decisions already made and why. |
