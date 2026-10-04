@@ -240,3 +240,22 @@ func TestEdgeEventsPathIsNotSpecialWithoutAnEdge(t *testing.T) {
 		t.Errorf("status %d, ledger %v", resp.StatusCode, led.types())
 	}
 }
+
+func TestAllowedModels(t *testing.T) {
+	gw, _, seen := setup(t, Config{AllowedModels: []string{"claude-sonnet-5", "claude-haiku-4-5"}})
+	if code, _ := post(t, gw, "", "aw-session"); code != 200 {
+		t.Fatalf("an allowed model was refused: %d", code)
+	}
+
+	gw, led, seen := setup(t, Config{AllowedModels: []string{"qwen2.5:7b"}})
+	code, body := post(t, gw, "", "aw-session")
+	if code != 403 || !strings.Contains(body, `model \"claude-sonnet-5\" is not allowed`) || !strings.Contains(body, "permission_error") {
+		t.Fatalf("code=%d body=%s", code, body)
+	}
+	if len(*seen) != 0 {
+		t.Error("a refused request reached the provider")
+	}
+	if got := led.types(); !contains(got, ledger.ModelRequest) || !contains(got, ledger.GatewayRejected) || contains(got, ledger.BudgetConsumed) {
+		t.Errorf("events = %v", got)
+	}
+}

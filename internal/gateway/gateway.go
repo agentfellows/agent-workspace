@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,9 @@ type Config struct {
 	// session's edge, so a session token that leaks out of a sandbox cannot be
 	// used from anywhere else (RFC 0006).
 	EdgeSecret string
+	// AllowedModels, when not empty, are the only models a request may name.
+	// Others are refused before reaching the provider.
+	AllowedModels []string
 }
 
 // The gateway's side of the edge protocol. internal/edge uses the same names.
@@ -173,6 +177,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &req)
 		info.model = req.Model
 		g.record(ledger.ModelRequest, map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)})
+		if allowed := g.cfg.AllowedModels; len(allowed) > 0 && !slices.Contains(allowed, req.Model) {
+			reason := fmt.Sprintf("model %q is not allowed in this session (allowed: %s)", req.Model, strings.Join(allowed, ", "))
+			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+			return
+		}
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
 }

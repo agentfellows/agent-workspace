@@ -55,3 +55,28 @@ func harnessCommand(name string, headless bool, format string, p manifest.Permis
 func validFormat(f string) bool {
 	return f == FormatText || f == FormatJSON || f == FormatStreamJSON
 }
+
+// harnessEnv returns environment settings that tell the harness which models
+// to ask for and keep it from making calls of its own outside its model
+// requests. The gateway enforces the models whatever the harness does with
+// these.
+func harnessEnv(name string, a manifest.Agent) map[string]string {
+	if name != "claude-code" {
+		return nil
+	}
+	env := map[string]string{
+		// Claude Code otherwise reaches Anthropic directly for telemetry and
+		// update checks, which the edge refuses and records every time.
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+	}
+	if a.Model != "" {
+		small := a.SmallModel
+		if small == "" {
+			small = a.Model
+		}
+		env["ANTHROPIC_MODEL"] = a.Model
+		env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = small // its background model
+		env["ANTHROPIC_SMALL_FAST_MODEL"] = small    // the older name for it
+	}
+	return env
+}
