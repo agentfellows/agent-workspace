@@ -39,6 +39,7 @@ Applications are built on the public API; nothing application-specific lives her
 | **Ledger** | Append-only record of everything that happened in a session | Built (JSONL) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
 | **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md)) |
+| **Persistent workspaces** | A named workspace keeps its files between sessions, one session at a time | Built ([RFC 0009](docs/rfcs/0009-persistent-workspaces.md)) |
 | **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
 | **Control plane API, SDKs, webhooks** | Templates, sessions, join tokens, usage, tenants | Planned (M1–M3) |
 
@@ -67,7 +68,9 @@ export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters t
 ./bin/aw events <ID> | jq .
 ```
 
-State lives in `~/.agent-workspace/sessions/<ID>/` (override with `AW_HOME`).
+State lives in `~/.agent-workspace/sessions/<ID>/` (override with `AW_HOME`). A workspace
+named in a manifest (`workspace.name`) is kept in `~/.agent-workspace/workspaces/<name>/` and
+reused by later sessions; `aw workspaces` lists them.
 
 Costs are worked out from a built-in price table. `aw prices` shows it, and rows in
 `~/.agent-workspace/prices.toml` replace or add to it, for example to price a local model at
@@ -104,6 +107,7 @@ internal/
   ledger/               append-only event log                      (RFC 0002)
   gateway/              model proxy: key swap, metering, budgets   (RFC 0003)
   sandbox/              workspace isolation: docker, none          (ADR 0005)
+  workspace/            workspaces that outlive a session          (RFC 0009)
   session/              lifecycle orchestration (M0 control plane)
   replay/               derive state from the ledger
   tui/                  Bubble Tea views

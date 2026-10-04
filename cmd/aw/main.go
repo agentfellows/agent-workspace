@@ -27,6 +27,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
 	"github.com/kannandreams/agent-workspace/internal/session"
 	"github.com/kannandreams/agent-workspace/internal/tui"
+	"github.com/kannandreams/agent-workspace/internal/workspace"
 )
 
 var version = "dev"
@@ -39,6 +40,7 @@ Usage:
   aw watch <session-id>               live view of a session's timer, budget and events
   aw sessions                         list sessions
   aw events <session-id>              print a session's raw ledger
+  aw workspaces                       list persistent workspaces
   aw manifest validate <file>         check a manifest
   aw prices [model-id]                show the price table, or the price of one model
   aw version
@@ -83,6 +85,8 @@ func main() {
 		err = sessionsCmd()
 	case "events":
 		err = eventsCmd(args)
+	case "workspaces":
+		err = workspacesCmd()
 	case "manifest":
 		err = manifestCmd(args)
 	case "prices":
@@ -312,6 +316,39 @@ func sessionsCmd() error {
 			s.CreatedAt.Local().Format(time.DateTime), s.Totals.Requests, s.Totals.Tokens, s.Totals.CostUSD)
 	}
 	return tw.Flush()
+}
+
+func workspacesCmd() error {
+	root := session.WorkspacesDir(home())
+	list, err := workspace.Local{Root: root}.List()
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tSTATE\tSESSIONS\tCREATED\tLAST USED\tLAST SESSION\tFILLED FROM")
+	for _, w := range list {
+		state, last, from := "free", "-", "-"
+		if w.InUse {
+			state = "in use"
+		}
+		if !w.LastUsedAt.IsZero() {
+			last = w.LastUsedAt.Local().Format(time.DateTime)
+		}
+		if w.Repository != "" {
+			from = w.Repository
+		}
+		lastSession := w.LastSession
+		if lastSession == "" {
+			lastSession = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s\n", w.Name, state, w.Sessions,
+			w.CreatedAt.Local().Format(time.DateTime), last, lastSession, from)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Printf("\nFiles are in %s/<name>/files\n", root)
+	return nil
 }
 
 func eventsCmd(args []string) error {

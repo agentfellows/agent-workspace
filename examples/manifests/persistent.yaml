@@ -1,0 +1,20 @@
+# A workspace that keeps its files between sessions. Run it twice:
+#   aw run -f examples/manifests/persistent.yaml --prompt "Write what you learn to notes.md"
+#   aw run -f examples/manifests/persistent.yaml --prompt "Read notes.md and carry on"
+#   aw workspaces
+version: 1
+name: persistent
+duration: 15m
+
+workspace:
+  # Sessions naming the same workspace see the same files, one at a time.
+  name: notebook
+
+agent:
+  harnesses: [claude-code]
+  permissions:
+    mode: full
+
+budget:
+  tokens: 500000
+  cost_usd: 2.00

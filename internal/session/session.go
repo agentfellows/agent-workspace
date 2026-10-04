@@ -25,6 +25,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/ledger"
 	"github.com/kannandreams/agent-workspace/internal/manifest"
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/kannandreams/agent-workspace/internal/workspace"
 )
 
 const source = "control-plane"
@@ -51,6 +52,10 @@ type Options struct {
 
 	// Prices is the table the gateway charges by. Nil means the built-in one.
 	Prices *gateway.Prices
+
+	// Workspaces keeps the workspaces that manifests name. Nil means
+	// directories under Home.
+	Workspaces workspace.Store
 }
 
 // Session modes.
@@ -96,6 +101,17 @@ type Created struct {
 	Harness  string          `json:"harness"`
 	Sandbox  string          `json:"sandbox"`
 	Mode     string          `json:"mode,omitempty"`
+	// Workspace is the persistent workspace the session uses, if it names one.
+	Workspace string `json:"workspace,omitempty"`
+}
+
+// WorkspaceAttached is the payload of workspace.attached.
+type WorkspaceAttached struct {
+	Name string `json:"name"`
+	// Created is true when this session created the workspace.
+	Created bool `json:"created"`
+	// PriorSessions is how many sessions used it before this one.
+	PriorSessions int `json:"prior_sessions"`
 }
 
 // Started is the payload of session.started.
@@ -124,6 +140,9 @@ type Ended struct {
 
 // Dir returns the state directory for a session.
 func Dir(home, id string) string { return filepath.Join(home, "sessions", id) }
+
+// WorkspacesDir is where the local store keeps persistent workspaces.
+func WorkspacesDir(home string) string { return filepath.Join(home, "workspaces") }
 
 // LedgerPath returns the ledger file for a session.
 func LedgerPath(home, id string) string { return filepath.Join(Dir(home, id), "ledger.jsonl") }
@@ -177,11 +196,40 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 
 	emit(ledger.SessionCreated, Created{
 		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: o.Sandbox.Name(), Mode: mode,
+		Workspace: m.Workspace.Name,
 	})
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
 
+	// A named workspace outlives the session and is held exclusively while it
+	// runs. An unnamed one is a fresh directory inside the session's own.
 	ws := filepath.Join(dir, "workspace")
-	if err := prepareWorkspace(ctx, m.Workspace, ws, o.Log); err != nil {
+	if name := m.Workspace.Name; name != "" {
+		store := o.Workspaces
+		if store == nil {
+			store = workspace.Local{Root: WorkspacesDir(o.Home)}
+		}
+		lease, err := store.Acquire(ctx, workspace.Request{
+			Name: name, SessionID: id, Repository: m.Workspace.Repository, Commit: m.Workspace.Commit,
+			Init: func(d string) error { return prepareWorkspace(ctx, m.Workspace, d, o.Log) },
+		})
+		if err != nil {
+			return fail(err)
+		}
+		// Registered before the sandbox exists, so it runs after the sandbox is
+		// removed: the workspace is never handed back while something can
+		// still write to it.
+		defer func() {
+			if rerr := lease.Release(); rerr == nil {
+				emit(ledger.WorkspaceReleased, map[string]string{"name": name})
+			}
+		}()
+		ws = lease.Dir()
+		info := lease.Info()
+		emit(ledger.WorkspaceAttached, WorkspaceAttached{Name: name, Created: lease.Created(), PriorSessions: info.Sessions})
+		if !lease.Created() && m.Workspace.Repository != "" && m.Workspace.Repository != info.Repository {
+			logf(o.Log, "workspace %q already exists; the manifest's repository is not cloned into it again", name)
+		}
+	} else if err := prepareWorkspace(ctx, m.Workspace, ws, o.Log); err != nil {
 		return fail(err)
 	}
 
@@ -205,6 +253,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	defer func() {
 		if o.Keep {
 			logf(o.Log, "keeping sandbox for session %s", id)
+			if name := m.Workspace.Name; name != "" {
+				logf(o.Log, "the kept sandbox still has workspace %q mounted; remove it before another session uses that workspace", name)
+			}
 			return
 		}
 		if rerr := inst.Remove(context.Background()); rerr == nil {

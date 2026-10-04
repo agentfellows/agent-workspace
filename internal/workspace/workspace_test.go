@@ -1,0 +1,136 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func acquire(t *testing.T, s Store, name, session string, init func(string) error) Lease {
+	t.Helper()
+	l, err := s.Acquire(context.Background(), Request{Name: name, SessionID: session, Init: init})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+func TestWorkspaceIsCreatedOnceAndKeepsItsFiles(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	inits := 0
+	init := func(dir string) error {
+		inits++
+		return os.WriteFile(filepath.Join(dir, "seed.txt"), []byte("seed"), 0o644)
+	}
+
+	first := acquire(t, s, "writer-1", "S1", init)
+	if !first.Created() {
+		t.Error("the first lease should report that it created the workspace")
+	}
+	if err := os.WriteFile(filepath.Join(first.Dir(), "note.txt"), []byte("remember this"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Release(); err != nil {
+		t.Errorf("a second Release should be harmless, got %v", err)
+	}
+
+	second := acquire(t, s, "writer-1", "S2", init)
+	defer second.Release()
+	if second.Created() || inits != 1 {
+		t.Errorf("second lease created=%v, init ran %d times; want false and 1", second.Created(), inits)
+	}
+	for file, want := range map[string]string{"seed.txt": "seed", "note.txt": "remember this"} {
+		if b, _ := os.ReadFile(filepath.Join(second.Dir(), file)); string(b) != want {
+			t.Errorf("%s holds %q, want %q", file, b, want)
+		}
+	}
+	if info := second.Info(); info.Sessions != 1 || info.LastSession != "S1" || info.CreatedAt.IsZero() {
+		t.Errorf("info after one finished session: %+v", info)
+	}
+}
+
+func TestOneSessionAtATime(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	held := acquire(t, s, "shared", "S1", nil)
+
+	_, err := s.Acquire(context.Background(), Request{Name: "shared", SessionID: "S2"})
+	if !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "S1") {
+		t.Fatalf("err %v; want ErrBusy naming the holder S1", err)
+	}
+	list, _ := s.List()
+	if len(list) != 1 || !list[0].InUse {
+		t.Errorf("list while held: %+v", list)
+	}
+
+	if err := held.Release(); err != nil {
+		t.Fatal(err)
+	}
+	again := acquire(t, s, "shared", "S2", nil)
+	again.Release()
+	list, _ = s.List()
+	if len(list) != 1 || list[0].InUse || list[0].Sessions != 2 || list[0].LastSession != "S2" {
+		t.Errorf("list after release: %+v", list)
+	}
+}
+
+func TestWorkspacesDoNotShareFiles(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	a := acquire(t, s, "agent-a", "S1", nil)
+	b := acquire(t, s, "agent-b", "S2", nil)
+	defer a.Release()
+	defer b.Release()
+	os.WriteFile(filepath.Join(a.Dir(), "secret.txt"), []byte("a's"), 0o644)
+	if _, err := os.Stat(filepath.Join(b.Dir(), "secret.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("agent-b can see agent-a's file: %v", err)
+	}
+	if strings.HasPrefix(b.Dir(), a.Dir()) || strings.HasPrefix(a.Dir(), b.Dir()) {
+		t.Errorf("workspace directories nest: %s and %s", a.Dir(), b.Dir())
+	}
+}
+
+func TestNamesCannotEscapeTheStore(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	for _, name := range []string{"", "../other", "a/b", "/etc", "..", "a..b", "UPPER", "-lead", ".hidden", strings.Repeat("x", 64), "white space"} {
+		if _, err := s.Acquire(context.Background(), Request{Name: name, SessionID: "S"}); err == nil {
+			t.Errorf("name %q was accepted", name)
+		}
+	}
+	for _, name := range []string{"a", "writer-1", "team.docs_v2", strings.Repeat("x", 63)} {
+		if err := ValidName(name); err != nil {
+			t.Errorf("name %q was refused: %v", name, err)
+		}
+	}
+	if entries, _ := os.ReadDir(s.Root); len(entries) != 0 {
+		t.Errorf("refused names left %d entries behind", len(entries))
+	}
+}
+
+func TestFailedFirstUseLeavesNothingBehind(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	boom := errors.New("clone failed")
+	_, err := s.Acquire(context.Background(), Request{Name: "broken", SessionID: "S1", Init: func(dir string) error {
+		os.WriteFile(filepath.Join(dir, "partial"), []byte("x"), 0o644)
+		return boom
+	}})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err %v, want the init error", err)
+	}
+	if list, _ := s.List(); len(list) != 0 {
+		t.Errorf("a failed first use is listed: %+v", list)
+	}
+	// It is not locked and can be created properly next time.
+	l := acquire(t, s, "broken", "S2", nil)
+	defer l.Release()
+	if !l.Created() {
+		t.Error("the retry should create the workspace")
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir(), "partial")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the failed attempt's files survived")
+	}
+}
