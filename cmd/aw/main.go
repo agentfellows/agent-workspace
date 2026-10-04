@@ -9,6 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -22,6 +24,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
 
+	"github.com/kannandreams/agent-workspace/internal/controlplane"
 	"github.com/kannandreams/agent-workspace/internal/edge"
 	"github.com/kannandreams/agent-workspace/internal/gateway"
 	"github.com/kannandreams/agent-workspace/internal/ledger"
@@ -46,6 +49,7 @@ Usage:
   aw workspaces                       list persistent workspaces
   aw manifest validate <file>         check a manifest
   aw prices [model-id]                show the price table, or the price of one model
+  aw serve [--addr 127.0.0.1:7171]    run the service API for applications (headless sessions)
   aw version
 
 Headless sessions also take the prompt from --prompt-file, or from stdin when
@@ -60,6 +64,7 @@ Environment:
   AW_HOME              state directory (default ~/.agent-workspace)
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
   AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
+  AW_API_KEY           the key aw serve requires (default: $AW_HOME/api-key, created on first use)
 `
 
 // exitError carries the exit status for a session that ran but did not complete.
@@ -94,6 +99,8 @@ func main() {
 		err = manifestCmd(args)
 	case "prices":
 		err = pricesCmd(args)
+	case "serve":
+		err = serveCmd(ctx, args)
 	case "edge":
 		err = edgeCmd(ctx)
 	case "version":
@@ -437,4 +444,114 @@ func manifestCmd(args []string) error {
 	}
 	fmt.Printf("ok: %s (%s, harnesses %v)\n", m.Name, m.Duration, m.Agent.Harnesses)
 	return nil
+}
+
+// serveCmd runs the service API until interrupted. See
+// docs/rfcs/0004-platform-api-and-sdks.md, slice 1.
+func serveCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
+	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | none (no isolation, for local experiments)")
+	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
+	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
+	fs.Parse(args)
+
+	if err := requireLoopback(*addr); err != nil {
+		return err
+	}
+	key := os.Getenv("AW_UPSTREAM_API_KEY")
+	if key == "" {
+		key = os.Getenv("ANTHROPIC_API_KEY")
+	}
+	if key == "" {
+		return errors.New("set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key")
+	}
+	apiKey, keyFrom, err := serviceKey(home())
+	if err != nil {
+		return err
+	}
+	prices, err := gateway.LoadPrices(pricesPath())
+	if err != nil {
+		return err
+	}
+	up, err := url.Parse(*upstream)
+	if err != nil {
+		return fmt.Errorf("upstream: %w", err)
+	}
+	provider, err := sandbox.New(*sb)
+	if err != nil {
+		return err
+	}
+	if *sb == "none" {
+		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs every harness on this machine with no isolation")
+	}
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	srv := controlplane.New(controlplane.Config{
+		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
+		Upstream: up, UpstreamKey: key, Prices: prices, Log: os.Stderr,
+	})
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	fmt.Fprintf(os.Stderr, "aw: serving on http://%s  (API key: %s)\n", ln.Addr(), keyFrom)
+
+	errc := make(chan error, 1)
+	go func() { errc <- hs.Serve(ln) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	fmt.Fprintln(os.Stderr, "aw: stopping; interrupting running sessions")
+	sctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	_ = hs.Shutdown(sctx)
+	return srv.Shutdown(sctx)
+}
+
+// requireLoopback refuses to listen beyond this machine: the service has no
+// TLS yet, and its key would cross the network in clear.
+func requireLoopback(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("--addr: %w", err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return fmt.Errorf("--addr %s: the service listens on loopback only until it has TLS", addr)
+}
+
+// serviceKey returns the API key the service requires, and where it came
+// from. Without AW_API_KEY, a random key is kept in $AW_HOME/api-key.
+func serviceKey(home string) (key, from string, err error) {
+	if k := os.Getenv("AW_API_KEY"); k != "" {
+		return k, "from AW_API_KEY", nil
+	}
+	path := filepath.Join(home, "api-key")
+	if b, err := os.ReadFile(path); err == nil {
+		if k := strings.TrimSpace(string(b)); k != "" {
+			return k, "in " + path, nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", "", err
+	}
+	k := "aw-key-" + strings.TrimPrefix(session.NewToken(), "aw-sess-") // 24 random bytes
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(path, []byte(k+"\n"), 0o600); err != nil {
+		return "", "", err
+	}
+	return k, "created in " + path, nil
 }

@@ -1,0 +1,592 @@
+// Package controlplane is Agent Workspace's service: an HTTP API through
+// which an application runs headless sessions, follows their record, reads
+// their output and revokes them. It is the first slice of RFC 0004: one
+// owner, one API key, on one machine. The wire types are the Go SDK's, in
+// sdk/go.
+package controlplane
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kannandreams/agent-workspace/internal/gateway"
+	"github.com/kannandreams/agent-workspace/internal/ledger"
+	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/kannandreams/agent-workspace/internal/replay"
+	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/kannandreams/agent-workspace/internal/workspace"
+	aw "github.com/kannandreams/agent-workspace/sdk/go"
+)
+
+// Config is everything the service needs. The upstream credential is the
+// owner's: every session the service runs is paid for with it.
+type Config struct {
+	Home        string // state root, e.g. ~/.agent-workspace
+	APIKey      string // the one key callers must present
+	Store       ledger.Store
+	Workspaces  workspace.Store
+	Sandbox     sandbox.Provider
+	GatewayAddr string // where each session's gateway listens, e.g. 127.0.0.1:0
+	Upstream    *url.URL
+	UpstreamKey string
+	Prices      *gateway.Prices
+	Log         io.Writer // service messages
+
+	// PollEvery is how often a followed event stream checks for new events.
+	PollEvery time.Duration
+	// Heartbeat is how often an idle event stream sends a comment, so
+	// proxies and clients do not close it.
+	Heartbeat time.Duration
+}
+
+// Server runs sessions for API callers. Sessions it starts run in its own
+// process; it can revoke only those.
+type Server struct {
+	cfg     Config
+	handler http.Handler
+
+	base   context.Context
+	cancel context.CancelCauseFunc
+
+	mu      sync.Mutex
+	running map[string]*run
+	wg      sync.WaitGroup
+}
+
+type run struct {
+	cancel  context.CancelCauseFunc
+	done    chan struct{}
+	name    string
+	created time.Time
+}
+
+// errShutdown is the cause sessions are cancelled with when the service stops.
+var errShutdown = errors.New("service shutting down")
+
+// New returns a Server. Call Shutdown to stop the sessions it is running.
+func New(cfg Config) *Server {
+	if cfg.PollEvery == 0 {
+		cfg.PollEvery = 250 * time.Millisecond
+	}
+	if cfg.Heartbeat == 0 {
+		cfg.Heartbeat = 15 * time.Second
+	}
+	if cfg.Log == nil {
+		cfg.Log = io.Discard
+	}
+	if cfg.Workspaces == nil {
+		cfg.Workspaces = workspace.Local{Root: session.WorkspacesDir(cfg.Home)}
+	}
+	s := &Server{cfg: cfg, running: map[string]*run{}}
+	s.base, s.cancel = context.WithCancelCause(context.Background())
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	api := http.NewServeMux()
+	api.HandleFunc("POST /v1/manifests/validate", s.validate)
+	api.HandleFunc("POST /v1/sessions", s.createSession)
+	api.HandleFunc("GET /v1/sessions", s.listSessions)
+	api.HandleFunc("GET /v1/sessions/{id}", s.getSession)
+	api.HandleFunc("GET /v1/sessions/{id}/events", s.events)
+	api.HandleFunc("GET /v1/sessions/{id}/output", s.output)
+	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
+	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
+	mux.Handle("/v1/", s.authenticate(api))
+	s.handler = mux
+	return s
+}
+
+// Handler is the API.
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// Shutdown interrupts every session the server is running and waits for them
+// to end, or for ctx.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.cancel(errShutdown)
+	done := make(chan struct{})
+	go func() { s.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || s.cfg.APIKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.cfg.APIKey)) != 1 {
+			writeError(w, http.StatusUnauthorized, aw.CodeUnauthorized, "a valid API key is required: Authorization: Bearer <key>")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
+	var req aw.ValidateRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res := aw.ValidateResult{OK: true}
+	if _, err := manifest.Parse([]byte(req.Manifest)); err != nil {
+		res.OK, res.Errors = false, splitErrors(err)
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
+	var req aw.CreateSessionRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Prompt) == "" {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required: the service runs headless sessions only")
+		return
+	}
+	m, err := manifest.Parse([]byte(req.Manifest))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		return
+	}
+	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) {
+		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
+		return
+	}
+	id, err := s.newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	opts := session.Options{
+		ID:           id,
+		Manifest:     m,
+		Home:         s.cfg.Home,
+		Sandbox:      s.cfg.Sandbox,
+		GatewayAddr:  s.cfg.GatewayAddr,
+		Upstream:     s.cfg.Upstream,
+		UpstreamKey:  s.cfg.UpstreamKey,
+		Prompt:       req.Prompt,
+		OutputFormat: req.OutputFormat,
+		Prices:       s.cfg.Prices,
+		Workspaces:   s.cfg.Workspaces,
+		Ledger:       s.cfg.Store,
+		Stdio:        sandbox.Stdio{Out: io.Discard, Err: io.Discard},
+	}
+	if err := session.Check(opts); err != nil {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		return
+	}
+	dir := session.Dir(s.cfg.Home, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	logFile, err := os.OpenFile(filepath.Join(dir, "aw.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	opts.Log = logFile
+
+	ctx, cancel := context.WithCancelCause(s.base)
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC()}
+	s.mu.Lock()
+	s.running[id] = rn
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer close(rn.done)
+		defer logFile.Close()
+		defer cancel(nil)
+		res, err := session.Run(ctx, opts)
+		if err != nil {
+			fmt.Fprintf(s.cfg.Log, "session %s: %v\n", id, err)
+		} else {
+			fmt.Fprintf(s.cfg.Log, "session %s: %s\n", id, res.Outcome)
+		}
+		s.mu.Lock()
+		delete(s.running, id)
+		s.mu.Unlock()
+	}()
+	fmt.Fprintf(s.cfg.Log, "session %s: created (%s)\n", id, m.Name)
+
+	created := rn.created
+	w.Header().Set("Location", "/v1/sessions/"+id)
+	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: session.ModeHeadless,
+		Status: aw.StatusCreated, Workspace: m.Workspace.Name, CreatedAt: &created})
+}
+
+// newID returns a session ID not used before.
+func (s *Server) newID() (string, error) {
+	for range 10 {
+		id := session.NewID()
+		evs, err := s.cfg.Store.Events(id, 0)
+		if err != nil {
+			return "", err
+		}
+		s.mu.Lock()
+		_, taken := s.running[id]
+		s.mu.Unlock()
+		if len(evs) == 0 && !taken {
+			return id, nil
+		}
+	}
+	return "", errors.New("could not find an unused session ID")
+}
+
+func (s *Server) workspaceInUse(name string) bool {
+	list, err := s.cfg.Workspaces.List()
+	if err != nil {
+		return false // let the session itself report the problem
+	}
+	for _, ws := range list {
+		if ws.Name == name {
+			return ws.InUse
+		}
+	}
+	return false
+}
+
+// lookup returns a session's state. found is false when the session is
+// neither recorded nor being started by this server.
+func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found bool, err error) {
+	evs, err = s.cfg.Store.Events(id, 0)
+	if err != nil {
+		return st, nil, false, err
+	}
+	if len(evs) > 0 {
+		return toAPI(replay.Fold(evs)), evs, true, nil
+	}
+	s.mu.Lock()
+	rn, ok := s.running[id]
+	s.mu.Unlock()
+	if !ok {
+		return st, nil, false, nil
+	}
+	created := rn.created
+	return aw.Session{ID: id, Name: rn.name, Mode: session.ModeHeadless, Status: aw.StatusCreated, CreatedAt: &created}, nil, true, nil
+}
+
+func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
+	st, _, found, err := s.lookup(r.PathValue("id"))
+	switch {
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+	case !found:
+		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+r.PathValue("id"))
+	default:
+		writeJSON(w, http.StatusOK, st)
+	}
+}
+
+func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
+	ids, err := s.cfg.Store.Sessions()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	seen := map[string]bool{}
+	list := aw.SessionList{Sessions: []aw.Session{}}
+	for _, id := range ids {
+		evs, err := s.cfg.Store.Events(id, 0)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			return
+		}
+		list.Sessions = append(list.Sessions, toAPI(replay.Fold(evs)))
+		seen[id] = true
+	}
+	s.mu.Lock()
+	for id, rn := range s.running {
+		if !seen[id] { // accepted, nothing recorded yet
+			created := rn.created
+			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: session.ModeHeadless, Status: aw.StatusCreated, CreatedAt: &created})
+		}
+	}
+	s.mu.Unlock()
+	sort.SliceStable(list.Sessions, func(i, j int) bool {
+		a, b := list.Sessions[i].CreatedAt, list.Sessions[j].CreatedAt
+		return a != nil && (b == nil || a.After(*b))
+	})
+	writeJSON(w, http.StatusOK, list)
+}
+
+const (
+	defaultPage = 1000
+	maxPage     = 10000
+)
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	q := r.URL.Query()
+	after, err := intParam(q.Get("after"), 0)
+	if err != nil || after < 0 {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "after must be a sequence number, 0 or more")
+		return
+	}
+	limit, err := intParam(q.Get("limit"), defaultPage)
+	if err != nil || limit < 1 || limit > maxPage {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, fmt.Sprintf("limit must be between 1 and %d", maxPage))
+		return
+	}
+	if _, _, found, err := s.lookup(id); err != nil || !found {
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		} else {
+			writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+		}
+		return
+	}
+	if q.Get("follow") == "1" || q.Get("follow") == "true" {
+		s.follow(w, r, id, after)
+		return
+	}
+	evs, err := s.cfg.Store.Events(id, after)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	if len(evs) > int(limit) {
+		evs = evs[:limit]
+	}
+	page := aw.EventPage{Events: make([]aw.Event, 0, len(evs)), Next: after}
+	for _, ev := range evs {
+		page.Events = append(page.Events, toAPIEvent(ev))
+		page.Next = ev.Seq
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+// follow streams a session's events as server-sent events until the session
+// has written its last event, then closes the stream.
+func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after int64) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	// Taken once: a session this server runs leaves the running map as it
+	// finishes, and its done channel is the reliable signal.
+	s.mu.Lock()
+	rn := s.running[id]
+	s.mu.Unlock()
+
+	poll := time.NewTicker(s.cfg.PollEvery)
+	defer poll.Stop()
+	lastWrite := time.Now()
+	var endedAt time.Time // when session.ended was first seen, for a session run elsewhere
+	for {
+		evs, err := s.cfg.Store.Events(id, after)
+		if err != nil {
+			fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
+			flusher.Flush()
+			return
+		}
+		for _, ev := range evs {
+			b, _ := json.Marshal(toAPIEvent(ev))
+			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, b)
+			after = ev.Seq
+			if ev.Type == ledger.SessionEnded && endedAt.IsZero() {
+				endedAt = time.Now()
+			}
+		}
+		if len(evs) > 0 {
+			flusher.Flush()
+			lastWrite = time.Now()
+		}
+		if finished(rn, endedAt) {
+			if rest, err := s.cfg.Store.Events(id, after); err == nil && len(rest) > 0 {
+				continue // drain what was written while deciding
+			}
+			return
+		}
+		if time.Since(lastWrite) >= s.cfg.Heartbeat {
+			fmt.Fprint(w, ": keep-alive\n\n")
+			flusher.Flush()
+			lastWrite = time.Now()
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-poll.C:
+		}
+	}
+}
+
+// endGrace is how long a stream keeps reading after session.ended for a
+// session this server is not running: the clean-up events come just after it.
+const endGrace = 2 * time.Second
+
+// finished reports whether a session will write no more events. rn is the
+// session's run if this server runs it.
+func finished(rn *run, endedAt time.Time) bool {
+	if rn != nil {
+		select {
+		case <-rn.done:
+			return true
+		default:
+			return false
+		}
+	}
+	// Run elsewhere, or already over: done once it has ended and settled.
+	return !endedAt.IsZero() && time.Since(endedAt) >= endGrace
+}
+
+func (s *Server) output(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, _, found, err := s.lookup(id); err != nil || !found {
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		} else {
+			writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+		}
+		return
+	}
+	// The agent wrote this. Say so, and never let a browser interpret it.
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Agent-Workspace-Trust", "agent-output")
+	f, err := os.Open(filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile))
+	if errors.Is(err, os.ErrNotExist) {
+		w.WriteHeader(http.StatusOK) // nothing printed yet, or not a headless session
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	defer f.Close()
+	_, _ = io.Copy(w, f)
+}
+
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.mu.Lock()
+	rn, here := s.running[id]
+	s.mu.Unlock()
+	if here {
+		rn.cancel(session.ErrRevoked)
+		writeJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
+		return
+	}
+	st, _, found, err := s.lookup(id)
+	switch {
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+	case !found:
+		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+	case st.Outcome != "":
+		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
+	default:
+		writeError(w, http.StatusConflict, aw.CodeConflict,
+			fmt.Sprintf("session %s is not run by this service, so it cannot be revoked here", id))
+	}
+}
+
+func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
+	list, err := s.cfg.Workspaces.List()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		return
+	}
+	out := aw.WorkspaceList{Workspaces: []aw.Workspace{}}
+	for _, ws := range list {
+		item := aw.Workspace{Name: ws.Name, InUse: ws.InUse, Sessions: ws.Sessions, LastSession: ws.LastSession,
+			CreatedAt: ws.CreatedAt, Repository: ws.Repository}
+		if !ws.LastUsedAt.IsZero() {
+			t := ws.LastUsedAt
+			item.LastUsedAt = &t
+		}
+		out.Workspaces = append(out.Workspaces, item)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func toAPI(st replay.State) aw.Session {
+	out := aw.Session{
+		ID: st.ID, Name: st.Created.Name, Mode: st.Created.Mode, Status: string(st.Status),
+		Outcome: string(st.Outcome), HarnessExitCode: st.ExitCode, Error: st.Error,
+		Workspace: st.Created.Workspace, BudgetExhausted: st.Exhausted, Unenforced: st.Unenforced,
+		Totals: aw.Totals{Requests: st.Totals.Requests, Tokens: st.Totals.Tokens, CostUSD: st.Totals.CostUSD},
+	}
+	for _, p := range []struct {
+		dst **time.Time
+		t   time.Time
+	}{{&out.CreatedAt, st.CreatedAt}, {&out.StartedAt, st.StartedAt}, {&out.ExpiresAt, st.ExpiresAt}, {&out.EndedAt, st.EndedAt}} {
+		if !p.t.IsZero() {
+			t := p.t.UTC()
+			*p.dst = &t
+		}
+	}
+	return out
+}
+
+func toAPIEvent(ev ledger.Event) aw.Event {
+	return aw.Event{Seq: ev.Seq, Time: ev.Time, SessionID: ev.SessionID, Source: ev.Source, Type: ev.Type, Data: ev.Data}
+}
+
+// splitErrors turns a joined validation error into one message per problem.
+func splitErrors(err error) []string {
+	var out []string
+	for _, line := range strings.Split(err.Error(), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func intParam(v string, def int64) (int64, error) {
+	if v == "" {
+		return def, nil
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
+const maxBody = 1 << 20
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "request body: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	var body aw.ErrorBody
+	body.Error.Code, body.Error.Message = code, msg
+	writeJSON(w, status, body)
+}

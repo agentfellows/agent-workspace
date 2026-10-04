@@ -1,0 +1,150 @@
+// Package aw is the Go client for Agent Workspace's service API: run headless
+// agent sessions under a manifest's rules, follow their record as it is
+// written, read their output, and revoke them.
+//
+//	c := aw.New("http://127.0.0.1:7171", apiKey)
+//	s, err := c.CreateSession(ctx, aw.CreateSessionRequest{Manifest: yaml, Prompt: "Summarise the open issues"})
+//	s, err = c.Wait(ctx, s.ID)        // until it ends
+//	out, err := c.Output(ctx, s.ID)    // what the agent printed
+//
+// The types in this file are the API's wire format. See
+// docs/rfcs/0004-platform-api-and-sdks.md.
+package aw
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Session statuses.
+const (
+	StatusCreated = "created" // accepted, not yet running
+	StatusRunning = "running"
+	StatusExpired = "expired" // the clock ran out; becomes final when it has ended
+	StatusEnded   = "ended"
+)
+
+// Session outcomes, set when a session has ended.
+const (
+	OutcomeCompleted       = "completed"        // the harness exited 0
+	OutcomeHarnessFailed   = "harness_failed"   // the harness exited non-zero
+	OutcomeBudgetExhausted = "budget_exhausted" // the gateway refused a request over budget
+	OutcomeExpired         = "expired"          // the duration ran out
+	OutcomeRevoked         = "revoked"          // revoked through the API
+	OutcomeInterrupted     = "interrupted"      // the process running it was stopped
+	OutcomeError           = "error"            // the session could not be run
+)
+
+// CreateSessionRequest starts a headless session: the prompt goes in, the
+// agent works alone under the manifest, and the session ends with an outcome.
+type CreateSessionRequest struct {
+	// Manifest is the session manifest, as YAML or JSON text.
+	Manifest string `json:"manifest"`
+	// Prompt is the task. Required: the service runs headless sessions only.
+	Prompt string `json:"prompt"`
+	// OutputFormat is what the harness prints: text (default), json or stream-json.
+	OutputFormat string `json:"output_format,omitempty"`
+}
+
+// Session is a session's current state, derived from its record.
+type Session struct {
+	ID              string     `json:"id"`
+	Name            string     `json:"name,omitempty"`
+	Mode            string     `json:"mode,omitempty"`
+	Status          string     `json:"status"`
+	Outcome         string     `json:"outcome,omitempty"`
+	HarnessExitCode *int       `json:"harness_exit_code,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	Workspace       string     `json:"workspace,omitempty"`
+	CreatedAt       *time.Time `json:"created_at,omitempty"`
+	StartedAt       *time.Time `json:"started_at,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+	Totals          Totals     `json:"totals"`
+	BudgetExhausted bool       `json:"budget_exhausted,omitempty"`
+	// Unenforced lists manifest policies the sandbox could not enforce.
+	Unenforced []string `json:"unenforced,omitempty"`
+}
+
+// Ended reports whether the session has finished. Its outcome is then set.
+func (s *Session) Ended() bool { return s.Outcome != "" }
+
+// Totals is what a session has used so far.
+type Totals struct {
+	Requests int     `json:"requests"`
+	Tokens   int64   `json:"tokens"`
+	CostUSD  float64 `json:"cost_usd"`
+}
+
+// Event is one entry in a session's record, as written by Agent Workspace's
+// trusted components. The types and payloads are listed in
+// docs/rfcs/0002-event-ledger.md.
+type Event struct {
+	Seq       int64           `json:"seq"`
+	Time      time.Time       `json:"time"`
+	SessionID string          `json:"session_id"`
+	Source    string          `json:"source"`
+	Type      string          `json:"type"`
+	Data      json.RawMessage `json:"data,omitempty"`
+}
+
+// Decode unmarshals the event's payload into v.
+func (e Event) Decode(v any) error { return json.Unmarshal(e.Data, v) }
+
+// EventPage is one page of a session's events.
+type EventPage struct {
+	Events []Event `json:"events"`
+	// Next is the seq to pass as after for the next page. It equals the
+	// request's after when there were no new events.
+	Next int64 `json:"next"`
+}
+
+// SessionList is the answer to listing sessions, newest first.
+type SessionList struct {
+	Sessions []Session `json:"sessions"`
+}
+
+// ValidateRequest asks whether a manifest is valid.
+type ValidateRequest struct {
+	Manifest string `json:"manifest"`
+}
+
+// ValidateResult lists every problem with a manifest at once.
+type ValidateResult struct {
+	OK     bool     `json:"ok"`
+	Errors []string `json:"errors,omitempty"`
+}
+
+// Workspace is a named workspace that outlives sessions.
+type Workspace struct {
+	Name        string     `json:"name"`
+	InUse       bool       `json:"in_use"`
+	Sessions    int        `json:"sessions"`
+	LastSession string     `json:"last_session,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
+	Repository  string     `json:"repository,omitempty"`
+}
+
+// WorkspaceList is the answer to listing workspaces.
+type WorkspaceList struct {
+	Workspaces []Workspace `json:"workspaces"`
+}
+
+// ErrorBody is the shape of every error response.
+type ErrorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// Error codes.
+const (
+	CodeUnauthorized  = "unauthorized"
+	CodeNotFound      = "not_found"
+	CodeInvalid       = "invalid_request"
+	CodeConflict      = "conflict"
+	CodeInternal      = "internal"
+	CodeUnimplemented = "unimplemented"
+)
