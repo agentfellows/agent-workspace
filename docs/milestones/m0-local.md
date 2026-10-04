@@ -92,15 +92,19 @@ Code's first-run prompts), `--sandbox=none`, and `aw watch` during a run.
 1. **Headless already works.** With no terminal and a prompt on stdin, Claude Code runs in
    print mode and exits. What is missing for headless sessions is a way to pass harness
    arguments (for example a structured output format) and to capture the result.
+   *Addressed by [RFC 0008](../rfcs/0008-headless-sessions.md).*
 2. **The budget refusal reads as an authentication failure.** Claude Code prints
    `Failed to authenticate. API Error: 403 agent-workspace gateway: cost budget exhausted
    ($0.04/$0.03)`. The reason is there, but the prefix is misleading. RFC 0003 chose 403 to
    avoid retries; the error type may need another look.
 3. **`aw run` exits 0 after a budget trip**, although the harness exited 1. A caller cannot
    tell a completed session from one stopped by its budget without reading the ledger.
+   *Addressed by RFC 0008: outcomes and exit statuses.*
 4. **A request in flight at expiry is not metered.** The ledger has its `model.request` and
    no `budget.consumed`, and the session totals show zero requests. Against a real provider,
    tokens generated before the disconnect could be billed and not recorded.
+   *Partly addressed: `session.ended` now waits for metering in flight, so its totals agree
+   with the ledger. A call cut off before any usage arrives is still not metered.*
 5. **Budget overshoot is one request.** $0.042 was spent against a $0.03 budget, because the
    check runs before a request and the third request started under the limit. This matches
    RFC 0003.
@@ -134,7 +138,7 @@ shows both: the requested model on `model.request` and the served model on `budg
    right. A dollar budget only means something if prices can be set per upstream.
 9. **Print mode has its own permissions.** Reads outside `/workspace` were denied by Claude
    Code itself. A headless session needs a way to set the harness's permission mode or
-   allowed tools.
+   allowed tools. *Addressed by RFC 0008: `agent.permissions`.*
 10. **The agent's own claim about its model is not evidence.** Asked which model it was, it
     answered "Claude Opus 5.5" while DeepSeek served the request. Only the ledger is
     reliable for this.

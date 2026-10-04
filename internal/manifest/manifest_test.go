@@ -59,3 +59,31 @@ func TestParseRejectsUnknownFields(t *testing.T) {
 		t.Fatalf("expected unknown field error, got %v", err)
 	}
 }
+
+func TestPermissionsDefaultAndValidation(t *testing.T) {
+	m, err := Parse([]byte("version: 1\nname: p\nduration: 1m\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Agent.Permissions.Mode != PermissionsDefault || m.Agent.Permissions.IsSet() {
+		t.Errorf("default permissions %+v", m.Agent.Permissions)
+	}
+
+	m, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  permissions:\n    mode: full\n    allow: [Read, \"Bash(git *)\"]\n    deny: [\"Bash(curl *)\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := m.Agent.Permissions; p.Mode != PermissionsFull || len(p.Allow) != 2 || len(p.Deny) != 1 || !p.IsSet() {
+		t.Errorf("parsed permissions %+v", p)
+	}
+
+	_, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  permissions:\n    mode: yolo\n    allow: [\"Read,Write\"]\n    deny: [\"\"]\n"))
+	if err == nil {
+		t.Fatal("want validation errors")
+	}
+	for _, want := range []string{"agent.permissions.mode", "agent.permissions.allow", "agent.permissions.deny"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+}

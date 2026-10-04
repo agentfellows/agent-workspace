@@ -1,0 +1,17 @@
+# A headless session: no terminal, a prompt in, a result out.
+#   aw run -f examples/manifests/headless.yaml --prompt "List the files here and describe them"
+#   aw run -f examples/manifests/headless.yaml --prompt-file task.md --output-format stream-json
+version: 1
+name: headless
+duration: 15m
+
+agent:
+  harnesses: [claude-code]
+  permissions:
+    # Let the agent act without asking. Only allowed in a sandbox that isolates
+    # the filesystem, so this manifest is refused with --sandbox=none.
+    mode: full
+
+budget:
+  tokens: 500000
+  cost_usd: 2.00

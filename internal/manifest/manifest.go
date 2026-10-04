@@ -49,6 +49,30 @@ type Agent struct {
 	Harnesses []string `yaml:"harnesses"`
 	// Model optionally pins the model. Recorded in M0, enforced from M1.
 	Model string `yaml:"model"`
+	// Permissions sets what the harness may do inside the sandbox without asking.
+	Permissions Permissions `yaml:"permissions"`
+}
+
+// Permission modes.
+const (
+	PermissionsDefault = "default" // the harness's own defaults
+	PermissionsFull    = "full"    // never ask; needs a sandbox that isolates the filesystem
+)
+
+// Permissions configures the harness's own tool permissions. The harness
+// applies them and it runs inside the sandbox, so they shape behaviour but are
+// not a security boundary (ADR 0004).
+type Permissions struct {
+	Mode string `yaml:"mode"`
+	// Allow and Deny are tool patterns in the harness's own syntax,
+	// e.g. "Read" or "Bash(git *)" for Claude Code.
+	Allow []string `yaml:"allow"`
+	Deny  []string `yaml:"deny"`
+}
+
+// IsSet reports whether the manifest asks for anything beyond harness defaults.
+func (p Permissions) IsSet() bool {
+	return p.Mode == PermissionsFull || len(p.Allow) > 0 || len(p.Deny) > 0
 }
 
 // Budget caps model spend for the session. Zero means unlimited.
@@ -153,6 +177,9 @@ func (m *Manifest) ApplyDefaults() {
 	if len(m.Agent.Harnesses) == 0 {
 		m.Agent.Harnesses = []string{"claude-code"}
 	}
+	if m.Agent.Permissions.Mode == "" {
+		m.Agent.Permissions.Mode = PermissionsDefault
+	}
 	if len(m.Filesystem.Writable) == 0 {
 		m.Filesystem.Writable = []string{"/workspace"}
 	}
@@ -185,6 +212,18 @@ func (m *Manifest) Validate() error {
 	for _, h := range m.Agent.Harnesses {
 		if _, ok := KnownHarnesses[h]; !ok {
 			add("agent.harnesses: unknown harness %q", h)
+		}
+	}
+	switch m.Agent.Permissions.Mode {
+	case PermissionsDefault, PermissionsFull:
+	default:
+		add("agent.permissions.mode: must be %q or %q, got %q", PermissionsDefault, PermissionsFull, m.Agent.Permissions.Mode)
+	}
+	for field, patterns := range map[string][]string{"allow": m.Agent.Permissions.Allow, "deny": m.Agent.Permissions.Deny} {
+		for _, pat := range patterns {
+			if strings.TrimSpace(pat) == "" || strings.Contains(pat, ",") {
+				add("agent.permissions.%s: %q must be a non-empty pattern without commas", field, pat)
+			}
 		}
 	}
 	if m.Budget.Tokens < 0 {
