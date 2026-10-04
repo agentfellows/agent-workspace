@@ -28,23 +28,35 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
 ## 2. Components
 
 ```text
-                           ┌──────────────────────────────┐
-  owner ── aw CLI ─►│         control plane        │  internal/session  (M0: in-process)
-                           │ manifest → workspace, token, │
-                           │ gateway, sandbox, lifecycle  │
-                           └───┬───────────────┬──────────┘
-                    provisions │               │ starts
-                               ▼               ▼
-  participant ◄─ terminal ─ ┌──────────────┐  ┌──────────────────┐
-     (M0: same machine;     │   sandbox    │  │     gateway      │  internal/gateway
-      M1: relay / ssh)      │ container +  │  │ token swap,      │
-                            │ /workspace + │─►│ metering, budget,│──► model provider
-                            │ harness      │  │ expiry           │
-                            └──────┬───────┘  └────────┬─────────┘
-                 internal/sandbox  │                   │
-                                   ▼                   ▼
+  owner ── aw CLI ──►  ┌──────────────────────────────────────┐
+  (a terminal, or a    │            control plane             │  internal/session
+   prompt for a        │ manifest → workspace, tokens,        │  (in-process today)
+   headless session)   │ gateway, sandbox + edge, lifecycle   │
+                       └───┬───────────────┬──────────────┬───┘
+               takes and   │    provisions │              │ starts
+               returns     ▼               ▼              ▼
+        ┌────────────────────┐  ┌─────────────────────┐  ┌──────────────────┐
+        │  workspace store   │  │ session network     │  │     gateway      │ internal/gateway
+        │ named workspaces   │  │ (no route out)      │  │ edge secret,     │
+        │ that outlive a     │  │                     │  │ session token,   │
+        │ session            │  │  ┌───────────────┐  │  │ budget, expiry,  │──► model provider
+        └─────────┬──────────┘  │  │    sandbox    │  │  │ key swap,        │
+  internal/workspace │          │  │ /workspace +  │  │  │ metering, prices │
+                  │  mounted    │  │ harness       │  │  └────────▲─────────┘
+                  └────────────►│  └──────┬────────┘  │           │ model calls
+                                │         │ all       │           │ + network events
+                                │         ▼ traffic   │           │
+                                │  ┌───────────────┐  │           │
+                                │  │     edge      │──┼───────────┘
+                                │  │ model door,   │──┼──────────► allow-listed hosts
+                                │  │ allow-list    │  │
+                                │  └───────────────┘  │  internal/edge
+                                └─────────────────────┘  internal/sandbox
+                                           │
+                 control plane, gateway and edge all write to
+                                           ▼
                             ┌─────────────────────────────────┐
-                            │       ledger (JSONL, M0)        │  internal/ledger
+                            │       ledger (JSONL today)      │  internal/ledger
                             └───────────────┬─────────────────┘
                                             ▼
                             ┌─────────────────────────────────┐
@@ -53,12 +65,22 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
                             └─────────────────────────────────┘
 ```
 
+Pages with pictures for each part:
+
+| Part | Page |
+|---|---|
+| The sandbox's network and the edge | [How the edge works](edge.md) |
+| Workspaces that outlive a session | [Workspace lifecycle](workspace-lifecycle.md) |
+| Sessions with no terminal | [RFC 0008](rfcs/0008-headless-sessions.md) |
+
 | Package | Responsibility | Depends on | Must not know about |
 |---|---|---|---|
 | `internal/manifest` | Schema, defaults, validation | — | runtime |
 | `internal/ledger` | Ordered, durable, append-only events | — | event meaning |
 | `internal/gateway` | Credential swap, usage metering, budget and expiry enforcement | ledger | filesystems, UI, harness type |
-| `internal/sandbox` | Provision/exec/destroy an isolated workspace; declare what it enforces | — | models, billing |
+| `internal/workspace` | Workspaces that outlive a session: one holder at a time, names that cannot be paths | — | sessions, sandboxes |
+| `internal/edge` | The sandbox's only way out: model forwarder and allow-list proxy | manifest (rules), gateway (wire names) | provider keys, budgets |
+| `internal/sandbox` | Provision/exec/destroy an isolated workspace and its network; declare what it enforces | — | models, billing |
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
 | `internal/replay` | Derive state/timelines/summaries from events | ledger (+ payload types) | how events were produced |
 | `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
@@ -67,26 +89,32 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
 Dependency rule: arrows only point *down* this table. `ledger` and `manifest` are leaves;
 `gateway` and `sandbox` never import each other.
 
-## 3. Session lifecycle (M0)
+## 3. Session lifecycle
 
 ```text
-aw run -f m.yaml
+aw run -f m.yaml [--prompt "..."]
   │
   ├─ load + validate manifest                     (error → exit, nothing created)
-  ├─ new session id, ~/.agent-workspace/sessions/<id>/  ─► session.created
-  ├─ prepare workspace (git clone + checkout)
+  ├─ new session id, ~/.agent-workspace/sessions/<id>/  ─► session.created {mode, workspace}
+  ├─ workspace: take the named one (locked)       ─► workspace.attached
+  │             or make a fresh one for this session (git clone + checkout)
   ├─ listen for gateway on host
-  ├─ sandbox.Create(env: ANTHROPIC_BASE_URL=gateway, ANTHROPIC_API_KEY=<session token>)
+  ├─ sandbox.Create: session network, edge, then the sandbox on that network
+  │     sandbox env: ANTHROPIC_BASE_URL=http://edge:8080, ANTHROPIC_API_KEY=<session token>,
+  │                  HTTPS_PROXY=http://edge:3128
   ├─ report policies the sandbox can't enforce   ─► policy.unenforced (one per gap)
   ├─ run manifest setup commands                 ─► sandbox.ready
   ├─ clock starts; gateway starts serving        ─► session.started {expires_at}
-  ├─ exec harness attached to the owner's terminal ─► harness.started
+  ├─ exec harness: attached to the owner's terminal, or headless with the prompt on stdin
+  │                                              ─► harness.started {mode, argv, permissions}
   │     ↳ every model call:  model.request → budget.consumed [→ budget.exhausted]
   │     ↳ after budget/expiry: gateway.rejected
+  │     ↳ other traffic, through the edge:  network.allowed / network.blocked
   │     ↳ at expires_at:     session.expired, sandbox destroyed (kills the harness)
   ├─ harness exits                               ─► harness.exited {code}
-  ├─                                             ─► session.ended {totals}
-  └─ sandbox removed (unless --keep)             ─► sandbox.removed
+  ├─ sandbox, edge and session network removed   ─► sandbox.removed   (unless --keep)
+  ├─ gateway finishes metering                   ─► session.ended {totals, outcome}
+  └─ named workspace handed back                 ─► workspace.released
 ```
 
 ## 4. Trust model

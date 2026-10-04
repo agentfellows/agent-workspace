@@ -239,6 +239,8 @@ qualifying hosted providers as optional backends.
 
 ## Implementation status
 
+[How the edge works](../edge.md) explains what is built, with pictures.
+
 The first part is built for the Docker provider (2026-10-04): the per-session internal
 network, the edge container, the model forwarder, the allow-list proxy, the edge secret,
 and `network.allowed` / `network.blocked` events.
