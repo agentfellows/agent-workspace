@@ -3,6 +3,7 @@
 | Doc | What it's for |
 |---|---|
 | [architecture.md](architecture.md) | How the system fits together: components, boundaries, trust model. Start here. |
+| [workspace-lifecycle.md](workspace-lifecycle.md) | Where a workspace's files are at each moment, and what happens to it when a session starts, ends or fails. |
 | [technical-flows.md](technical-flows.md) | End-to-end flows: templates, sessions, joining, model calls, watching, ending, metering, and how applications use them. |
 | [decisions/](decisions/) | **ADRs**: short, immutable records of decisions already made and why. |
 | [rfcs/](rfcs/) | **RFCs**: designs for a component or interface, written before (or while) building it. |

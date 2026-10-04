@@ -44,6 +44,9 @@ digit and without `..`. A name is never a path.
 A second session that names a workspace already in use is refused before its sandbox is
 created, with the holding session's id in the error.
 
+[Workspace lifecycle](../workspace-lifecycle.md) walks through this step by step, with the
+state on disk and the ledger events at each point, and what happens when a session fails.
+
 ### The store
 
 All access goes through one interface:
