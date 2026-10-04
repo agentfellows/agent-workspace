@@ -13,6 +13,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0008](0008-headless-sessions.md) | Headless sessions | `internal/session`, `internal/manifest`, `cmd/aw` | Accepted · implemented for the local core |
 | [0009](0009-persistent-workspaces.md) | Persistent workspaces | `internal/workspace`, `internal/session` | Accepted · implemented for the local core |
 | [0010](0010-upstream-credentials.md) | Upstream credentials: API keys, cloud providers and subscriptions | `internal/gateway`, `cmd/aw` | Draft |
+| [0011](0011-harness-settings.md) | Harness settings: the model, live output, quiet traffic | `internal/session`, `internal/gateway`, `internal/controlplane` | Accepted · implemented for Claude Code |
 
 Upcoming:
 
