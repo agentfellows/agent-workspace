@@ -23,8 +23,11 @@ seam now, not a format.
 
 ## Decision
 
-1. **One SQLite database holds every session's ledger:** `$AW_HOME/aw.db`. Not one database
-   per session: the point is to ask questions across them.
+1. **One SQLite database, shared by all sessions:** the single file `$AW_HOME/aw.db`. Inside
+   it is one table, `events`, and a session is the set of rows carrying its `session_id`.
+   There is no database or table per session. The point is to ask questions across
+   sessions. (SQLite keeps two working files beside it, `aw.db-wal` and `aw.db-shm`, which
+   belong to the same database.)
 2. **Behind a store interface.** `ledger.Store` creates a `Writer` per session, reads a
    session's events after a sequence number, and lists sessions. The control plane, the
    gateway, `aw watch`, `aw sessions` and `aw events` use only that interface. A server

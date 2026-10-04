@@ -141,7 +141,7 @@ states what was *not* guaranteed.
 
 ```text
 ~/.agent-workspace/                       ($AW_HOME)
-├── aw.db                           every session's ledger: the source of truth (ADR 0012)
+├── aw.db                           the ledger: one shared database, one row per event, all sessions (ADR 0012)
 └── sessions/<ID>/
     ├── prompt.txt, harness.out, harness.err      headless sessions only
     └── workspace/                  the participant's working copy (mounted at /workspace)
