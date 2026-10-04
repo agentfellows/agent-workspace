@@ -71,7 +71,7 @@ Pages with pictures for each part:
 |---|---|
 | The sandbox's network and the edge | [How the edge works](edge.md) |
 | Workspaces that outlive a session | [Workspace lifecycle](workspace-lifecycle.md) |
-| Sessions with no terminal | [RFC 0008](rfcs/0008-headless-sessions.md) |
+| Sessions with no terminal | [How a headless session works](headless-sessions.md) |
 
 | Package | Responsibility | Depends on | Must not know about |
 |---|---|---|---|
