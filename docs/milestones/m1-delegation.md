@@ -20,8 +20,8 @@
 
 | Item | Package | Doc |
 |---|---|---|
-| Control plane as a long-running service; session CRUD API | `internal/controlplane` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md) |
-| Join tokens, revoke, `session.revoked` | `internal/controlplane` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md) |
+| Control plane as a long-running service; session CRUD API | `internal/controlplane`, `sdk/go` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md), slice 1 ✅ for headless sessions (`aw serve`) |
+| Join tokens, revoke, `session.revoked` | `internal/controlplane` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md); revoke and `session.revoked` ✅ for headless sessions |
 | In-sandbox shim that owns the PTY (`aw-shim`) | `cmd/aw-shim` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
 | Relay: attach protocol, one controller + observers, snapshots, reconnect via resume lease | `internal/relay` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
 | Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 |

@@ -73,6 +73,7 @@ Pages with pictures for each part:
 | Workspaces that outlive a session | [Workspace lifecycle](workspace-lifecycle.md) |
 | Sessions with no terminal | [How a headless session works](headless-sessions.md) |
 | Turning tokens into dollars, and budgets | [How pricing works](pricing.md) |
+| Applications driving sessions over HTTP | [How the service API works](service-api.md) |
 
 | Package | Responsibility | Depends on | Must not know about |
 |---|---|---|---|
@@ -83,6 +84,7 @@ Pages with pictures for each part:
 | `internal/edge` | The sandbox's only way out: model forwarder and allow-list proxy | manifest (rules), gateway (wire names) | provider keys, budgets |
 | `internal/sandbox` | Provision/exec/destroy an isolated workspace and its network; declare what it enforces | — | models, billing |
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
+| `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |
 | `internal/replay` | Derive state/timelines/summaries from events | ledger (+ payload types) | how events were produced |
 | `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
 | `cmd/aw` | CLI wiring | everything | — |
@@ -154,7 +156,7 @@ from it; nothing keeps a second copy of state.
 
 | Concern | M0 (now) | Later |
 |---|---|---|
-| Control plane | In-process in `aw run` | Long-running daemon/API (M1) |
+| Control plane | In-process in `aw run`, or the `aw serve` service for headless sessions ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1) | Tenants, joining and TLS (M1 to M3) |
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
 | Sandbox | Docker via CLI, with an internal network and an edge per session | Firecracker microVM or a hosted sandbox provider |

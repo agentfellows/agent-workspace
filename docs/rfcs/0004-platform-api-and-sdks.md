@@ -1,6 +1,6 @@
 # RFC 0004: Platform API, tenants and SDKs
 
-- **Status:** Draft
+- **Status:** Draft · slice 1 implemented (see [Delivery in slices](#delivery-in-slices))
 - **Created:** 2026-09-28
 - **Component:** `internal/controlplane` (new), `sdk/` (new)
 - **Related:** [ADR 0008](../decisions/0008-standalone-open-source-platform.md), [ADR 0009](../decisions/0009-participants-and-joining.md), [RFC 0001](0001-session-manifest.md), [RFC 0003](0003-model-gateway.md)
@@ -28,7 +28,7 @@ server SDK, a client/embed SDK, and signed webhooks.
 ### Endpoints (`/v1`, JSON)
 
 ```text
-POST   /v1/manifests:validate              YAML or JSON → {ok, errors[], normalized}
+POST   /v1/manifests/validate              YAML or JSON → {ok, errors[], normalized}
 POST   /v1/templates                       create (name, manifest)
 POST   /v1/templates/{id}/versions         new immutable version
 GET    /v1/templates · GET /v1/templates/{id}
@@ -42,7 +42,7 @@ GET    /v1/sessions/{id}                   current state (fold of the ledger)
 GET    /v1/sessions/{id}/events            ledger, paginated; ?follow=1 streams (SSE)
 GET    /v1/sessions/{id}/timeline          M2
 GET    /v1/sessions/{id}/summary           M2
-POST   /v1/sessions/{id}:revoke
+POST   /v1/sessions/{id}/revoke
 
 PUT    /v1/provider-credentials/{provider} write-only
 GET    /v1/usage?from=&to=&group_by=       metered usage for billing your own customers
@@ -91,8 +91,67 @@ never invoices an application's customers.
 URL-versioned (`/v1`). Additive changes only within a version. Breaking changes need a new
 version and a deprecation window.
 
+## Delivery in slices
+
+The whole design above is M3. It is delivered in slices, each usable on its own, so an
+application can drive sessions long before tenants and joining exist.
+
+### Slice 1: one owner's service, headless sessions (implemented 2026-10-04)
+
+`aw serve` runs the control plane as a long-running service on one machine, for one owner.
+It is enough for an application to hand an agent a job and get back a result and a record.
+
+| Endpoint | Does |
+|---|---|
+| `GET /v1/health` | `{"ok": true}`. The only call without a key |
+| `POST /v1/manifests/validate` | `{manifest}` → `{ok, errors[]}`, every problem at once |
+| `POST /v1/sessions` | `{manifest, prompt, output_format?}` → `201` with the session, before it runs |
+| `GET /v1/sessions` | Every session in the store, newest first, including ones run by `aw run` |
+| `GET /v1/sessions/{id}` | The session's state, folded from its record |
+| `GET /v1/sessions/{id}/events?after=&limit=` | A page of events after a sequence number |
+| `GET /v1/sessions/{id}/events?follow=1` | The same as server-sent events, ending after the session's last event |
+| `GET /v1/sessions/{id}/output` | What the harness printed, marked as agent output |
+| `POST /v1/sessions/{id}/revoke` | Stops a session this service runs; it ends as `revoked` |
+| `GET /v1/workspaces` | The named workspaces |
+
+What slice 1 decides:
+
+- **One owner.** The service runs every session with the owner's upstream credential and
+  one API key, from `AW_API_KEY` or a random key kept in `$AW_HOME/api-key` (owner-only).
+  No tenants yet.
+- **Loopback only.** There is no TLS yet, so the service refuses to listen on anything but
+  loopback.
+- **Headless only.** A prompt is required. Joining a session needs the relay (M1).
+- **A manifest per request.** Templates and versions come later; the request carries the
+  manifest itself, validated exactly as the CLI validates it.
+- **Errors fail fast.** A bad manifest, a missing prompt, a harness the manifest does not
+  allow, or a named workspace already in use is refused at once with `400` or `409`, and
+  leaves no session behind.
+- **The record is the API.** Session state is folded from the same store `aw run` writes
+  (ADR 0012), so sessions run by the CLI appear too. Events keep the ledger's envelope.
+- **Revoking.** Only a session run by this service process can be revoked through it.
+  Stopping the service interrupts its running sessions.
+- **The Go SDK** is `sdk/go` (package `aw`). Its types are the wire format, and the service
+  uses them, so the two cannot drift.
+- **Paths use `/validate` and `/revoke`**, not the `:verb` form first written here.
+
+Errors are `{"error": {"code", "message"}}` with codes `unauthorized`, `not_found`,
+`invalid_request`, `conflict` and `internal`.
+
+### Later slices
+
+Tenants, API keys per tenant and provider credentials; templates and versions; join and
+observer tokens with the relay; webhooks; usage and spend caps; the TypeScript and Python
+server SDKs and the embed SDK; TLS and listening beyond loopback.
+
 ## Security considerations
 
+- Slice 1 holds one API key with full access, compared in constant time, and listens on
+  loopback only. Anyone who can read `$AW_HOME/api-key` can run sessions on the owner's
+  credential.
+- `GET /output` returns content the agent wrote. It is served as plain text with
+  `nosniff` and an `X-Agent-Workspace-Trust: agent-output` header; only the events are
+  written by trusted components.
 - API keys and provider credentials are hashed or encrypted at rest; provider keys are
   decrypted only inside the gateway process.
 - Every request is scoped to a tenant; cross-tenant access is covered by tests.
@@ -107,4 +166,7 @@ version and a deprecation window.
 
 ## Implementation status
 
-Not started. M0 has an in-process control plane (`internal/session`) and the CLI.
+Slice 1, on 2026-10-04: `internal/controlplane`, `aw serve`, and the Go SDK in `sdk/go`,
+with tests that drive the service through the SDK: a headless session followed to its end,
+paging, revoking, stopping the service, authentication, validation and refusals, and
+following a session run by `aw run`. Everything after slice 1 is not started.

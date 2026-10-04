@@ -146,4 +146,4 @@ on 2026-10-04: a headless run with `mode: full` wrote a file into the workspace,
 stop exited 11, and an expiry exited 12.
 
 Deferred: headless support for other harnesses, a model call still in flight at expiry is
-not metered, and returning the result through an API instead of files (RFC 0004).
+not metered. Returning the result through an API is RFC 0004 slice 1 (`aw serve`).

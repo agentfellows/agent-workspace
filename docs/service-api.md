@@ -1,0 +1,174 @@
+# How the service API works
+
+Status: living document · Last updated: 2026-10-04
+Related: [RFC 0004](rfcs/0004-platform-api-and-sdks.md) (slice 1 is what is built), [How a headless session works](headless-sessions.md), [ADR 0012](decisions/0012-sqlite-store.md) (the store), [ADR 0008](decisions/0008-standalone-open-source-platform.md)
+
+A picture-first explanation of `aw serve`: how an application, instead of a person at a
+terminal, hands an agent a job, watches it, and gets back a result and a record. Everything
+shown is built and tested. The outputs below are from a run on 2026-10-04 with a stand-in
+harness.
+
+## 1. The picture
+
+```text
+   YOUR APPLICATION                          THE MACHINE RUNNING aw serve
+   ────────────────                          ────────────────────────────
+
+   Go SDK (sdk/go)  or  any HTTP client      ┌──────────── aw serve  127.0.0.1:7171 ─────────────┐
+                                             │                                                   │
+   Authorization: Bearer <API key>  ───────► │  checks the key                                   │
+                                             │                                                   │
+   POST /v1/sessions                         │  validates the manifest, starts the session  ───► one headless session
+     {manifest, prompt}           ◄───────── │  201 {id, status: created}  (returns at once)     │   sandbox, edge, gateway
+                                             │                                                   │   exactly as with aw run
+   GET  /v1/sessions/{id}/events?follow=1    │  streams the record as it is written              │        │
+                                  ◄───────── │  id: 1  event: session.created  data: {...}       │        │ writes events
+                                             │  ...                                              │        ▼
+                                             │  ends after the session's last event              │   aw.db (the ledger)
+   GET  /v1/sessions/{id}         ◄───────── │  state folded from the record                     │        ▲
+   GET  /v1/sessions/{id}/output  ◄───────── │  what the agent printed (agent output)            │        │ also written by
+   POST /v1/sessions/{id}/revoke  ───────►   │  stops it: outcome revoked                        │   aw run on the CLI
+                                             └───────────────────────────────────────────────────┘
+```
+
+Three things to take from it:
+
+- **Creating a session returns at once.** The answer has the session's ID before anything
+  has run. The application then follows it, polls it, or waits for it.
+- **The record is the API.** State, events and totals come from the same store `aw run`
+  writes. A session started on the command line shows up here too.
+- **The owner's model key stays where it was.** The service holds it the way `aw run` does,
+  and gives it to each session's gateway. Callers never see it.
+
+## 2. One session, from the application's side
+
+### With the Go SDK
+
+```go
+c := aw.New("http://127.0.0.1:7171", apiKey)
+
+s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
+    Manifest: manifestYAML,
+    Prompt:   "Summarise the open issues",
+})
+
+for ev, err := range c.Follow(ctx, s.ID, 0) {    // every event as it is written
+    if err != nil { return err }
+    log.Println(ev.Seq, ev.Type)
+}
+
+final, err := c.Wait(ctx, s.ID)                    // outcome, exit code, totals
+out, err := c.Output(ctx, s.ID)                    // what the agent printed
+```
+
+### The same with curl
+
+```sh
+KEY=$(cat ~/.agent-workspace/api-key)
+
+curl -s -H "Authorization: Bearer $KEY" \
+     -d '{"manifest":"version: 1\nname: smoke\nduration: 1m\nbudget: {cost_usd: 1}\n","prompt":"hello from curl"}' \
+     http://127.0.0.1:7171/v1/sessions
+```
+
+The stream, as it arrived:
+
+```text
+id: 1
+event: session.created
+data: {"seq":1,"time":"2026-10-04T22:30:32.363493Z","session_id":"PECVS","source":"control-plane",
+       "type":"session.created","data":{"name":"smoke2","duration":"1m0s",...,"mode":"headless"}}
+
+event: policy.unenforced · policy.unenforced · sandbox.ready · session.started · harness.started
+       harness.exited · sandbox.removed · session.ended            ← then the stream closes
+```
+
+The state afterwards:
+
+```json
+{"id":"EM4BP","name":"smoke","mode":"headless","status":"ended","outcome":"completed",
+ "harness_exit_code":0,"created_at":"2026-10-04T22:30:22.382992Z",
+ "ended_at":"2026-10-04T22:30:22.618417Z","totals":{"requests":0,"tokens":0,"cost_usd":0},
+ "unenforced":["filesystem","network.egress"]}
+```
+
+That run used `--sandbox none` and a stand-in harness that makes no model calls, which is
+why the totals are zero and two policies are listed as unenforced.
+
+## 3. Revoking
+
+```text
+ application                    aw serve                         the session
+ ───────────                    ────────                         ───────────
+ POST /revoke  ───────────────► is it running here?  yes
+ ◄──────────── 202 revoking     cancel it, cause: revoked ─────► harness and everything it
+                                                                 started are stopped
+                                                                 session.revoked  {"by":"owner"}
+                                                                 session.ended    outcome: revoked
+ Wait() returns  ◄───────────── state: ended, revoked
+```
+
+| Revoke a session that is… | Answer |
+|---|---|
+| Running in this service | `202`, and it ends as `revoked` within seconds |
+| Already ended | `409 conflict` |
+| Running in another process, such as `aw run` | `409 conflict`: only its own process can stop it |
+| Unknown | `404 not_found` |
+
+Stopping the service itself (Ctrl-C) interrupts every session it is running. They end as
+`interrupted`, with their sandboxes removed.
+
+## 4. What is refused before anything runs
+
+| Request | Answer |
+|---|---|
+| No `Authorization: Bearer` key, or the wrong one | `401 unauthorized` |
+| No prompt | `400`: the service runs headless sessions only |
+| A manifest with problems | `400`, every problem listed |
+| An output format other than text, json or stream-json | `400` |
+| A harness the manifest does not allow | `400` |
+| A named workspace another session is using | `409 conflict` |
+| Listening beyond this machine (`--addr 0.0.0.0:7171`) | `aw serve` will not start: no TLS yet |
+
+A refused request leaves no session behind.
+
+## 5. What to trust
+
+| You get | Written by | Trust it? |
+|---|---|---|
+| Events, and the state folded from them | `aw` and the gateway | Yes. The agent cannot write to them |
+| Totals and outcome | Folded from those events | Yes |
+| `GET /output` | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
+
+## 6. Where the key is
+
+```text
+AW_API_KEY set?   yes ──► that is the key
+                  no  ──► $AW_HOME/api-key, created on first start (owner-only), e.g. aw-key-3f9c…
+```
+
+Anyone who can read that file can run sessions on the owner's model credential.
+
+## 7. What the service does not do yet
+
+- **One owner, one key.** No tenants, no per-application keys, no spend cap across sessions.
+- **Loopback only.** No TLS, so no remote callers.
+- **Headless only.** Nobody can join a session; that needs the relay (M1).
+- **No templates.** Each request carries its manifest.
+- **No webhooks.** Follow the stream or poll.
+- **Revoking needs the same process.** A session started by `aw run` can be read here but
+  not stopped.
+- **A restart forgets running sessions.** If `aw serve` is killed, its sessions' sandboxes
+  may be left running and their records stay unfinished, as with a killed `aw run`.
+
+## 8. See it yourself
+
+```sh
+make build image
+export AW_UPSTREAM_API_KEY=...                 # the owner's model key
+./bin/aw serve                                 # prints where its API key is
+
+KEY=$(cat ~/.agent-workspace/api-key)
+curl -s http://127.0.0.1:7171/v1/health
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:7171/v1/sessions
+```
