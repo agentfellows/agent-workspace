@@ -60,7 +60,15 @@ type Options struct {
 
 	// Ledger records the session. Nil means the SQLite store under Home.
 	Ledger ledger.Store
+
+	// ID names the session. Empty means a new random one. A service sets it
+	// so it can answer with the ID before the session has started.
+	ID string
 }
+
+// ErrRevoked is the cause to cancel a session's context with when its owner
+// revokes it. The session then ends as revoked rather than interrupted.
+var ErrRevoked = errors.New("session revoked")
 
 // Session modes.
 const (
@@ -86,6 +94,7 @@ const (
 	OutcomeBudgetExhausted Outcome = "budget_exhausted" // the gateway refused a request over budget
 	OutcomeExpired         Outcome = "expired"          // the duration ran out
 	OutcomeInterrupted     Outcome = "interrupted"      // the owner cancelled
+	OutcomeRevoked         Outcome = "revoked"          // the owner revoked it through the API
 	OutcomeError           Outcome = "error"            // the session could not be run
 )
 
@@ -169,33 +178,17 @@ func OpenStore(home string) (*ledger.SQLite, error) {
 // session could not be run; a session that ran reports how it ended in
 // Result.Outcome.
 func Run(ctx context.Context, o Options) (res Result, err error) {
-	m := o.Manifest
-	harness := o.Harness
-	if harness == "" {
-		harness = m.Agent.Harnesses[0]
-	}
-	if !contains(m.Agent.Harnesses, harness) {
-		return res, fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", harness, m.Agent.Harnesses)
-	}
-	headless := o.Prompt != ""
-	mode := ModeInteractive
-	if headless {
-		mode = ModeHeadless
-	}
-	format := o.OutputFormat
-	if format == "" {
-		format = FormatText
-	}
-	if !validFormat(format) {
-		return res, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
-	}
-	perms := m.Agent.Permissions
-	argv, permsApplied, err := harnessCommand(harness, headless, format, perms)
+	p, err := check(o)
 	if err != nil {
 		return res, err
 	}
+	m, harness, headless, mode, perms := o.Manifest, p.harness, p.headless, p.mode, o.Manifest.Agent.Permissions
+	argv, permsApplied := p.argv, p.permsApplied
 
-	id := NewID()
+	id := o.ID
+	if id == "" {
+		id = NewID()
+	}
 	res = Result{ID: id, Outcome: OutcomeError, ExitCode: -1}
 	dir := Dir(o.Home, id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -216,6 +209,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	}
 	emit := func(typ string, data any) { _, _ = led.Append(source, typ, data) }
 	fail := func(err error) (Result, error) {
+		if errors.Is(context.Cause(ctx), ErrRevoked) { // revoked while being set up
+			res.Outcome = OutcomeRevoked
+			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
+			emit(ledger.SessionEnded, Ended{Outcome: OutcomeRevoked})
+			return res, nil
+		}
 		emit(ledger.SessionEnded, Ended{Outcome: OutcomeError, Error: err.Error()})
 		return res, err
 	}
@@ -382,6 +381,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	switch {
 	case errors.Is(hctx.Err(), context.DeadlineExceeded):
 		res.Outcome = OutcomeExpired
+	case errors.Is(context.Cause(ctx), ErrRevoked):
+		res.Outcome = OutcomeRevoked
 	case ctx.Err() != nil:
 		res.Outcome = OutcomeInterrupted
 	case execErr != nil:
@@ -393,6 +394,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	default:
 		res.Outcome = OutcomeCompleted
 	}
+	if res.Outcome == OutcomeRevoked {
+		emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
+	}
 	ended := Ended{Totals: res.Totals, Outcome: res.Outcome, ExitCode: &code}
 	if res.Outcome == OutcomeError {
 		ended.Error = execErr.Error()
@@ -403,6 +407,51 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return res, execErr
 	}
 	return res, nil
+}
+
+// plan is what check works out before a session is created.
+type plan struct {
+	harness      string
+	headless     bool
+	mode         string
+	argv         []string
+	permsApplied bool
+}
+
+// Check reports whether Run would refuse these options before creating a
+// session. A service calls it so a bad request fails at once, not later in
+// the session's record.
+func Check(o Options) error {
+	_, err := check(o)
+	return err
+}
+
+func check(o Options) (p plan, err error) {
+	m := o.Manifest
+	if m == nil {
+		return p, errors.New("no manifest")
+	}
+	p.harness = o.Harness
+	if p.harness == "" {
+		p.harness = m.Agent.Harnesses[0]
+	}
+	if !contains(m.Agent.Harnesses, p.harness) {
+		return p, fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", p.harness, m.Agent.Harnesses)
+	}
+	p.headless = o.Prompt != ""
+	p.mode = ModeInteractive
+	if p.headless {
+		p.mode = ModeHeadless
+	}
+	format := o.OutputFormat
+	if format == "" {
+		format = FormatText
+	}
+	if !validFormat(format) {
+		return p, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
+	}
+	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent.Permissions)
+	return p, err
 }
 
 // tee writes to both, or only to f when w is nil.

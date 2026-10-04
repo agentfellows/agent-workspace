@@ -32,6 +32,8 @@ type State struct {
 	Totals     gateway.Totals
 	Exhausted  bool
 	Outcome    session.Outcome // empty for sessions recorded before outcomes existed
+	ExitCode   *int            // the harness's exit code, once it has ended
+	Error      string          // why the session could not run, for outcome error
 	Unenforced []string
 	LastEvent  ledger.Event
 	EventCount int
@@ -59,7 +61,10 @@ func (s *State) Apply(ev ledger.Event) {
 		s.EndedAt = ev.Time
 		var e session.Ended
 		if ev.Decode(&e) == nil {
-			s.Outcome = e.Outcome
+			s.Outcome, s.ExitCode, s.Error = e.Outcome, e.ExitCode, e.Error
+			if e.Requests > 0 || e.Tokens > 0 {
+				s.Totals = e.Totals // final, including requests metered after the last budget.consumed
+			}
 		}
 	case ledger.BudgetConsumed:
 		var c gateway.Consumed
