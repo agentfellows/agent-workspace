@@ -42,7 +42,8 @@ Applications are built on the public API; nothing application-specific lives her
 | **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md)) |
 | **Persistent workspaces** | A named workspace keeps its files between sessions, one session at a time | Built ([RFC 0009](docs/rfcs/0009-persistent-workspaces.md)) |
 | **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
-| **Control plane API, SDKs, webhooks** | Templates, sessions, join tokens, usage, tenants | Planned (M1–M3) |
+| **Service API and Go SDK** | `aw serve`: run headless sessions, follow their events, read output, revoke them | Built, one owner, loopback ([RFC 0004](docs/rfcs/0004-platform-api-and-sdks.md) slice 1) |
+| **Platform API, more SDKs, webhooks** | Templates, join tokens, usage, tenants | Planned (M1–M3) |
 
 Every limit is enforced outside the agent, never by asking it nicely
 ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
