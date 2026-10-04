@@ -183,7 +183,7 @@ workspace.
 
 ```text
 $AW_HOME/                                  default ~/.agent-workspace
-├── aw.db                                  every session's record (the ledger)
+├── aw.db                                  the ledger: one shared database for all sessions
 ├── sessions/
 │   └── <ID>/
 │       ├── prompt.txt, harness.out, harness.err      headless sessions only
