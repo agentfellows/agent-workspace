@@ -64,7 +64,7 @@ func mustParse(t *testing.T, doc string) *manifest.Manifest {
 
 func events(t *testing.T, home, id string) map[string]ledger.Event {
 	t.Helper()
-	evs, err := ledger.ReadFile(LedgerPath(home, id))
+	evs, err := readEvents(home, id)
 	if err != nil {
 		t.Fatal(err)
 	}

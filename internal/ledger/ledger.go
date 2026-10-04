@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 	"time"
 )
 
@@ -56,92 +55,50 @@ type Writer interface {
 	Append(source, typ string, data any) (Event, error)
 }
 
-// JSONL is a Writer backed by a newline-delimited JSON file.
-type JSONL struct {
-	mu        sync.Mutex
-	f         *os.File
-	sessionID string
-	seq       int64
-	now       func() time.Time
+// Reader reads a session's events back.
+type Reader interface {
+	// Events returns a session's events with seq greater than afterSeq, in
+	// order. Pass 0 for all of them.
+	Events(sessionID string, afterSeq int64) ([]Event, error)
 }
 
-// OpenJSONL opens (or creates) the ledger at path, continuing the sequence
-// from any events already present.
-func OpenJSONL(path, sessionID string) (*JSONL, error) {
-	existing, err := ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	l := &JSONL{f: f, sessionID: sessionID, now: time.Now}
-	if n := len(existing); n > 0 {
-		l.seq = existing[n-1].Seq
-	}
-	return l, nil
+// Store keeps the ledgers of every session. See
+// docs/decisions/0012-sqlite-store.md.
+type Store interface {
+	Reader
+	// Session returns a Writer for one session's ledger, continuing its
+	// sequence. A session has one writer at a time.
+	Session(sessionID string) (Writer, error)
+	// Sessions returns the IDs of every session with at least one event.
+	Sessions() ([]string, error)
 }
 
-// Append writes one event and fsyncs it.
-func (l *JSONL) Append(source, typ string, data any) (Event, error) {
-	var raw json.RawMessage
-	if data != nil {
-		b, err := json.Marshal(data)
-		if err != nil {
-			return Event{}, fmt.Errorf("ledger: marshal %s: %w", typ, err)
-		}
-		raw = b
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.seq++
-	ev := Event{Seq: l.seq, Time: l.now().UTC(), SessionID: l.sessionID, Source: source, Type: typ, Data: raw}
-	line, err := json.Marshal(ev)
-	if err != nil {
-		return Event{}, err
-	}
-	if _, err := l.f.Write(append(line, '\n')); err != nil {
-		return Event{}, err
-	}
-	return ev, l.f.Sync()
-}
-
-// Close closes the underlying file.
-func (l *JSONL) Close() error { return l.f.Close() }
-
-// ReadFile returns every event in the ledger at path.
+// ReadFile returns every event in a JSONL ledger file: one JSON event per line,
+// the format sessions were recorded in before the SQLite store (ADR 0006). It
+// is kept to import those files. A trailing partial line is ignored.
 func ReadFile(path string) ([]Event, error) {
-	evs, _, err := ReadFrom(path, 0)
-	return evs, err
-}
-
-// ReadFrom returns complete events starting at byte offset off, and the offset
-// to resume from. A trailing partial line is left for the next call, which
-// makes it safe to poll a ledger that is being written.
-func ReadFrom(path string, off int64) ([]Event, int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, off, err
+		return nil, err
 	}
 	defer f.Close()
-	if _, err := f.Seek(off, io.SeekStart); err != nil {
-		return nil, off, err
-	}
-	var evs []Event
+	var (
+		evs []Event
+		off int64
+	)
 	r := bufio.NewReader(f)
 	for {
 		line, err := r.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
-			return evs, off, nil // partial or no line: resume here
+			return evs, nil // a partial last line was never a complete event
 		}
 		if err != nil {
-			return evs, off, err
+			return evs, err
 		}
 		off += int64(len(line))
 		var ev Event
 		if err := json.Unmarshal(line, &ev); err != nil {
-			return evs, off, fmt.Errorf("ledger: corrupt line at offset %d: %w", off-int64(len(line)), err)
+			return evs, fmt.Errorf("ledger: %s: corrupt line at offset %d: %w", path, off-int64(len(line)), err)
 		}
 		evs = append(evs, ev)
 	}

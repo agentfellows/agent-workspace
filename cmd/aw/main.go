@@ -2,7 +2,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -288,21 +290,46 @@ func watchCmd(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: aw watch <session-id>")
 	}
-	path := session.LedgerPath(home(), args[0])
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("session %s: %w", args[0], err)
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return err
 	}
-	_, err := tea.NewProgram(tui.NewWatch(path), tea.WithAltScreen()).Run()
+	defer st.Close()
+	if _, err := sessionEvents(st, args[0]); err != nil {
+		return err
+	}
+	_, err = tea.NewProgram(tui.NewWatch(st, args[0]), tea.WithAltScreen()).Run()
 	return err
 }
 
+// sessionEvents returns every event of a session, or an error naming the
+// session when there are none.
+func sessionEvents(r ledger.Reader, id string) ([]ledger.Event, error) {
+	evs, err := r.Events(id, 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(evs) == 0 {
+		return nil, fmt.Errorf("session %s: not found", id)
+	}
+	return evs, nil
+}
+
 func sessionsCmd() error {
-	dirs, _ := filepath.Glob(filepath.Join(home(), "sessions", "*"))
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ids, err := st.Sessions()
+	if err != nil {
+		return err
+	}
 	var states []replay.State
-	for _, d := range dirs {
-		evs, err := ledger.ReadFile(filepath.Join(d, "ledger.jsonl"))
-		if err != nil || len(evs) == 0 {
-			continue
+	for _, id := range ids {
+		evs, err := st.Events(id, 0)
+		if err != nil {
+			return err
 		}
 		states = append(states, replay.Fold(evs))
 	}
@@ -379,12 +406,25 @@ func eventsCmd(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: aw events <session-id>")
 	}
-	b, err := os.ReadFile(session.LedgerPath(home(), args[0]))
+	st, err := session.OpenStore(home())
 	if err != nil {
 		return err
 	}
-	_, err = os.Stdout.Write(b)
-	return err
+	defer st.Close()
+	evs, err := sessionEvents(st, args[0])
+	if err != nil {
+		return err
+	}
+	// One JSON event per line, as the ledger files were before the store.
+	w := bufio.NewWriter(os.Stdout)
+	for _, ev := range evs {
+		line, err := json.Marshal(ev)
+		if err != nil {
+			return err
+		}
+		w.Write(append(line, '\n'))
+	}
+	return w.Flush()
 }
 
 func manifestCmd(args []string) error {
