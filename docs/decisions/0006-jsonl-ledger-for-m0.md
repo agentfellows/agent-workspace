@@ -1,6 +1,6 @@
 # ADR 0006: One JSONL file per session as the M0 ledger
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0012](0012-sqlite-store.md)
 - **Date:** 2026-09-26
 
 ## Context
