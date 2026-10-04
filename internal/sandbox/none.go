@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // None runs the harness directly on the host, in the workspace directory. It
@@ -55,6 +57,12 @@ func (n *noneInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (in
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env = n.dir, n.env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+	// The harness gets its own process group, and stopping it stops the whole
+	// group. Killing only the harness would leave its children running and
+	// holding its output open, and Run would wait for them.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	return exitCode(cmd.Run())
 }
 
