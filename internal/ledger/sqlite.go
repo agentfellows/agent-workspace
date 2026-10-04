@@ -1,0 +1,266 @@
+package ledger
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	_ "modernc.org/sqlite" // pure Go, so aw still builds with CGO_ENABLED=0
+)
+
+// schemaVersion is stored in the database's user_version. Raise it, and add a
+// step to migrate, whenever the schema changes.
+const schemaVersion = 1
+
+const schemaV1 = `
+CREATE TABLE events (
+	session_id TEXT    NOT NULL,
+	seq        INTEGER NOT NULL,
+	time       TEXT    NOT NULL, -- RFC 3339, UTC, nanoseconds
+	source     TEXT    NOT NULL,
+	type       TEXT    NOT NULL,
+	data       TEXT,             -- the JSON payload, or NULL
+	PRIMARY KEY (session_id, seq)
+) WITHOUT ROWID;
+CREATE INDEX events_by_type ON events (type, session_id);
+`
+
+// SQLite is a Store in one SQLite database file shared by every session on
+// the machine. Several aw processes may use it at once: readers never block,
+// and writers take turns.
+type SQLite struct {
+	db *sql.DB
+}
+
+// OpenSQLite opens the database at path, creating it and its schema if needed.
+// The file is readable by its owner only.
+func OpenSQLite(path string) (*SQLite, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	// Created here, not by SQLite, so it gets owner-only permissions. SQLite
+	// gives its -wal and -shm files the same permissions as the database.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+
+	q := url.Values{}
+	q.Add("_pragma", "journal_mode(WAL)")   // readers do not block the writer
+	q.Add("_pragma", "synchronous(FULL)")   // an event is on disk before Append returns
+	q.Add("_pragma", "busy_timeout(10000)") // wait for another process's write
+	q.Add("_txlock", "immediate")           // take the write lock at BEGIN, never mid-transaction
+	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	s := &SQLite{db: db}
+	if err := s.migrate(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("ledger: %s: %w", path, err)
+	}
+	return s, nil
+}
+
+func (s *SQLite) migrate() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var v int
+	if err := tx.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	switch {
+	case v == schemaVersion:
+		return nil
+	case v > schemaVersion:
+		return fmt.Errorf("database schema version %d is newer than this aw understands (%d); upgrade aw", v, schemaVersion)
+	}
+	if v == 0 {
+		if _, err := tx.Exec(schemaV1); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Close closes the database.
+func (s *SQLite) Close() error { return s.db.Close() }
+
+// Session returns a Writer for one session, continuing its sequence.
+func (s *SQLite) Session(sessionID string) (Writer, error) {
+	var last int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id = ?`, sessionID).Scan(&last)
+	if err != nil {
+		return nil, err
+	}
+	return &sessionWriter{db: s.db, sessionID: sessionID, seq: last, now: time.Now}, nil
+}
+
+type sessionWriter struct {
+	mu        sync.Mutex
+	db        *sql.DB
+	sessionID string
+	seq       int64
+	now       func() time.Time
+}
+
+// Append records one event. The sequence number is assigned under the same
+// lock as the write, and a failed write does not use one up.
+func (w *sessionWriter) Append(source, typ string, data any) (Event, error) {
+	var raw json.RawMessage
+	if data != nil {
+		b, err := json.Marshal(data)
+		if err != nil {
+			return Event{}, fmt.Errorf("ledger: marshal %s: %w", typ, err)
+		}
+		raw = b
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ev := Event{Seq: w.seq + 1, Time: w.now().UTC(), SessionID: w.sessionID, Source: source, Type: typ, Data: raw}
+	if err := insert(w.db, ev); err != nil {
+		return Event{}, err
+	}
+	w.seq = ev.Seq
+	return ev, nil
+}
+
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func insert(db execer, ev Event) error {
+	var data any // NULL when there is no payload
+	if len(ev.Data) > 0 {
+		data = string(ev.Data)
+	}
+	_, err := db.Exec(`INSERT INTO events (session_id, seq, time, source, type, data) VALUES (?, ?, ?, ?, ?, ?)`,
+		ev.SessionID, ev.Seq, ev.Time.UTC().Format(time.RFC3339Nano), ev.Source, ev.Type, data)
+	if err != nil {
+		return fmt.Errorf("ledger: append %s #%d: %w", ev.Type, ev.Seq, err)
+	}
+	return nil
+}
+
+// Events returns a session's events with seq greater than afterSeq, in order.
+func (s *SQLite) Events(sessionID string, afterSeq int64) ([]Event, error) {
+	rows, err := s.db.Query(`SELECT seq, time, source, type, data FROM events
+		WHERE session_id = ? AND seq > ? ORDER BY seq`, sessionID, afterSeq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var evs []Event
+	for rows.Next() {
+		ev := Event{SessionID: sessionID}
+		var ts string
+		var data sql.NullString
+		if err := rows.Scan(&ev.Seq, &ts, &ev.Source, &ev.Type, &data); err != nil {
+			return nil, err
+		}
+		if ev.Time, err = time.Parse(time.RFC3339Nano, ts); err != nil {
+			return nil, fmt.Errorf("ledger: %s #%d: time %q: %w", sessionID, ev.Seq, ts, err)
+		}
+		if data.Valid {
+			ev.Data = json.RawMessage(data.String)
+		}
+		evs = append(evs, ev)
+	}
+	return evs, rows.Err()
+}
+
+// Sessions returns the IDs of every session with at least one event.
+func (s *SQLite) Sessions() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT session_id FROM events ORDER BY session_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ErrAlreadyImported is returned by Import when the store already holds
+// events for the session.
+var ErrAlreadyImported = errors.New("session already in the store")
+
+// Import copies a session's events, recorded elsewhere, into the store in one
+// transaction, keeping their sequence numbers and times. It never merges: a
+// session the store already has events for is left alone.
+func (s *SQLite) Import(sessionID string, evs []Event) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM events WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrAlreadyImported
+	}
+	for _, ev := range evs {
+		ev.SessionID = sessionID
+		if err := insert(tx, ev); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ImportJSONL imports the ledger.jsonl file of every session folder under
+// sessionsDir that the store does not hold yet, and returns how many it
+// imported. The files are read, never changed or removed.
+func (s *SQLite) ImportJSONL(sessionsDir string) (int, error) {
+	paths, err := filepath.Glob(filepath.Join(sessionsDir, "*", "ledger.jsonl"))
+	if err != nil {
+		return 0, err
+	}
+	imported := 0
+	for _, p := range paths {
+		id := filepath.Base(filepath.Dir(p))
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM events WHERE session_id = ?`, id).Scan(&n); err != nil {
+			return imported, err
+		}
+		if n > 0 {
+			continue
+		}
+		evs, err := ReadFile(p)
+		if err != nil {
+			return imported, err
+		}
+		if len(evs) == 0 {
+			continue
+		}
+		switch err := s.Import(id, evs); {
+		case errors.Is(err, ErrAlreadyImported):
+		case err != nil:
+			return imported, fmt.Errorf("ledger: import %s: %w", p, err)
+		default:
+			imported++
+		}
+	}
+	return imported, nil
+}

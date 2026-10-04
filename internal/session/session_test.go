@@ -70,7 +70,7 @@ func TestRunEndToEndWithNoneSandbox(t *testing.T) {
 		t.Errorf("upstream saw key %q", upstreamKey)
 	}
 
-	evs, err := ledger.ReadFile(LedgerPath(home, id))
+	evs, err := readEvents(home, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,4 +89,14 @@ func TestRunEndToEndWithNoneSandbox(t *testing.T) {
 	if exit.Code != 0 {
 		t.Errorf("fake harness exited %d (90=owner key leaked, 91=bad token, 92=gateway call failed)", exit.Code)
 	}
+}
+
+// readEvents returns a session's events from the store under home.
+func readEvents(home, id string) ([]ledger.Event, error) {
+	st, err := OpenStore(home)
+	if err != nil {
+		return nil, err
+	}
+	defer st.Close()
+	return st.Events(id, 0)
 }

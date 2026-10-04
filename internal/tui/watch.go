@@ -31,17 +31,20 @@ var (
 
 // Watch is the Bubble Tea model for `aw watch`.
 type Watch struct {
-	path   string
-	offset int64
-	state  replay.State
-	feed   []ledger.Event
-	err    error
-	width  int
-	now    time.Time
+	ledger  ledger.Reader
+	id      string
+	lastSeq int64
+	state   replay.State
+	feed    []ledger.Event
+	err     error
+	width   int
+	now     time.Time
 }
 
-// NewWatch watches the ledger at path.
-func NewWatch(path string) Watch { return Watch{path: path, now: time.Now(), width: 72} }
+// NewWatch watches one session's ledger.
+func NewWatch(r ledger.Reader, sessionID string) Watch {
+	return Watch{ledger: r, id: sessionID, now: time.Now(), width: 72}
+}
 
 type tickMsg time.Time
 
@@ -51,13 +54,12 @@ func (w Watch) Init() tea.Cmd { return tea.Batch(w.poll, tick()) }
 
 // poll reads any new ledger events.
 func (w Watch) poll() tea.Msg {
-	evs, off, err := ledger.ReadFrom(w.path, w.offset)
-	return pollMsg{evs: evs, off: off, err: err}
+	evs, err := w.ledger.Events(w.id, w.lastSeq)
+	return pollMsg{evs: evs, err: err}
 }
 
 type pollMsg struct {
 	evs []ledger.Event
-	off int64
 	err error
 }
 
@@ -75,8 +77,11 @@ func (w Watch) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, tea.Batch(w.poll, tick())
 	case pollMsg:
 		w.err = msg.err
-		w.offset = msg.off
 		for _, ev := range msg.evs {
+			if ev.Seq <= w.lastSeq {
+				continue // a poll that overlapped an earlier one
+			}
+			w.lastSeq = ev.Seq
 			w.state.Apply(ev)
 			w.feed = append(w.feed, ev)
 		}

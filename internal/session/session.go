@@ -57,6 +57,9 @@ type Options struct {
 	// Workspaces keeps the workspaces that manifests name. Nil means
 	// directories under Home.
 	Workspaces workspace.Store
+
+	// Ledger records the session. Nil means the SQLite store under Home.
+	Ledger ledger.Store
 }
 
 // Session modes.
@@ -65,9 +68,9 @@ const (
 	ModeHeadless    = "headless"
 )
 
-// Files a headless session leaves in its directory, next to the ledger. They
-// hold content the harness produced, so unlike the ledger they are not
-// evidence written by a trusted component.
+// Files a headless session leaves in its directory. They hold content the
+// harness produced, so unlike the ledger they are not evidence written by a
+// trusted component.
 const (
 	PromptFile = "prompt.txt"
 	OutputFile = "harness.out"
@@ -145,8 +148,22 @@ func Dir(home, id string) string { return filepath.Join(home, "sessions", id) }
 // WorkspacesDir is where the local store keeps persistent workspaces.
 func WorkspacesDir(home string) string { return filepath.Join(home, "workspaces") }
 
-// LedgerPath returns the ledger file for a session.
-func LedgerPath(home, id string) string { return filepath.Join(Dir(home, id), "ledger.jsonl") }
+// StorePath is the SQLite database holding every session's ledger.
+func StorePath(home string) string { return filepath.Join(home, "aw.db") }
+
+// OpenStore opens the ledger store under home. Sessions recorded before the
+// store existed, as sessions/<id>/ledger.jsonl, are imported the first time.
+func OpenStore(home string) (*ledger.SQLite, error) {
+	st, err := ledger.OpenSQLite(StorePath(home))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := st.ImportJSONL(filepath.Join(home, "sessions")); err != nil {
+		st.Close()
+		return nil, err
+	}
+	return st, nil
+}
 
 // Run executes one session end to end. The error is non-nil only when the
 // session could not be run; a session that ran reports how it ended in
@@ -184,11 +201,19 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return res, err
 	}
-	led, err := ledger.OpenJSONL(LedgerPath(o.Home, id), id)
+	store := o.Ledger
+	if store == nil {
+		st, err := OpenStore(o.Home)
+		if err != nil {
+			return res, err
+		}
+		defer st.Close()
+		store = st
+	}
+	led, err := store.Session(id)
 	if err != nil {
 		return res, err
 	}
-	defer led.Close()
 	emit := func(typ string, data any) { _, _ = led.Append(source, typ, data) }
 	fail := func(err error) (Result, error) {
 		emit(ledger.SessionEnded, Ended{Outcome: OutcomeError, Error: err.Error()})
