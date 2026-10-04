@@ -50,7 +50,7 @@ func TestRunEndToEndWithNoneSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	id, err := Run(context.Background(), Options{
+	res, err := Run(context.Background(), Options{
 		Manifest:    m,
 		Home:        home,
 		Sandbox:     sandbox.None{},
@@ -61,6 +61,10 @@ func TestRunEndToEndWithNoneSandbox(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	id := res.ID
+	if res.Outcome != OutcomeCompleted || res.ExitCode != 0 {
+		t.Errorf("outcome %q, exit %d; want completed, 0", res.Outcome, res.ExitCode)
 	}
 	if upstreamKey != "sk-owner" {
 		t.Errorf("upstream saw key %q", upstreamKey)

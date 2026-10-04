@@ -38,6 +38,7 @@ Applications are built on the public API; nothing application-specific lives her
 | **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
 | **Ledger** | Append-only record of everything that happened in a session | Built (JSONL) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
+| **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md)) |
 | **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
 | **Control plane API, SDKs, webhooks** | Templates, sessions, join tokens, usage, tenants | Planned (M1–M3) |
 
@@ -59,6 +60,9 @@ export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters t
 ./bin/aw run -f examples/manifests/hello.yaml --sandbox=none   # quickest: no Docker, no isolation
 ./bin/aw run -f examples/manifests/hello.yaml                  # Docker sandbox
 ./bin/aw watch <ID>            # in another terminal: timer, budget, live events
+
+# headless: no terminal, a prompt in, a result out (RFC 0008)
+./bin/aw run -f examples/manifests/headless.yaml --prompt "List the files here and describe them"
 ./bin/aw sessions
 ./bin/aw events <ID> | jq .
 ```

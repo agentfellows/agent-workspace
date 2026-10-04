@@ -6,11 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -33,16 +35,33 @@ const usage = `aw: Agent Workspace, delegated agent sessions
 
 Usage:
   aw run -f <manifest.yaml> [flags]   start a session and attach to its harness
+  aw run -f <manifest.yaml> --prompt "..."   run a headless session: prompt in, result out
   aw watch <session-id>               live view of a session's timer, budget and events
   aw sessions                         list sessions
   aw events <session-id>              print a session's raw ledger
   aw manifest validate <file>         check a manifest
   aw version
 
+Headless sessions also take the prompt from --prompt-file, or from stdin when
+it is not a terminal. --output-format is text (default), json or stream-json.
+
+Exit status of aw run:
+  0   the harness completed          11  stopped by the budget
+  1   the session could not be run   12  the session expired
+  10  the harness exited non-zero    130 interrupted
+
 Environment:
   AW_HOME              state directory (default ~/.agent-workspace)
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
 `
+
+// exitError carries the exit status for a session that ran but did not complete.
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string { return e.msg }
 
 func main() {
 	if len(os.Args) < 2 {
@@ -74,6 +93,10 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "aw:", err)
+		var ee *exitError
+		if errors.As(err, &ee) {
+			os.Exit(ee.code)
+		}
 		os.Exit(1)
 	}
 }
@@ -97,12 +120,20 @@ func runCmd(ctx context.Context, args []string) error {
 	addr := fs.String("gateway-addr", "127.0.0.1:0", "gateway listen address on the host")
 	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
 	keep := fs.Bool("keep", false, "keep the sandbox after the session ends")
+	prompt := fs.String("prompt", "", "run headless with this prompt instead of attaching a terminal")
+	promptFile := fs.String("prompt-file", "", "run headless with the prompt in this file")
+	format := fs.String("output-format", session.FormatText, "headless output: text | json | stream-json")
 	fs.Parse(args)
 	if *file == "" {
 		return errors.New("run: -f <manifest.yaml> is required")
 	}
 
 	m, err := manifest.Load(*file)
+	if err != nil {
+		return err
+	}
+	stdinIsTerminal := term.IsTerminal(int(os.Stdin.Fd()))
+	text, err := readPrompt(*prompt, *promptFile, stdinIsTerminal)
 	if err != nil {
 		return err
 	}
@@ -125,22 +156,69 @@ func runCmd(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs the harness on this machine with no isolation")
 	}
 
-	_, err = session.Run(ctx, session.Options{
-		Manifest:    m,
-		Home:        home(),
-		Sandbox:     provider,
-		Harness:     *harness,
-		GatewayAddr: *addr,
-		Upstream:    up,
-		UpstreamKey: key,
-		Keep:        *keep,
+	res, err := session.Run(ctx, session.Options{
+		Manifest:     m,
+		Home:         home(),
+		Sandbox:      provider,
+		Harness:      *harness,
+		GatewayAddr:  *addr,
+		Upstream:     up,
+		UpstreamKey:  key,
+		Keep:         *keep,
+		Prompt:       text,
+		OutputFormat: *format,
 		Stdio: sandbox.Stdio{
 			In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
-			TTY: term.IsTerminal(int(os.Stdin.Fd())),
+			TTY: stdinIsTerminal,
 		},
 		Log: os.Stderr,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	switch res.Outcome {
+	case session.OutcomeCompleted:
+		return nil
+	case session.OutcomeHarnessFailed:
+		return &exitError{10, fmt.Sprintf("session %s: harness exited %d", res.ID, res.ExitCode)}
+	case session.OutcomeBudgetExhausted:
+		return &exitError{11, fmt.Sprintf("session %s: stopped by its budget", res.ID)}
+	case session.OutcomeExpired:
+		return &exitError{12, fmt.Sprintf("session %s: expired", res.ID)}
+	case session.OutcomeInterrupted:
+		return &exitError{130, fmt.Sprintf("session %s: interrupted", res.ID)}
+	}
+	return &exitError{1, fmt.Sprintf("session %s: %s", res.ID, res.Outcome)}
+}
+
+// readPrompt returns the headless prompt, or "" for an interactive session.
+// A prompt piped on stdin counts, so `echo "..." | aw run -f m.yaml` is headless.
+func readPrompt(flagValue, file string, stdinIsTerminal bool) (string, error) {
+	switch {
+	case flagValue != "" && file != "":
+		return "", errors.New("run: use either --prompt or --prompt-file, not both")
+	case flagValue != "":
+		return flagValue, nil
+	case file != "":
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("prompt file: %w", err)
+		}
+		if strings.TrimSpace(string(b)) == "" {
+			return "", fmt.Errorf("prompt file %s is empty", file)
+		}
+		return string(b), nil
+	case !stdinIsTerminal:
+		b, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return "", fmt.Errorf("read prompt from stdin: %w", err)
+		}
+		if strings.TrimSpace(string(b)) == "" {
+			return "", errors.New("run: stdin is not a terminal and held no prompt; pass --prompt, --prompt-file, or pipe one in")
+		}
+		return string(b), nil
+	}
+	return "", nil
 }
 
 func watchCmd(args []string) error {
@@ -168,9 +246,13 @@ func sessionsCmd() error {
 	sort.Slice(states, func(i, j int) bool { return states[i].CreatedAt.After(states[j].CreatedAt) })
 
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tSTATUS\tCREATED\tREQUESTS\tTOKENS\tCOST")
+	fmt.Fprintln(tw, "ID\tNAME\tSTATUS\tOUTCOME\tCREATED\tREQUESTS\tTOKENS\tCOST")
 	for _, s := range states {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t$%.4f\n", s.ID, s.Created.Name, s.Status,
+		outcome := string(s.Outcome)
+		if outcome == "" {
+			outcome = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%d\t$%.4f\n", s.ID, s.Created.Name, s.Status, outcome,
 			s.CreatedAt.Local().Format(time.DateTime), s.Totals.Requests, s.Totals.Tokens, s.Totals.CostUSD)
 	}
 	return tw.Flush()

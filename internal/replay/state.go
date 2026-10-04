@@ -31,6 +31,7 @@ type State struct {
 	EndedAt    time.Time
 	Totals     gateway.Totals
 	Exhausted  bool
+	Outcome    session.Outcome // empty for sessions recorded before outcomes existed
 	Unenforced []string
 	LastEvent  ledger.Event
 	EventCount int
@@ -56,6 +57,10 @@ func (s *State) Apply(ev ledger.Event) {
 			s.Status = StatusEnded
 		}
 		s.EndedAt = ev.Time
+		var e session.Ended
+		if ev.Decode(&e) == nil {
+			s.Outcome = e.Outcome
+		}
 	case ledger.BudgetConsumed:
 		var c gateway.Consumed
 		if ev.Decode(&c) == nil {

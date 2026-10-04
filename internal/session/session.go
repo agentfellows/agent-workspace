@@ -1,12 +1,13 @@
 // Package session drives the lifecycle of one delegated session on a single
 // machine (milestone 0): prepare workspace, start gateway, provision sandbox,
-// hand the terminal to the harness, and tear everything down on exit or
-// expiry. In M1 this becomes the control plane.
+// run the harness (attached to a terminal, or headless with a prompt), and
+// tear everything down on exit or expiry. In M1 this becomes the control plane.
 package session
 
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kannandreams/agent-workspace/internal/gateway"
@@ -39,6 +41,48 @@ type Options struct {
 	Keep        bool // keep the sandbox after exit, for debugging
 	Stdio       sandbox.Stdio
 	Log         io.Writer // progress messages for the owner
+
+	// Prompt makes the session headless: the harness gets the prompt on
+	// stdin, prints its result and exits. Empty means interactive.
+	Prompt string
+	// OutputFormat is what a headless harness prints: text (default), json or
+	// stream-json.
+	OutputFormat string
+}
+
+// Session modes.
+const (
+	ModeInteractive = "interactive"
+	ModeHeadless    = "headless"
+)
+
+// Files a headless session leaves in its directory, next to the ledger. They
+// hold content the harness produced, so unlike the ledger they are not
+// evidence written by a trusted component.
+const (
+	PromptFile = "prompt.txt"
+	OutputFile = "harness.out"
+	ErrorFile  = "harness.err"
+)
+
+// Outcome says how a session ended.
+type Outcome string
+
+const (
+	OutcomeCompleted       Outcome = "completed"        // the harness exited 0
+	OutcomeHarnessFailed   Outcome = "harness_failed"   // the harness exited non-zero
+	OutcomeBudgetExhausted Outcome = "budget_exhausted" // the gateway refused a request over budget
+	OutcomeExpired         Outcome = "expired"          // the duration ran out
+	OutcomeInterrupted     Outcome = "interrupted"      // the owner cancelled
+	OutcomeError           Outcome = "error"            // the session could not be run
+)
+
+// Result is what Run reports about a finished session.
+type Result struct {
+	ID       string
+	Outcome  Outcome
+	ExitCode int // the harness's exit code; -1 if it never exited normally
+	Totals   gateway.Totals
 }
 
 // Created is the payload of session.created.
@@ -48,11 +92,31 @@ type Created struct {
 	Budget   manifest.Budget `json:"budget"`
 	Harness  string          `json:"harness"`
 	Sandbox  string          `json:"sandbox"`
+	Mode     string          `json:"mode,omitempty"`
 }
 
 // Started is the payload of session.started.
 type Started struct {
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// HarnessStarted is the payload of harness.started.
+type HarnessStarted struct {
+	Harness      string   `json:"harness"`
+	Mode         string   `json:"mode"`
+	Argv         []string `json:"argv"`
+	Permissions  string   `json:"permissions"`
+	PromptBytes  int      `json:"prompt_bytes,omitempty"`
+	PromptSHA256 string   `json:"prompt_sha256,omitempty"`
+	Output       string   `json:"output,omitempty"`
+}
+
+// Ended is the payload of session.ended.
+type Ended struct {
+	gateway.Totals
+	Outcome  Outcome `json:"outcome"`
+	ExitCode *int    `json:"harness_exit_code,omitempty"`
+	Error    string  `json:"error,omitempty"`
 }
 
 // Dir returns the state directory for a session.
@@ -61,43 +125,66 @@ func Dir(home, id string) string { return filepath.Join(home, "sessions", id) }
 // LedgerPath returns the ledger file for a session.
 func LedgerPath(home, id string) string { return filepath.Join(Dir(home, id), "ledger.jsonl") }
 
-// Run executes one session end to end and returns its id.
-func Run(ctx context.Context, o Options) (id string, err error) {
+// Run executes one session end to end. The error is non-nil only when the
+// session could not be run; a session that ran reports how it ended in
+// Result.Outcome.
+func Run(ctx context.Context, o Options) (res Result, err error) {
 	m := o.Manifest
 	harness := o.Harness
 	if harness == "" {
 		harness = m.Agent.Harnesses[0]
 	}
 	if !contains(m.Agent.Harnesses, harness) {
-		return "", fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", harness, m.Agent.Harnesses)
+		return res, fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", harness, m.Agent.Harnesses)
+	}
+	headless := o.Prompt != ""
+	mode := ModeInteractive
+	if headless {
+		mode = ModeHeadless
+	}
+	format := o.OutputFormat
+	if format == "" {
+		format = FormatText
+	}
+	if !validFormat(format) {
+		return res, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
+	}
+	perms := m.Agent.Permissions
+	argv, permsApplied, err := harnessCommand(harness, headless, format, perms)
+	if err != nil {
+		return res, err
 	}
 
-	id = NewID()
+	id := NewID()
+	res = Result{ID: id, Outcome: OutcomeError, ExitCode: -1}
 	dir := Dir(o.Home, id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return id, err
+		return res, err
 	}
 	led, err := ledger.OpenJSONL(LedgerPath(o.Home, id), id)
 	if err != nil {
-		return id, err
+		return res, err
 	}
 	defer led.Close()
 	emit := func(typ string, data any) { _, _ = led.Append(source, typ, data) }
+	fail := func(err error) (Result, error) {
+		emit(ledger.SessionEnded, Ended{Outcome: OutcomeError, Error: err.Error()})
+		return res, err
+	}
 
 	emit(ledger.SessionCreated, Created{
-		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: o.Sandbox.Name(),
+		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: o.Sandbox.Name(), Mode: mode,
 	})
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
 
 	ws := filepath.Join(dir, "workspace")
 	if err := prepareWorkspace(ctx, m.Workspace, ws, o.Log); err != nil {
-		emit(ledger.SessionEnded, map[string]string{"error": err.Error()})
-		return id, err
+		return fail(err)
 	}
 
 	ln, err := net.Listen("tcp", o.GatewayAddr)
 	if err != nil {
-		return id, fmt.Errorf("gateway listen: %w", err)
+		return fail(fmt.Errorf("gateway listen: %w", err))
 	}
 	defer ln.Close()
 
@@ -110,8 +197,7 @@ func Run(ctx context.Context, o Options) (id string, err error) {
 		GatewayHostPort: ln.Addr().String(),
 	})
 	if err != nil {
-		emit(ledger.SessionEnded, map[string]string{"error": err.Error()})
-		return id, err
+		return fail(err)
 	}
 	defer func() {
 		if o.Keep {
@@ -122,18 +208,44 @@ func Run(ctx context.Context, o Options) (id string, err error) {
 			emit(ledger.SandboxRemoved, nil)
 		}
 	}()
-	reportUnenforced(m, inst.Enforced(), emit, o.Log)
+	if perms.Mode == manifest.PermissionsFull && !inst.Enforced().FilesystemIsolation {
+		return fail(fmt.Errorf("agent.permissions.mode %q needs a sandbox that isolates the filesystem; %q does not",
+			manifest.PermissionsFull, o.Sandbox.Name()))
+	}
+	reportUnenforced(m, inst.Enforced(), permsApplied, emit, o.Log)
 
 	for _, c := range m.Workspace.Setup {
 		logf(o.Log, "setup: %s", c)
 		if err := inst.Run(ctx, c, o.Log); err != nil {
-			emit(ledger.SessionEnded, map[string]string{"error": "setup failed: " + err.Error()})
-			return id, fmt.Errorf("setup %q: %w", c, err)
+			return fail(fmt.Errorf("setup %q: %w", c, err))
 		}
 	}
 	emit(ledger.SandboxReady, map[string]string{"gateway_url": inst.GatewayURL()})
 
-	// The clock starts when the participant gets the terminal.
+	// Where the harness reads and writes. A headless harness gets the prompt on
+	// stdin, and its output is kept beside the ledger as well as passed through.
+	stdio := o.Stdio
+	started := HarnessStarted{Harness: harness, Mode: mode, Argv: argv, Permissions: perms.Mode}
+	if headless {
+		if err := os.WriteFile(filepath.Join(dir, PromptFile), []byte(o.Prompt), 0o600); err != nil {
+			return fail(err)
+		}
+		outF, err := os.OpenFile(filepath.Join(dir, OutputFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			return fail(err)
+		}
+		defer outF.Close()
+		errF, err := os.OpenFile(filepath.Join(dir, ErrorFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			return fail(err)
+		}
+		defer errF.Close()
+		stdio = sandbox.Stdio{In: strings.NewReader(o.Prompt), Out: tee(o.Stdio.Out, outF), Err: tee(o.Stdio.Err, errF)}
+		sum := sha256.Sum256([]byte(o.Prompt))
+		started.PromptBytes, started.PromptSHA256, started.Output = len(o.Prompt), hex.EncodeToString(sum[:]), OutputFile
+	}
+
+	// The clock starts when the harness does.
 	expiresAt := time.Now().Add(m.Duration.Duration)
 	gw := gateway.New(gateway.Config{
 		Upstream:     o.Upstream,
@@ -160,17 +272,49 @@ func Run(ctx context.Context, o Options) (id string, err error) {
 		}
 	}()
 
-	emit(ledger.HarnessStarted, map[string]string{"harness": harness})
-	code, err := inst.Exec(hctx, []string{manifest.KnownHarnesses[harness]}, o.Stdio)
+	emit(ledger.HarnessStarted, started)
+	code, execErr := inst.Exec(hctx, argv, stdio)
 	emit(ledger.HarnessExited, map[string]any{"code": code})
 
-	t := gw.Totals()
-	emit(ledger.SessionEnded, t)
-	logf(o.Log, "session %s ended: %d requests, %d tokens, $%.4f", id, t.Requests, t.Tokens, t.CostUSD)
-	if hctx.Err() != nil && ctx.Err() == nil {
-		return id, errors.New("session expired")
+	// Let requests still in flight finish metering, so the totals in
+	// session.ended agree with the budget.consumed events before it.
+	sctx, scancel := context.WithTimeout(context.Background(), 3*time.Second)
+	_ = srv.Shutdown(sctx)
+	scancel()
+
+	res.ExitCode, res.Totals = code, gw.Totals()
+	switch {
+	case errors.Is(hctx.Err(), context.DeadlineExceeded):
+		res.Outcome = OutcomeExpired
+	case ctx.Err() != nil:
+		res.Outcome = OutcomeInterrupted
+	case execErr != nil:
+		res.Outcome = OutcomeError
+	case gw.BudgetRejections() > 0:
+		res.Outcome = OutcomeBudgetExhausted
+	case code != 0:
+		res.Outcome = OutcomeHarnessFailed
+	default:
+		res.Outcome = OutcomeCompleted
 	}
-	return id, err
+	ended := Ended{Totals: res.Totals, Outcome: res.Outcome, ExitCode: &code}
+	if res.Outcome == OutcomeError {
+		ended.Error = execErr.Error()
+	}
+	emit(ledger.SessionEnded, ended)
+	logf(o.Log, "session %s %s: %d requests, %d tokens, $%.4f", id, res.Outcome, res.Totals.Requests, res.Totals.Tokens, res.Totals.CostUSD)
+	if res.Outcome == OutcomeError {
+		return res, execErr
+	}
+	return res, nil
+}
+
+// tee writes to both, or only to f when w is nil.
+func tee(w io.Writer, f io.Writer) io.Writer {
+	if w == nil {
+		return f
+	}
+	return io.MultiWriter(w, f)
 }
 
 func prepareWorkspace(ctx context.Context, w manifest.Workspace, dst string, log io.Writer) error {
@@ -198,7 +342,7 @@ func git(ctx context.Context, log io.Writer, args ...string) error {
 
 // reportUnenforced records every manifest policy the chosen sandbox cannot
 // enforce, so the gap is visible in the ledger rather than silent.
-func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, emit func(string, any), log io.Writer) {
+func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied bool, emit func(string, any), log io.Writer) {
 	var gaps []string
 	if !e.FilesystemIsolation {
 		gaps = append(gaps, "filesystem")
@@ -211,6 +355,9 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, emit func(str
 	}
 	if m.Agent.Model != "" {
 		gaps = append(gaps, "agent.model")
+	}
+	if m.Agent.Permissions.IsSet() && !permsApplied {
+		gaps = append(gaps, "agent.permissions")
 	}
 	for _, g := range gaps {
 		emit(ledger.PolicyUnenforced, map[string]string{"policy": g})

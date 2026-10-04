@@ -61,9 +61,10 @@ type Gateway struct {
 	cfg   Config
 	proxy *httputil.ReverseProxy
 
-	mu        sync.Mutex
-	totals    Totals
-	exhausted bool
+	mu               sync.Mutex
+	totals           Totals
+	exhausted        bool
+	budgetRejections int
 }
 
 type ctxKey struct{}
@@ -110,6 +111,14 @@ func (g *Gateway) Totals() Totals {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.totals
+}
+
+// BudgetRejections returns how many requests were refused because a budget was
+// exhausted. A session with any was stopped short of what the harness wanted.
+func (g *Gateway) BudgetRejections() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.budgetRejections
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -160,9 +169,11 @@ func (g *Gateway) blocked() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.cfg.TokenBudget > 0 && g.totals.Tokens >= g.cfg.TokenBudget {
+		g.budgetRejections++
 		return fmt.Sprintf("token budget exhausted (%d/%d)", g.totals.Tokens, g.cfg.TokenBudget)
 	}
 	if g.cfg.CostBudget > 0 && g.totals.CostUSD >= g.cfg.CostBudget {
+		g.budgetRejections++
 		return fmt.Sprintf("cost budget exhausted ($%.2f/$%.2f)", g.totals.CostUSD, g.cfg.CostBudget)
 	}
 	return ""
