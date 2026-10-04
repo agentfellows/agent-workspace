@@ -37,6 +37,7 @@ type Config struct {
 	ExpiresAt    time.Time // zero = never
 	Ledger       ledger.Writer
 	Now          func() time.Time
+	Prices       *Prices // nil = the built-in table
 }
 
 // Totals is cumulative metered usage.
@@ -78,6 +79,9 @@ type reqInfo struct {
 func New(cfg Config) *Gateway {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Prices == nil {
+		cfg.Prices = BuiltinPrices()
 	}
 	g := &Gateway{cfg: cfg}
 	g.proxy = &httputil.ReverseProxy{
@@ -195,7 +199,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 }
 
 func (g *Gateway) consume(model string, u Usage) {
-	cost, known := Cost(model, u)
+	cost, known := g.cfg.Prices.Cost(model, u)
 	tokens := u.BudgetTokens()
 
 	g.mu.Lock()

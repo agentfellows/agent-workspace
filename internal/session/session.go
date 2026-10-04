@@ -48,6 +48,9 @@ type Options struct {
 	// OutputFormat is what a headless harness prints: text (default), json or
 	// stream-json.
 	OutputFormat string
+
+	// Prices is the table the gateway charges by. Nil means the built-in one.
+	Prices *gateway.Prices
 }
 
 // Session modes.
@@ -255,6 +258,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		CostBudget:   m.Budget.CostUSD,
 		ExpiresAt:    expiresAt,
 		Ledger:       led,
+		Prices:       o.Prices,
 	})
 	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)

@@ -15,3 +15,4 @@ it. Template: [0000-template.md](0000-template.md).
 | [0008](0008-standalone-open-source-platform.md) | A standalone, open-source platform with applications on top | Accepted |
 | [0009](0009-participants-and-joining.md) | Participants are opaque; applications deliver joins | Accepted |
 | [0010](0010-sandbox-interface-free-of-docker-assumptions.md) | Keep the sandbox interface free of Docker's assumptions | Proposed |
+| [0011](0011-price-table-shared-with-agent-top.md) | The price table is a copy of agent-top's | Accepted |

@@ -1,54 +1,195 @@
 package gateway
 
-import "strings"
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
 
-// Rates are USD per million tokens. Cache writes are derived from Input:
-// 1.25x for the 5-minute TTL and 2x for the 1-hour TTL.
+	"github.com/BurntSushi/toml"
+)
+
+// prices.toml is a verbatim copy of agent-top's price table
+// (crates/agent-top-core/prices.toml in github.com/kannandreams/agent-top), so
+// both projects price a model the same way. Do not edit it here: change it
+// there and run `make prices`. A test fails when the two copies differ.
+// See docs/decisions/0011-price-table-shared-with-agent-top.md.
+//
+//go:embed prices.toml
+var builtinPrices string
+
+// Rates are USD per million tokens.
 type Rates struct {
-	Input     float64
-	Output    float64
-	CacheRead float64
+	Input        float64
+	Output       float64
+	CacheRead    float64
+	CacheWrite5m float64
+	CacheWrite1h float64
 }
 
-// Pricing is Anthropic first-party list pricing, as of 2026-06. Verify against
-// https://www.anthropic.com/pricing before relying on it for billing; the
-// gateway only uses it to enforce session budgets.
-var Pricing = map[string]Rates{
-	"claude-fable-5-1":  {Input: 10, Output: 50, CacheRead: 0.25},
-	"claude-fable-5":    {Input: 10, Output: 50, CacheRead: 1.00},
-	"claude-opus-5-5":   {Input: 4, Output: 20, CacheRead: 0.20},
-	"claude-opus-5":     {Input: 5, Output: 25, CacheRead: 0.50},
-	"claude-opus-4-8":   {Input: 5, Output: 25, CacheRead: 0.50},
-	"claude-opus-4-7":   {Input: 5, Output: 25, CacheRead: 0.50},
-	"claude-opus-4-6":   {Input: 5, Output: 25, CacheRead: 0.50},
-	"claude-sonnet-5":   {Input: 2, Output: 10, CacheRead: 0.20},
-	"claude-sonnet-4-6": {Input: 3, Output: 15, CacheRead: 0.30},
-	"claude-haiku-4-5":  {Input: 1, Output: 5, CacheRead: 0.10},
+// Where a price came from.
+const (
+	OriginBuiltin = "builtin"
+	OriginUser    = "user"
+)
+
+// PriceEntry is one row of the table. Prefix is matched against the start of a
+// model id.
+type PriceEntry struct {
+	Prefix string
+	Rates  Rates
+	Origin string
 }
 
-// fallbackRates are charged for unknown models. They match the most expensive
-// known model so an unknown model can never slip under the budget.
-var fallbackRates = Pricing["claude-fable-5-1"]
+// Prices is a price table: the built-in rows with a user file merged over them.
+type Prices struct {
+	Entries  []PriceEntry
+	Updated  string // when the built-in rows were last checked
+	UserPath string // the user file that was merged, if any
+	fallback Rates
+}
 
-// RatesFor returns the rates for a model id, matching the longest known
-// prefix so dated or suffixed ids resolve. known is false when the fallback
-// was used.
-func RatesFor(model string) (r Rates, known bool) {
-	best := ""
-	for id := range Pricing {
-		if strings.HasPrefix(model, id) && len(id) > len(best) {
-			best = id
+type fileTable struct {
+	Updated string      `toml:"updated"`
+	Models  []fileModel `toml:"model"`
+}
+
+type fileModel struct {
+	Prefix       string   `toml:"prefix"`
+	Input        float64  `toml:"input"`
+	Output       float64  `toml:"output"`
+	CacheRead    float64  `toml:"cache_read"`
+	CacheWrite5m *float64 `toml:"cache_write_5m"`
+	CacheWrite1h *float64 `toml:"cache_write_1h"`
+}
+
+// rates applies the default cache-write multipliers of the input price (1.25x
+// for the 5-minute TTL, 2x for the 1-hour TTL) when a row does not set them.
+func (m fileModel) rates() Rates {
+	r := Rates{Input: m.Input, Output: m.Output, CacheRead: m.CacheRead, CacheWrite5m: m.Input * 1.25, CacheWrite1h: m.Input * 2}
+	if m.CacheWrite5m != nil {
+		r.CacheWrite5m = *m.CacheWrite5m
+	}
+	if m.CacheWrite1h != nil {
+		r.CacheWrite1h = *m.CacheWrite1h
+	}
+	return r
+}
+
+func parseEntries(text, origin string) (entries []PriceEntry, updated string, err error) {
+	var f fileTable
+	// Keys this build does not use (such as server tool prices) are ignored, so
+	// a newer copy of the shared file still loads.
+	if _, err := toml.Decode(text, &f); err != nil {
+		return nil, "", err
+	}
+	for i, m := range f.Models {
+		prefix := strings.ToLower(strings.TrimSpace(m.Prefix))
+		r := m.rates()
+		if prefix == "" {
+			return nil, "", fmt.Errorf("model %d: prefix is empty", i+1)
+		}
+		if r.Input < 0 || r.Output < 0 || r.CacheRead < 0 || r.CacheWrite5m < 0 || r.CacheWrite1h < 0 {
+			return nil, "", fmt.Errorf("model %q: prices must not be negative", prefix)
+		}
+		entries = append(entries, PriceEntry{Prefix: prefix, Rates: r, Origin: origin})
+	}
+	return entries, f.Updated, nil
+}
+
+// ParsePrices builds a table from the built-in text and an optional user text.
+// A user row with the same prefix replaces the built-in one; a new prefix is
+// added.
+func ParsePrices(builtin, user, userPath string) (*Prices, error) {
+	entries, updated, err := parseEntries(builtin, OriginBuiltin)
+	if err != nil {
+		return nil, fmt.Errorf("built-in price table: %w", err)
+	}
+	p := &Prices{Entries: entries, Updated: updated}
+	if userPath != "" {
+		over, _, err := parseEntries(user, OriginUser)
+		if err != nil {
+			return nil, fmt.Errorf("price file %s: %w", userPath, err)
+		}
+		p.UserPath = userPath
+		for _, e := range over {
+			replaced := false
+			for i := range p.Entries {
+				if p.Entries[i].Prefix == e.Prefix {
+					p.Entries[i], replaced = e, true
+					break
+				}
+			}
+			if !replaced {
+				p.Entries = append(p.Entries, e)
+			}
 		}
 	}
-	if best == "" {
-		return fallbackRates, false
+	// An unknown model is charged the highest rate of each kind in the table,
+	// so it can never slip under a budget.
+	for _, e := range p.Entries {
+		p.fallback.Input = max(p.fallback.Input, e.Rates.Input)
+		p.fallback.Output = max(p.fallback.Output, e.Rates.Output)
+		p.fallback.CacheRead = max(p.fallback.CacheRead, e.Rates.CacheRead)
+		p.fallback.CacheWrite5m = max(p.fallback.CacheWrite5m, e.Rates.CacheWrite5m)
+		p.fallback.CacheWrite1h = max(p.fallback.CacheWrite1h, e.Rates.CacheWrite1h)
 	}
-	return Pricing[best], true
+	return p, nil
+}
+
+// LoadPrices returns the built-in table with the file at userPath merged over
+// it. A missing file is not an error. An invalid one is: a price override that
+// was silently ignored would make every budget wrong.
+func LoadPrices(userPath string) (*Prices, error) {
+	if userPath == "" {
+		return BuiltinPrices(), nil
+	}
+	b, err := os.ReadFile(userPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return BuiltinPrices(), nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("price file: %w", err)
+	}
+	return ParsePrices(builtinPrices, string(b), userPath)
+}
+
+var builtinOnce = sync.OnceValue(func() *Prices {
+	p, err := ParsePrices(builtinPrices, "", "")
+	if err != nil {
+		panic(err) // the embedded table is checked by the tests
+	}
+	return p
+})
+
+// BuiltinPrices is the table compiled into this build.
+func BuiltinPrices() *Prices { return builtinOnce() }
+
+// RatesFor returns the rates for a model id. The id is lowercased, a leading
+// "anthropic." or "us.anthropic." is dropped, and the longest matching prefix
+// wins, so dated or suffixed ids resolve to their base model. known is false
+// when no row matched and the fallback was used.
+func (p *Prices) RatesFor(model string) (r Rates, known bool) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.TrimPrefix(m, "anthropic.")
+	m = strings.TrimPrefix(m, "us.anthropic.")
+	best := -1
+	for i, e := range p.Entries {
+		if strings.HasPrefix(m, e.Prefix) && (best < 0 || len(e.Prefix) > len(p.Entries[best].Prefix)) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return p.fallback, false
+	}
+	return p.Entries[best].Rates, true
 }
 
 // Cost returns the USD cost of one response's usage.
-func Cost(model string, u Usage) (usd float64, known bool) {
-	r, known := RatesFor(model)
+func (p *Prices) Cost(model string, u Usage) (usd float64, known bool) {
+	r, known := p.RatesFor(model)
 	write5m, write1h := u.CacheCreationInputTokens, int64(0)
 	if u.CacheCreation != nil {
 		write5m, write1h = u.CacheCreation.Ephemeral5m, u.CacheCreation.Ephemeral1h
@@ -57,7 +198,13 @@ func Cost(model string, u Usage) (usd float64, known bool) {
 	usd = float64(u.InputTokens)*r.Input/m +
 		float64(u.OutputTokens)*r.Output/m +
 		float64(u.CacheReadInputTokens)*r.CacheRead/m +
-		float64(write5m)*r.Input*1.25/m +
-		float64(write1h)*r.Input*2/m
+		float64(write5m)*r.CacheWrite5m/m +
+		float64(write1h)*r.CacheWrite1h/m
 	return usd, known
 }
+
+// RatesFor looks a model up in the built-in table.
+func RatesFor(model string) (Rates, bool) { return BuiltinPrices().RatesFor(model) }
+
+// Cost prices usage with the built-in table.
+func Cost(model string, u Usage) (float64, bool) { return BuiltinPrices().Cost(model, u) }

@@ -136,6 +136,8 @@ shows both: the requested model on `model.request` and the served model on `budg
    `deepseek-v4-pro` at the fallback rate and set `price_unknown`. The multi-step run was
    recorded as $0.355. At the provider's list price it was about $0.04. Token counts were
    right. A dollar budget only means something if prices can be set per upstream.
+   *Addressed by [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md): the
+   same run is now recorded at the provider's list price.*
 9. **Print mode has its own permissions.** Reads outside `/workspace` were denied by Claude
    Code itself. A headless session needs a way to set the harness's permission mode or
    allowed tools. *Addressed by RFC 0008: `agent.permissions`.*
@@ -155,5 +157,6 @@ shows both: the requested model on `model.request` and the served model on `budg
 - Linux + Docker: the bind-mounted workspace is owned by the host user, while the image runs
   as `node` (uid 1000). Setup commands may fail to write if the UIDs differ. Docker Desktop on
   macOS doesn't have this issue.
-- The gateway counts overshoot from in-flight requests (bounded, see RFC 0003) and uses
-  list prices as of 2026-06.
+- The gateway counts overshoot from in-flight requests (bounded, see RFC 0003). Prices come
+  from a table copied from agent-top (ADR 0011); a model in neither the table nor the user's
+  file is charged the highest rate in it.
