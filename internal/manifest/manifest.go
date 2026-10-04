@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,7 +35,12 @@ type Manifest struct {
 
 // Workspace describes the code and toolchain the participant works in.
 type Workspace struct {
+	// Name makes the workspace persistent: sessions that name the same
+	// workspace see the same files, one session at a time. Empty means a fresh
+	// workspace that belongs to this session alone.
+	Name string `yaml:"name"`
 	// Repository is a git URL or local path. Empty means an empty workspace.
+	// For a named workspace it is used only when the workspace is first created.
 	Repository string `yaml:"repository"`
 	// Commit pins the checkout. Empty means the default branch head.
 	Commit string `yaml:"commit"`
@@ -136,6 +142,10 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML renders the duration as a string.
 func (d Duration) MarshalYAML() (any, error) { return d.String(), nil }
 
+// workspaceName is the rule internal/workspace enforces. It is repeated here so
+// `aw manifest validate` catches a bad name; a test keeps the two in step.
+var workspaceName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+
 // KnownHarnesses maps harness names to the command that launches them.
 var KnownHarnesses = map[string]string{
 	"claude-code": "claude",
@@ -208,6 +218,9 @@ func (m *Manifest) Validate() error {
 	}
 	if m.Duration.Duration <= 0 {
 		add("duration: must be positive (e.g. \"75m\")")
+	}
+	if n := m.Workspace.Name; n != "" && (!workspaceName.MatchString(n) || strings.Contains(n, "..")) {
+		add("workspace.name: %q must be 1 to 63 of a-z, 0-9, '.', '_' and '-', starting with a letter or digit, without \"..\"", n)
 	}
 	for _, h := range m.Agent.Harnesses {
 		if _, ok := KnownHarnesses[h]; !ok {

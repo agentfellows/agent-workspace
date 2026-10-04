@@ -16,21 +16,23 @@ import (
 
 // Event types. Keep in sync with docs/rfcs/0002-event-ledger.md.
 const (
-	SessionCreated   = "session.created"
-	SessionStarted   = "session.started"
-	SessionEnded     = "session.ended"
-	SessionExpired   = "session.expired"
-	SessionRevoked   = "session.revoked"
-	SandboxReady     = "sandbox.ready"
-	SandboxRemoved   = "sandbox.removed"
-	PolicyUnenforced = "policy.unenforced"
-	HarnessStarted   = "harness.started"
-	HarnessExited    = "harness.exited"
-	ModelRequest     = "model.request"
-	ModelResponse    = "model.response"
-	BudgetConsumed   = "budget.consumed"
-	BudgetExhausted  = "budget.exhausted"
-	GatewayRejected  = "gateway.rejected"
+	SessionCreated    = "session.created"
+	SessionStarted    = "session.started"
+	SessionEnded      = "session.ended"
+	SessionExpired    = "session.expired"
+	SessionRevoked    = "session.revoked"
+	WorkspaceAttached = "workspace.attached"
+	WorkspaceReleased = "workspace.released"
+	SandboxReady      = "sandbox.ready"
+	SandboxRemoved    = "sandbox.removed"
+	PolicyUnenforced  = "policy.unenforced"
+	HarnessStarted    = "harness.started"
+	HarnessExited     = "harness.exited"
+	ModelRequest      = "model.request"
+	ModelResponse     = "model.response"
+	BudgetConsumed    = "budget.consumed"
+	BudgetExhausted   = "budget.exhausted"
+	GatewayRejected   = "gateway.rejected"
 )
 
 // Event is one ledger entry.
