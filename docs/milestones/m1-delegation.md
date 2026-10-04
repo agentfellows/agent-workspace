@@ -12,7 +12,7 @@
 - [ ] Sessions can be revoked; join tokens are short-lived and single-use
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
       2026-10-04; see RFC 0006's implementation status for what is left)
-- [ ] Model allow-list and MCP allow-list are enforced
+- [ ] Model allow-list and MCP allow-list are enforced (the model half is done: [RFC 0011](../rfcs/0011-harness-settings.md))
 - [ ] A second provider (OpenAI API, for Codex) is metered under the same budget
 - [ ] No `policy.unenforced` events for a Docker session using the reference manifest
 

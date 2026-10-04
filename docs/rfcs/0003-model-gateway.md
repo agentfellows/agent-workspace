@@ -87,8 +87,8 @@ completes. Overshoot is therefore bounded by the concurrent requests at the cros
 
 ## Open questions
 
-- **Model policy:** reject vs. rewrite a request whose `model` isn't allowed. Claude Code
-  uses a small model for background tasks, so an allow-list is needed, not one pinned model.
+- **Model policy:** decided in [RFC 0011](0011-harness-settings.md): reject, not rewrite,
+  with `agent.model` and `agent.small_model` as the allow-list.
 - **Other providers:** Codex speaks the OpenAI API. It needs a second metering adapter behind
   the same budget accounting.
 - **Owner auth:** support OAuth tokens as the upstream credential in addition to API keys.

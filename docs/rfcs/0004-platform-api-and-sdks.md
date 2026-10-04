@@ -110,7 +110,7 @@ It is enough for an application to hand an agent a job and get back a result and
 | `GET /v1/sessions/{id}` | The session's state, folded from its record |
 | `GET /v1/sessions/{id}/events?after=&limit=` | A page of events after a sequence number |
 | `GET /v1/sessions/{id}/events?follow=1` | The same as server-sent events, ending after the session's last event |
-| `GET /v1/sessions/{id}/output` | What the harness printed, marked as agent output |
+| `GET /v1/sessions/{id}/output` | What the harness printed, marked as agent output. `?follow=1` streams it live ([RFC 0011](0011-harness-settings.md)) |
 | `POST /v1/sessions/{id}/revoke` | Stops a session this service runs; it ends as `revoked` |
 | `GET /v1/workspaces` | The named workspaces |
 

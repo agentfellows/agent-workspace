@@ -57,6 +57,7 @@ for ev, err := range c.Follow(ctx, s.ID, 0) {    // every event as it is written
     log.Println(ev.Seq, ev.Type)
 }
 
+rc, err := c.FollowOutput(ctx, s.ID)               // or: the agent's output, live
 final, err := c.Wait(ctx, s.ID)                    // outcome, exit code, totals
 out, err := c.Output(ctx, s.ID)                    // what the agent printed
 ```
@@ -138,7 +139,7 @@ A refused request leaves no session behind.
 |---|---|---|
 | Events, and the state folded from them | `aw` and the gateway | Yes. The agent cannot write to them |
 | Totals and outcome | Folded from those events | Yes |
-| `GET /output` | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
+| `GET /output`, and `?follow=1` live | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
 
 ## 6. Where the key is
 
