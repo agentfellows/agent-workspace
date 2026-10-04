@@ -37,7 +37,7 @@ Applications are built on the public API; nothing application-specific lives her
 | **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker) |
 | **Edge** | The sandbox's only way out: forwards model calls to the gateway and lets through only the hosts the manifest allows | Built (Docker), [RFC 0006](docs/rfcs/0006-sandbox-network-policy.md) |
 | **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
-| **Ledger** | Append-only record of everything that happened in a session | Built (JSONL) |
+| **Ledger** | Append-only record of everything that happened in a session | Built (SQLite, [ADR 0012](docs/decisions/0012-sqlite-store.md)) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
 | **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md)) |
 | **Persistent workspaces** | A named workspace keeps its files between sessions, one session at a time | Built ([RFC 0009](docs/rfcs/0009-persistent-workspaces.md)) |

@@ -56,7 +56,7 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
                  control plane, gateway and edge all write to
                                            ▼
                             ┌─────────────────────────────────┐
-                            │       ledger (JSONL today)      │  internal/ledger
+                            │   ledger (SQLite, all sessions) │  internal/ledger
                             └───────────────┬─────────────────┘
                                             ▼
                             ┌─────────────────────────────────┐
@@ -141,8 +141,9 @@ states what was *not* guaranteed.
 
 ```text
 ~/.agent-workspace/                       ($AW_HOME)
+├── aw.db                           every session's ledger: the source of truth (ADR 0012)
 └── sessions/<ID>/
-    ├── ledger.jsonl                source of truth for everything that happened
+    ├── prompt.txt, harness.out, harness.err      headless sessions only
     └── workspace/                  the participant's working copy (mounted at /workspace)
 ```
 
@@ -157,7 +158,7 @@ from it; nothing keeps a second copy of state.
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
 | Sandbox | Docker via CLI, with an internal network and an edge per session | Firecracker microVM or a hosted sandbox provider |
-| Ledger | JSONL file | SQLite or a service when multi-host |
+| Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
 | Tenants | Single owner, local | Tenants, API keys, webhooks, server and embed SDKs (M3, [RFC 0004](rfcs/0004-platform-api-and-sdks.md)) |
 | Money | Session budgets only | Per-tenant usage metering and spend caps (M3, RFC 0004) |
