@@ -92,6 +92,8 @@ completes. Overshoot is therefore bounded by the concurrent requests at the cros
 - **Other providers:** Codex speaks the OpenAI API. It needs a second metering adapter behind
   the same budget accounting.
 - **Owner auth:** support OAuth tokens as the upstream credential in addition to API keys.
+  *Taken up by [RFC 0010](0010-upstream-credentials.md). A subscription token cannot be held
+  by the gateway under Anthropic's terms, so that RFC handles subscriptions differently.*
 - **Content capture for replay (M2):** recording prompts and responses raises retention and
   privacy questions.
 
