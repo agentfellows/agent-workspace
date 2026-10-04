@@ -7,18 +7,50 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"sort"
+	"strings"
 	"sync"
+	"time"
 )
 
-// Docker provisions a long-lived container per session and runs the harness
-// in it with `docker exec`.
-type Docker struct{}
+// DefaultEdgeImage is the image that runs `aw edge`. Build it with `make image`.
+const DefaultEdgeImage = "agent-workspace/edge:latest"
+
+// outNetwork is the ordinary bridge network edges use to reach the gateway and
+// the internet. Sandboxes are never attached to it.
+const outNetwork = "aw-out"
+
+// Docker provisions, per session, a sandbox container on a network with no
+// route out, and an edge container that is its only exit. The harness runs in
+// the sandbox with `docker exec`. See docs/rfcs/0006-sandbox-network-policy.md.
+type Docker struct {
+	// EdgeImage overrides DefaultEdgeImage. $AW_EDGE_IMAGE overrides both.
+	EdgeImage string
+}
 
 func (Docker) Name() string { return "docker" }
 
-func (Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
+func (p Docker) edgeImage() string {
+	if v := os.Getenv("AW_EDGE_IMAGE"); v != "" {
+		return v
+	}
+	if p.EdgeImage != "" {
+		return p.EdgeImage
+	}
+	return DefaultEdgeImage
+}
+
+func docker(ctx context.Context, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("docker %s: %v: %s", args[0], err, bytes.TrimSpace(out))
+	}
+	return string(bytes.TrimSpace(out)), nil
+}
+
+func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		return nil, errors.New("docker not found on PATH")
 	}
@@ -26,20 +58,88 @@ func (Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gateway address: %w", err)
 	}
+	if spec.EdgeSecret == "" {
+		return nil, errors.New("docker sandbox: an edge secret is required")
+	}
 	d := &dockerInstance{
 		name:       "aw-" + spec.SessionID,
-		gatewayURL: "http://host.docker.internal:" + port,
+		edge:       "aw-edge-" + spec.SessionID,
+		network:    "aw-net-" + spec.SessionID,
+		gatewayURL: "http://edge:8080",
 	}
+	label := "agent-workspace.session=" + spec.SessionID
+	// From here on, anything created is torn down again if a later step fails.
+	ok := false
+	defer func() {
+		if !ok {
+			_ = d.Remove(context.Background())
+		}
+	}()
+
+	// 1. A network only the sandbox and its edge join, with no route out.
+	if _, err := docker(ctx, "network", "create", "--internal", "--label", label, d.network); err != nil {
+		return nil, err
+	}
+	// 2. The shared outbound network for edges.
+	if _, err := docker(ctx, "network", "inspect", outNetwork); err != nil {
+		if _, err := docker(ctx, "network", "create", "--label", "agent-workspace.role=out", outNetwork); err != nil {
+			// Another session may have created it at the same moment.
+			if _, ierr := docker(ctx, "network", "inspect", outNetwork); ierr != nil {
+				return nil, err
+			}
+		}
+	}
+	// 3. The edge: non-root, read-only, no capabilities. It holds the edge
+	// secret and never a provider key.
+	egress := spec.Network.Egress
+	if egress == "" {
+		egress = "deny"
+	}
+	if _, err := docker(ctx, "run", "-d",
+		"--name", d.edge,
+		"--label", label, "--label", "agent-workspace.role=edge",
+		"--network", outNetwork,
+		"--add-host", "host.docker.internal:host-gateway",
+		"--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges",
+		"--read-only",
+		"--pids-limit", "256",
+		"--memory", "256m",
+		"-e", "AW_EDGE_GATEWAY=http://host.docker.internal:"+port,
+		"-e", "AW_EDGE_SECRET="+spec.EdgeSecret,
+		"-e", "AW_EDGE_EGRESS="+egress,
+		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
+		p.edgeImage(),
+	); err != nil {
+		if strings.Contains(err.Error(), "Unable to find image") || strings.Contains(err.Error(), "No such image") || strings.Contains(err.Error(), "pull access denied") {
+			return nil, fmt.Errorf("the edge image %q is missing; build it with `make image`: %w", p.edgeImage(), err)
+		}
+		return nil, err
+	}
+	if _, err := docker(ctx, "network", "connect", "--alias", "edge", d.network, d.edge); err != nil {
+		return nil, err
+	}
+	if err := d.waitForEdge(ctx); err != nil {
+		return nil, err
+	}
+
+	// 4. The sandbox, on the internal network only. Its model traffic and its
+	// proxy both point at the edge.
 	env := map[string]string{}
 	for k, v := range spec.Env {
 		env[k] = v
 	}
+	const proxy = "http://edge:3128"
 	env["ANTHROPIC_BASE_URL"] = d.gatewayURL
+	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
+		env[k] = proxy
+	}
+	env["NO_PROXY"], env["no_proxy"] = "edge,localhost,127.0.0.1", "edge,localhost,127.0.0.1"
 
 	args := []string{"run", "-d",
 		"--name", d.name,
-		"--label", "agent-workspace.session=" + spec.SessionID,
-		"--add-host", "host.docker.internal:host-gateway",
+		"--label", label, "--label", "agent-workspace.role=sandbox",
+		"--network", d.network,
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
 		"--pids-limit", "512",
@@ -51,26 +151,47 @@ func (Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "-e", k+"="+env[k])
 	}
 	args = append(args, spec.Image, "sleep", "infinity")
-
-	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("docker run: %v: %s", err, bytes.TrimSpace(out))
+	if _, err := docker(ctx, args...); err != nil {
+		return nil, err
 	}
+	ok = true
 	return d, nil
 }
 
 type dockerInstance struct {
-	name       string
-	gatewayURL string
-	removeOnce sync.Once
-	removeErr  error
+	name, edge, network string
+	gatewayURL          string
+	removeOnce          sync.Once
+	removeErr           error
+}
+
+// waitForEdge returns once the edge says it is listening.
+func (d *dockerInstance) waitForEdge(ctx context.Context) error {
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		logs, _ := docker(ctx, "logs", d.edge)
+		if strings.Contains(logs, "aw edge: ready") {
+			return nil
+		}
+		if state, err := docker(ctx, "inspect", "-f", "{{.State.Running}}", d.edge); err != nil || state != "true" {
+			return fmt.Errorf("the edge stopped before it was ready: %s", logs)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the edge was not ready after 15s: %s", logs)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
 }
 
 func (d *dockerInstance) GatewayURL() string { return d.gatewayURL }
 
 func (d *dockerInstance) Enforced() Enforcement {
-	// Egress is not yet restricted: the container needs to reach the gateway on
-	// the host. M1 moves the gateway onto an internal network.
-	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: false, CredentialIsolation: true}
+	// The sandbox's network has no route out. Everything goes through the edge.
+	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: true, CredentialIsolation: true}
 }
 
 func (d *dockerInstance) Run(ctx context.Context, shellCmd string, out io.Writer) error {
@@ -90,12 +211,28 @@ func (d *dockerInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (
 	return exitCode(cmd.Run())
 }
 
+// Remove destroys the sandbox, lets the edge send its last network events,
+// then removes the edge and the session's network. Missing pieces are not
+// errors, so it also cleans up after a Create that failed part way.
 func (d *dockerInstance) Remove(ctx context.Context) error {
 	d.removeOnce.Do(func() {
-		out, err := exec.CommandContext(ctx, "docker", "rm", "-f", d.name).CombinedOutput()
-		if err != nil {
-			d.removeErr = fmt.Errorf("docker rm: %v: %s", err, bytes.TrimSpace(out))
+		var errs []error
+		gone := func(err error) bool {
+			return err == nil || strings.Contains(err.Error(), "No such container") ||
+				strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "No such network")
 		}
+		if _, err := docker(ctx, "rm", "-f", d.name); !gone(err) {
+			errs = append(errs, err)
+		}
+		// SIGTERM, so the edge reports what it has before it exits.
+		_, _ = docker(ctx, "stop", "-t", "5", d.edge)
+		if _, err := docker(ctx, "rm", "-f", d.edge); !gone(err) {
+			errs = append(errs, err)
+		}
+		if _, err := docker(ctx, "network", "rm", d.network); !gone(err) {
+			errs = append(errs, err)
+		}
+		d.removeErr = errors.Join(errs...)
 	})
 	return d.removeErr
 }

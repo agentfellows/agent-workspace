@@ -20,6 +20,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
 
+	"github.com/kannandreams/agent-workspace/internal/edge"
 	"github.com/kannandreams/agent-workspace/internal/gateway"
 	"github.com/kannandreams/agent-workspace/internal/ledger"
 	"github.com/kannandreams/agent-workspace/internal/manifest"
@@ -91,6 +92,8 @@ func main() {
 		err = manifestCmd(args)
 	case "prices":
 		err = pricesCmd(args)
+	case "edge":
+		err = edgeCmd(ctx)
 	case "version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -316,6 +319,27 @@ func sessionsCmd() error {
 			s.CreatedAt.Local().Format(time.DateTime), s.Totals.Requests, s.Totals.Tokens, s.Totals.CostUSD)
 	}
 	return tw.Flush()
+}
+
+// edgeCmd runs a session's edge. It is started by the Docker sandbox provider
+// inside the edge container, not by a person, and takes its settings from the
+// environment. See docs/rfcs/0006-sandbox-network-policy.md.
+func edgeCmd(ctx context.Context) error {
+	gw, err := url.Parse(os.Getenv("AW_EDGE_GATEWAY"))
+	if err != nil || gw.Host == "" {
+		return errors.New("edge: AW_EDGE_GATEWAY must be the gateway's URL")
+	}
+	var allow []string
+	for _, r := range strings.Split(os.Getenv("AW_EDGE_ALLOW"), ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			allow = append(allow, r)
+		}
+	}
+	policy, err := edge.NewPolicy(os.Getenv("AW_EDGE_EGRESS"), allow)
+	if err != nil {
+		return err
+	}
+	return edge.Run(ctx, edge.Config{Gateway: gw, Secret: os.Getenv("AW_EDGE_SECRET"), Policy: policy, Log: os.Stderr})
 }
 
 func workspacesCmd() error {

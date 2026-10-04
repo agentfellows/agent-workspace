@@ -10,7 +10,8 @@
       (browser or SSH) and keeps working through a dropped connection or a relay restart
 - [ ] The owner watches the participant's terminal live, read-only
 - [ ] Sessions can be revoked; join tokens are short-lived and single-use
-- [ ] Sandbox egress is denied except via the gateway and the manifest allow-list
+- [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
+      2026-10-04; see RFC 0006's implementation status for what is left)
 - [ ] Model allow-list and MCP allow-list are enforced
 - [ ] A second provider (OpenAI API, for Codex) is metered under the same budget
 - [ ] No `policy.unenforced` events for a Docker session using the reference manifest

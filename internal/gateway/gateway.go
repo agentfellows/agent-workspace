@@ -38,7 +38,18 @@ type Config struct {
 	Ledger       ledger.Writer
 	Now          func() time.Time
 	Prices       *Prices // nil = the built-in table
+	// EdgeSecret, when set, must accompany every request. It is held by the
+	// session's edge, so a session token that leaks out of a sandbox cannot be
+	// used from anywhere else (RFC 0006).
+	EdgeSecret string
 }
+
+// The gateway's side of the edge protocol. internal/edge uses the same names.
+const (
+	EdgeSecretHeader = "X-Aw-Edge-Secret" // carries the per-session edge secret
+	EdgeEventsPath   = "/_aw/edge/events" // where an edge reports network events
+	edgeSource       = "edge"
+)
 
 // Totals is cumulative metered usage.
 type Totals struct {
@@ -89,6 +100,7 @@ func New(cfg Config) *Gateway {
 			r.SetURL(cfg.Upstream)
 			r.Out.Host = cfg.Upstream.Host
 			r.Out.Header.Del("Authorization")
+			r.Out.Header.Del(EdgeSecretHeader)
 			r.Out.Header.Set("x-api-key", cfg.UpstreamKey)
 			// Let the transport negotiate and transparently decode gzip so the
 			// meter sees plain bytes.
@@ -126,6 +138,16 @@ func (g *Gateway) BudgetRejections() int {
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if g.cfg.EdgeSecret != "" {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get(EdgeSecretHeader)), []byte(g.cfg.EdgeSecret)) != 1 {
+			writeError(w, http.StatusUnauthorized, "authentication_error", "agent-workspace gateway: requests must come through the session's edge")
+			return
+		}
+		if r.URL.Path == EdgeEventsPath {
+			g.edgeEvents(w, r)
+			return
+		}
+	}
 	if !g.authorized(r) {
 		writeError(w, http.StatusUnauthorized, "authentication_error", "agent-workspace gateway: invalid session token")
 		return
@@ -153,6 +175,32 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.record(ledger.ModelRequest, map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)})
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
+}
+
+// edgeEvents records the network activity an edge reports. Only the edge can
+// reach this: the secret was checked by the caller.
+func (g *Gateway) edgeEvents(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "invalid_request_error", "agent-workspace gateway: POST only")
+		return
+	}
+	var rep struct {
+		Allowed []json.RawMessage `json:"allowed"`
+		Blocked []json.RawMessage `json:"blocked"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&rep); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: edge report: "+err.Error())
+		return
+	}
+	if g.cfg.Ledger != nil {
+		for _, a := range rep.Allowed {
+			_, _ = g.cfg.Ledger.Append(edgeSource, ledger.NetworkAllowed, a)
+		}
+		for _, b := range rep.Blocked {
+			_, _ = g.cfg.Ledger.Append(edgeSource, ledger.NetworkBlocked, b)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (g *Gateway) authorized(r *http.Request) bool {

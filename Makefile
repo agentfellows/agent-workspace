@@ -1,4 +1,4 @@
-.PHONY: build test vet image prices clean
+.PHONY: build test vet image edge-image prices clean
 
 build:
 	go build -o bin/aw ./cmd/aw
@@ -9,8 +9,13 @@ test:
 vet:
 	go vet ./...
 
-image:
+image: edge-image
 	docker build -t agent-workspace/claude-code:latest images/claude-code
+
+# The edge is this same binary, built for the Docker server's platform.
+edge-image:
+	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version --format '{{.Server.Arch}}') go build -o images/edge/aw ./cmd/aw
+	docker build -t agent-workspace/edge:latest images/edge
 
 # The price table is a copy of agent-top's. Refresh it from a checkout beside this one.
 AGENT_TOP ?= ../agent-top

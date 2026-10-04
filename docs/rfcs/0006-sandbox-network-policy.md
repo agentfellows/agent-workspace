@@ -1,6 +1,6 @@
 # RFC 0006: Sandbox network policy
 
-- **Status:** Draft
+- **Status:** Accepted · partially implemented
 - **Created:** 2026-09-28
 - **Component:** `internal/sandbox`, `internal/edge` (new), `internal/manifest`
 - **Related:** [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md), [RFC 0001](0001-session-manifest.md), [RFC 0003](0003-model-gateway.md), [RFC 0005](0005-relay-and-joining.md)
@@ -239,5 +239,53 @@ qualifying hosted providers as optional backends.
 
 ## Implementation status
 
-Not started. M0 limitation: egress is unrestricted and recorded as `policy.unenforced`
-(see [M0 known limitations](../milestones/m0-local.md#known-limitations-accepted-for-m0)).
+The first part is built for the Docker provider (2026-10-04): the per-session internal
+network, the edge container, the model forwarder, the allow-list proxy, the edge secret,
+and `network.allowed` / `network.blocked` events.
+
+| Section | Status |
+|---|---|
+| §1 Topology | ✅ `aw-net-<id>` (internal), `aw-out`, one edge per session. The edge is `aw edge` in a `scratch` image: non-root, read-only, no capabilities |
+| §2 Model traffic | ✅ The sandbox talks to `http://edge:8080`. The gateway demands the edge secret on every request when the sandbox enforces egress |
+| §3 Allow-list proxy | ✅ CONNECT and plain HTTP, default ports 80 and 443, explicit ports, no IP literals, and the resolved-address check done at connect time. ❌ The TLS SNI check is not built |
+| §4 DNS | ✅ by Docker, with no DNS server in the edge. See the first finding. ❌ `network.dns_refused` is not recorded |
+| §5 Allow-list syntax | ✅ Exact hosts, `*.` subdomains, explicit ports, validated in `internal/manifest`. ❌ `max_egress_mb` is not built |
+| §6 Logging | ✅ `network.allowed` and `network.blocked`, added up per host. Reported every 10 seconds and when the edge stops, not per minute. ❌ `cap_exceeded` and `sni_mismatch` |
+| §7 Package mirrors | ❌ Not built |
+| §8 MCP servers | ❌ Remote MCP URLs are not added to the allow-list automatically |
+| §9 Enforcement reporting | ✅ The Docker provider reports `NetworkEgressDeny`. `none` is unchanged |
+
+Checked with real Claude Code in Docker on macOS (Docker 29.7.2):
+
+- With no hosts allowed, the model was still reachable and `git ls-remote` of a GitHub
+  repository failed with "CONNECT tunnel failed, response 403".
+- With `github.com` allowed, the same command succeeded, and a host not on the list and an
+  IP address were both refused.
+- From inside the sandbox, ignoring the proxy: a direct HTTPS request failed to resolve, and
+  a direct connection to the host's address had no route.
+- With `egress: allow`, a public host was reachable and `host.docker.internal` was refused
+  as a private address.
+- The sandbox's environment did not contain the edge secret, and the edge did not contain
+  the provider key.
+- An expired session and a missing edge image both left no containers or session networks.
+
+### Findings
+
+1. **Docker closes DNS on an internal network by itself.** On Docker 29.7.2 a container on
+   an `--internal` network could not resolve outside names (`EAI_AGAIN`) or reach an outside
+   address (`ENETUNREACH`). So the edge runs no DNS server, and §4's open item is answered
+   for this version. Other Docker versions need the same check.
+2. **The harness phones home.** With egress denied, the ledger shows Claude Code trying
+   `api.anthropic.com` directly, apart from its model calls through the gateway. With
+   `egress: allow` it also reached a Datadog log intake host. Before the edge, those calls
+   left the sandbox unseen. They are now refused or recorded.
+3. **A tool must use the proxy to get out.** `git` honours the proxy variables. Node's
+   built-in `fetch` does not, so it fails even for an allowed host. That is the intended
+   fail-closed behaviour, and it will surprise people.
+4. **The edge's last report needs the gateway.** The sandbox and its edge are now removed
+   before the gateway stops, so `sandbox.removed` comes before `session.ended` in the
+   ledger. With `--keep` the edge is not stopped and its last events are not recorded.
+
+Still to do in this RFC: the SNI check, `max_egress_mb`, package mirrors, MCP URLs, showing
+a blocked attempt to the participant, and measuring the edge's start-up cost (a whole
+headless session, edge included, took about 6 seconds here).

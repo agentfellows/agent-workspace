@@ -87,3 +87,65 @@ func TestPermissionsDefaultAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAllowRule(t *testing.T) {
+	good := map[string]AllowRule{
+		"registry.npmjs.org":      {Host: "registry.npmjs.org"},
+		"Registry.NPMJS.org":      {Host: "registry.npmjs.org"},
+		"*.githubusercontent.com": {Host: "githubusercontent.com", Wildcard: true},
+		"github.com:22":           {Host: "github.com", Port: 22},
+		"*.example.co.uk:8443":    {Host: "example.co.uk", Wildcard: true, Port: 8443},
+		" api.deepseek.com ":      {Host: "api.deepseek.com"},
+	}
+	for in, want := range good {
+		got, err := ParseAllowRule(in)
+		if err != nil || got != want {
+			t.Errorf("%q: got %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "*", "*.com.*", "a.*.com", "10.0.0.1", "10.0.0.0/8", "[::1]:443", "::1",
+		"https://example.com", "example.com/path", "example.com:0", "example.com:70000", "example.com:http",
+		"localhost", "edge", "-bad.example.com", "exa mple.com", "169.254.169.254"} {
+		if r, err := ParseAllowRule(in); err == nil {
+			t.Errorf("%q was accepted as %+v", in, r)
+		}
+	}
+}
+
+func TestAllowRuleMatches(t *testing.T) {
+	tests := []struct {
+		rule string
+		host string
+		port int
+		want bool
+	}{
+		{"registry.npmjs.org", "registry.npmjs.org", 443, true},
+		{"registry.npmjs.org", "registry.npmjs.org", 80, true},
+		{"registry.npmjs.org", "REGISTRY.npmjs.org.", 443, true},
+		{"registry.npmjs.org", "registry.npmjs.org", 22, false},
+		{"registry.npmjs.org", "evil-registry.npmjs.org", 443, false},
+		{"registry.npmjs.org", "npmjs.org", 443, false},
+		{"*.githubusercontent.com", "raw.githubusercontent.com", 443, true},
+		{"*.githubusercontent.com", "a.b.githubusercontent.com", 443, true},
+		{"*.githubusercontent.com", "githubusercontent.com", 443, false},
+		{"*.githubusercontent.com", "evilgithubusercontent.com", 443, false},
+		{"github.com:22", "github.com", 22, true},
+		{"github.com:22", "github.com", 443, false},
+	}
+	for _, tc := range tests {
+		r, err := ParseAllowRule(tc.rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.Matches(tc.host, tc.port); got != tc.want {
+			t.Errorf("rule %q, %s:%d: got %v, want %v", tc.rule, tc.host, tc.port, got, tc.want)
+		}
+	}
+}
+
+func TestManifestRejectsBadAllowRules(t *testing.T) {
+	_, err := Parse([]byte("version: 1\nname: n\nduration: 1m\nnetwork:\n  allow: [registry.npmjs.org, 10.0.0.1, \"*\"]\n"))
+	if err == nil || strings.Count(err.Error(), "network.allow") != 2 {
+		t.Errorf("want two network.allow errors, got %v", err)
+	}
+}

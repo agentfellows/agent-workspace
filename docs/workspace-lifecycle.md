@@ -90,11 +90,11 @@ There is no "deleted" state. A workspace exists until someone removes its folder
     or the clock stops it
     ├─► harness.exited
 
- 7. record the outcome
-    ├─► session.ended {outcome}
-
- 8. remove the sandbox ────────────────────────────────────────────►  gone
+ 7. remove the sandbox ────────────────────────────────────────────►  gone
     ├─► sandbox.removed
+
+ 8. record the outcome
+    ├─► session.ended {outcome}
 
  9. hand writer-1 back ─────────────►  update meta.json
                                        (session count, last session, time)
@@ -106,7 +106,7 @@ Two orderings matter:
 
 - **The workspace is locked before the sandbox exists** (step 2 before 3). A refused session
   never creates a sandbox and never calls a model.
-- **The workspace is unlocked after the sandbox is gone** (step 9 after 8). Nothing can still
+- **The workspace is unlocked after the sandbox is gone** (step 9 after 7). Nothing can still
   be writing to it when the next session takes it.
 
 **Step 2a, when the workspace is busy.** The session ends at once with

@@ -21,6 +21,18 @@ type Spec struct {
 	// GatewayHostPort is the host:port the gateway listens on; the provider
 	// rewrites it into an address reachable from inside the sandbox.
 	GatewayHostPort string
+	// Network is the manifest's egress policy. A provider that enforces it
+	// reports NetworkEgressDeny.
+	Network Network
+	// EdgeSecret is a per-session secret for a provider that routes traffic
+	// through an edge. The gateway requires it when egress is enforced.
+	EdgeSecret string
+}
+
+// Network is what the sandbox may reach.
+type Network struct {
+	Egress string   // "deny" or "allow"
+	Allow  []string // network.allow rules, already validated
 }
 
 // Stdio is the terminal wiring for an interactive command.

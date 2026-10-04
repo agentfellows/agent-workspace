@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kannandreams/agent-workspace/internal/gateway"
@@ -239,29 +240,41 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	}
 	defer ln.Close()
 
-	token := NewToken()
+	token, edgeSecret := NewToken(), newSecret()
 	inst, err := o.Sandbox.Create(ctx, sandbox.Spec{
 		SessionID:       id,
 		Image:           m.Workspace.Image,
 		HostDir:         ws,
 		Env:             map[string]string{"ANTHROPIC_API_KEY": token},
 		GatewayHostPort: ln.Addr().String(),
+		Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
+		EdgeSecret:      edgeSecret,
 	})
 	if err != nil {
 		return fail(err)
 	}
-	defer func() {
-		if o.Keep {
-			logf(o.Log, "keeping sandbox for session %s", id)
-			if name := m.Workspace.Name; name != "" {
-				logf(o.Log, "the kept sandbox still has workspace %q mounted; remove it before another session uses that workspace", name)
+	// Removing the sandbox also lets its edge report its last network events,
+	// so on the normal path it is done while the gateway is still listening,
+	// before the session is recorded as ended. The deferred call covers every
+	// early return.
+	var removed sync.Once
+	removeSandbox := func() {
+		removed.Do(func() {
+			if o.Keep {
+				logf(o.Log, "keeping sandbox for session %s", id)
+				if name := m.Workspace.Name; name != "" {
+					logf(o.Log, "the kept sandbox still has workspace %q mounted; remove it before another session uses that workspace", name)
+				}
+				return
 			}
-			return
-		}
-		if rerr := inst.Remove(context.Background()); rerr == nil {
-			emit(ledger.SandboxRemoved, nil)
-		}
-	}()
+			if rerr := inst.Remove(context.Background()); rerr == nil {
+				emit(ledger.SandboxRemoved, nil)
+			} else {
+				logf(o.Log, "removing the sandbox: %v", rerr)
+			}
+		})
+	}
+	defer removeSandbox()
 	if perms.Mode == manifest.PermissionsFull && !inst.Enforced().FilesystemIsolation {
 		return fail(fmt.Errorf("agent.permissions.mode %q needs a sandbox that isolates the filesystem; %q does not",
 			manifest.PermissionsFull, o.Sandbox.Name()))
@@ -310,6 +323,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		ExpiresAt:    expiresAt,
 		Ledger:       led,
 		Prices:       o.Prices,
+		EdgeSecret:   edgeSecretFor(inst, edgeSecret),
 	})
 	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
@@ -330,6 +344,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	emit(ledger.HarnessStarted, started)
 	code, execErr := inst.Exec(hctx, argv, stdio)
 	emit(ledger.HarnessExited, map[string]any{"code": code})
+
+	removeSandbox()
 
 	// Let requests still in flight finish metering, so the totals in
 	// session.ended agree with the budget.consumed events before it.
@@ -431,6 +447,22 @@ func NewID() string {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
 	return string(b)
+}
+
+// edgeSecretFor returns the secret the gateway must demand. A sandbox that
+// enforces egress sends everything through an edge holding the secret. One
+// that does not has no edge, so the gateway cannot require it.
+func edgeSecretFor(inst sandbox.Instance, secret string) string {
+	if inst.Enforced().NetworkEgressDeny {
+		return secret
+	}
+	return ""
+}
+
+func newSecret() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b)
+	return "aw-edge-" + hex.EncodeToString(b)
 }
 
 // NewToken returns a random session token for the harness.

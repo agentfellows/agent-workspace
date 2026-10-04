@@ -33,6 +33,8 @@ const (
 	BudgetConsumed    = "budget.consumed"
 	BudgetExhausted   = "budget.exhausted"
 	GatewayRejected   = "gateway.rejected"
+	NetworkAllowed    = "network.allowed"
+	NetworkBlocked    = "network.blocked"
 )
 
 // Event is one ledger entry.
