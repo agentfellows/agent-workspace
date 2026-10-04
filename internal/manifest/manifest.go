@@ -53,8 +53,12 @@ type Workspace struct {
 // Agent selects which harnesses the participant may use.
 type Agent struct {
 	Harnesses []string `yaml:"harnesses"`
-	// Model optionally pins the model. Recorded in M0, enforced from M1.
+	// Model pins the model the harness asks for. When set, the harness is told
+	// to use it and the gateway refuses requests for any other model.
 	Model string `yaml:"model"`
+	// SmallModel is the model for the harness's background work. It defaults
+	// to Model. Setting it requires Model.
+	SmallModel string `yaml:"small_model"`
 	// Permissions sets what the harness may do inside the sandbox without asking.
 	Permissions Permissions `yaml:"permissions"`
 }
@@ -227,6 +231,14 @@ func (m *Manifest) Validate() error {
 			add("agent.harnesses: unknown harness %q", h)
 		}
 	}
+	for field, name := range map[string]string{"model": m.Agent.Model, "small_model": m.Agent.SmallModel} {
+		if name != "" && (len(name) > 200 || strings.ContainsAny(name, " \t\n,")) {
+			add("agent.%s: %q must be a model id without spaces or commas", field, name)
+		}
+	}
+	if m.Agent.SmallModel != "" && m.Agent.Model == "" {
+		add("agent.small_model: needs agent.model as well")
+	}
 	switch m.Agent.Permissions.Mode {
 	case PermissionsDefault, PermissionsFull:
 	default:
@@ -259,4 +271,16 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// AllowedModels is the set of models the gateway lets the harness ask for, or
+// nil for any model.
+func (a Agent) AllowedModels() []string {
+	if a.Model == "" {
+		return nil
+	}
+	if a.SmallModel == "" || a.SmallModel == a.Model {
+		return []string{a.Model}
+	}
+	return []string{a.Model, a.SmallModel}
 }

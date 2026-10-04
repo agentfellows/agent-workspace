@@ -101,6 +101,17 @@ func (c *Client) Output(ctx context.Context, id string) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
+// FollowOutput streams what the harness prints, as it prints it, until the
+// session has finished. Close the reader to stop early. Like Output, it is the
+// agent's own account, not evidence.
+func (c *Client) FollowOutput(ctx context.Context, id string) (io.ReadCloser, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/v1/sessions/"+url.PathEscape(id)+"/output?follow=1", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
+}
+
 // Revoke stops a session. It ends with outcome revoked; Wait to see it end.
 func (c *Client) Revoke(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/revoke", nil, nil)

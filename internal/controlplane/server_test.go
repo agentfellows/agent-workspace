@@ -1,6 +1,7 @@
 package controlplane_test
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -21,14 +22,20 @@ import (
 	aw "github.com/kannandreams/agent-workspace/sdk/go"
 )
 
-// A stand-in for headless Claude Code: it echoes its prompt, makes one model
-// call, and if the prompt says "sleep" it then waits, so it can be revoked.
+// A stand-in for headless Claude Code: it echoes its prompt and the settings
+// it was given, makes one model call for the model it was told to use (or
+// claude-haiku-4-5), then sleeps if asked, so it can be revoked, or prints
+// slowly, so its output can be followed live.
 const fakeHarness = `#!/bin/sh
 prompt=$(cat)
 echo "got: $prompt"
+case "$prompt" in *settings*) echo "model=$ANTHROPIC_MODEL small=$ANTHROPIC_DEFAULT_HAIKU_MODEL quiet=$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" ;; esac
+model=claude-haiku-4-5
+case "$prompt" in *ask-for-other*) model=some-other-model ;; esac
 curl -sf -X POST "$ANTHROPIC_BASE_URL/v1/messages" \
-  -H "x-api-key: $ANTHROPIC_API_KEY" -d '{"model":"claude-haiku-4-5"}' >/dev/null || exit 1
+  -H "x-api-key: $ANTHROPIC_API_KEY" -d "{\"model\":\"$model\"}" >/dev/null || exit 1
 case "$prompt" in *sleep*) sleep 30 ;; esac
+case "$prompt" in *slowly*) for i in 1 2 3; do echo "line $i"; sleep 1; done ;; esac
 `
 
 const okManifest = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
@@ -299,5 +306,73 @@ func TestFollowASessionRunElsewhere(t *testing.T) {
 	var apiErr *aw.APIError
 	if err := f.client.Revoke(ctx, "ELSE1"); !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
 		t.Errorf("revoking a session run elsewhere: %v", err)
+	}
+}
+
+func TestModelIsToldToTheHarnessAndEnforced(t *testing.T) {
+	f := setup(t)
+	ctx := ctxT(t)
+	m := okManifest + "agent: {model: claude-haiku-4-5}\n"
+
+	s, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: m, Prompt: "show settings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, _ := f.client.Wait(ctx, s.ID)
+	out, _ := f.client.Output(ctx, s.ID)
+	if final.Outcome != aw.OutcomeCompleted || !strings.Contains(string(out), "model=claude-haiku-4-5 small=claude-haiku-4-5 quiet=1") {
+		t.Fatalf("outcome %s, output %q", final.Outcome, out)
+	}
+	for _, u := range final.Unenforced {
+		if u == "agent.model" {
+			t.Error("agent.model is still recorded as unenforced")
+		}
+	}
+
+	// A harness that asks for another model is refused at the gateway.
+	s, _ = f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: m, Prompt: "ask-for-other"})
+	final, _ = f.client.Wait(ctx, s.ID)
+	page, _ := f.client.Events(ctx, s.ID, 0)
+	rejected := false
+	for _, ev := range page.Events {
+		rejected = rejected || (ev.Type == "gateway.rejected" && strings.Contains(string(ev.Data), "some-other-model"))
+	}
+	if final.Outcome != aw.OutcomeHarnessFailed || !rejected || final.Totals.Requests != 0 {
+		t.Fatalf("other model: outcome %s, rejected %v, totals %+v", final.Outcome, rejected, final.Totals)
+	}
+}
+
+func TestFollowOutputWhileTheSessionRuns(t *testing.T) {
+	f := setup(t)
+	ctx := ctxT(t)
+	s, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: okManifest, Prompt: "print slowly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := f.client.FollowOutput(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	r := bufio.NewReader(rc)
+	var lines []string
+	for {
+		line, err := r.ReadString('\n')
+		if line != "" {
+			lines = append(lines, strings.TrimSpace(line))
+			if strings.HasPrefix(line, "line 1") {
+				// The first line arrived while the harness is still printing.
+				if st, _ := f.client.Session(ctx, s.ID); st.Ended() {
+					t.Fatal("the first line only arrived after the session ended")
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	want := []string{"got: print slowly", "line 1", "line 2", "line 3"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Fatalf("followed %q, want %q", lines, want)
 	}
 }

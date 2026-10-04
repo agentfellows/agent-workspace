@@ -269,7 +269,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		SessionID:       id,
 		Image:           m.Workspace.Image,
 		HostDir:         ws,
-		Env:             map[string]string{"ANTHROPIC_API_KEY": token},
+		Env:             sessionEnv(token, harness, m.Agent),
 		GatewayHostPort: ln.Addr().String(),
 		Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
 		EdgeSecret:      edgeSecret,
@@ -339,15 +339,16 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	// The clock starts when the harness does.
 	expiresAt := time.Now().Add(m.Duration.Duration)
 	gw := gateway.New(gateway.Config{
-		Upstream:     o.Upstream,
-		UpstreamKey:  o.UpstreamKey,
-		SessionToken: token,
-		TokenBudget:  m.Budget.Tokens,
-		CostBudget:   m.Budget.CostUSD,
-		ExpiresAt:    expiresAt,
-		Ledger:       led,
-		Prices:       o.Prices,
-		EdgeSecret:   edgeSecretFor(inst, edgeSecret),
+		Upstream:      o.Upstream,
+		UpstreamKey:   o.UpstreamKey,
+		SessionToken:  token,
+		TokenBudget:   m.Budget.Tokens,
+		CostBudget:    m.Budget.CostUSD,
+		ExpiresAt:     expiresAt,
+		Ledger:        led,
+		Prices:        o.Prices,
+		EdgeSecret:    edgeSecretFor(inst, edgeSecret),
+		AllowedModels: m.Agent.AllowedModels(),
 	})
 	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
@@ -498,9 +499,6 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 	if len(m.Tools.MCP.Allow) > 0 {
 		gaps = append(gaps, "tools.mcp")
 	}
-	if m.Agent.Model != "" {
-		gaps = append(gaps, "agent.model")
-	}
 	if m.Agent.Permissions.IsSet() && !permsApplied {
 		gaps = append(gaps, "agent.permissions")
 	}
@@ -510,6 +508,17 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 	if len(gaps) > 0 {
 		logf(log, "warning: not enforced by this sandbox in M0: %v", gaps)
 	}
+}
+
+// sessionEnv is the harness's environment: its session token in place of a
+// model key, and the harness settings from the manifest.
+func sessionEnv(token, harness string, a manifest.Agent) map[string]string {
+	env := harnessEnv(harness, a)
+	if env == nil {
+		env = map[string]string{}
+	}
+	env["ANTHROPIC_API_KEY"] = token // last, so nothing can replace it
+	return env
 }
 
 // NewID returns a short, human-friendly session id.

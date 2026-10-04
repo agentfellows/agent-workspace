@@ -470,6 +470,10 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Agent-Workspace-Trust", "agent-output")
+	if q := r.URL.Query().Get("follow"); q == "1" || q == "true" {
+		s.followOutput(w, r, id)
+		return
+	}
 	f, err := os.Open(filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile))
 	if errors.Is(err, os.ErrNotExist) {
 		w.WriteHeader(http.StatusOK) // nothing printed yet, or not a headless session
@@ -481,6 +485,60 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	_, _ = io.Copy(w, f)
+}
+
+// followOutput streams the harness's output as it is written, and ends once
+// the session will write no more.
+func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id string) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	s.mu.Lock()
+	rn := s.running[id]
+	s.mu.Unlock()
+	path := filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile)
+	var f *os.File
+	defer func() {
+		if f != nil {
+			f.Close()
+		}
+	}()
+	copyNew := func() {
+		if f == nil {
+			if f, _ = os.Open(path); f == nil {
+				return // not written yet
+			}
+		}
+		if n, _ := io.Copy(w, f); n > 0 {
+			flusher.Flush()
+		}
+	}
+	poll := time.NewTicker(s.cfg.PollEvery)
+	defer poll.Stop()
+	var endedAt time.Time
+	for {
+		copyNew()
+		if rn == nil && endedAt.IsZero() {
+			if st, _, _, err := s.lookup(id); err == nil && st.Outcome != "" {
+				endedAt = time.Now()
+			}
+		}
+		if finished(rn, endedAt) {
+			copyNew() // what was written while deciding
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-poll.C:
+		}
+	}
 }
 
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {

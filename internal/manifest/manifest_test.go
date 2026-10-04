@@ -149,3 +149,31 @@ func TestManifestRejectsBadAllowRules(t *testing.T) {
 		t.Errorf("want two network.allow errors, got %v", err)
 	}
 }
+
+func TestAgentModels(t *testing.T) {
+	base := "version: 1\nname: m\nduration: 1m\n"
+	m, err := Parse([]byte(base + "agent: {model: qwen2.5:7b}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Agent.AllowedModels(); len(got) != 1 || got[0] != "qwen2.5:7b" {
+		t.Errorf("model only: %v", got)
+	}
+	m, _ = Parse([]byte(base + "agent: {model: claude-opus-5-5, small_model: claude-haiku-4-5}\n"))
+	if got := m.Agent.AllowedModels(); len(got) != 2 {
+		t.Errorf("model and small model: %v", got)
+	}
+	m, _ = Parse([]byte(base))
+	if got := m.Agent.AllowedModels(); got != nil {
+		t.Errorf("no model means any: %v", got)
+	}
+	for _, bad := range []string{
+		"agent: {small_model: claude-haiku-4-5}\n",
+		"agent: {model: 'two words'}\n",
+		"agent: {model: 'a,b'}\n",
+	} {
+		if _, err := Parse([]byte(base + bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
