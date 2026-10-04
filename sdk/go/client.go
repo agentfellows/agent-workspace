@@ -1,0 +1,225 @@
+package aw
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"iter"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Client calls one Agent Workspace service. It is safe for concurrent use.
+type Client struct {
+	baseURL string
+	apiKey  string
+	http    *http.Client
+}
+
+// Option configures a Client.
+type Option func(*Client)
+
+// WithHTTPClient sets the HTTP client. The default has no overall timeout,
+// because following a session's events is a long-lived request; use contexts
+// to bound calls.
+func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
+
+// New returns a client for the service at baseURL, such as
+// "http://127.0.0.1:7171", authenticating with apiKey.
+func New(baseURL, apiKey string, opts ...Option) *Client {
+	c := &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, http: &http.Client{}}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+// APIError is an error answer from the service.
+type APIError struct {
+	Status  int    // HTTP status
+	Code    string // one of the Code constants
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("agent-workspace: %s (%d): %s", e.Code, e.Status, e.Message)
+}
+
+// IsNotFound reports whether err is the service saying the thing asked for does not exist.
+func IsNotFound(err error) bool {
+	var e *APIError
+	return errors.As(err, &e) && e.Code == CodeNotFound
+}
+
+// ValidateManifest checks a manifest and lists every problem at once.
+func (c *Client) ValidateManifest(ctx context.Context, manifest string) (*ValidateResult, error) {
+	var r ValidateResult
+	return &r, c.do(ctx, http.MethodPost, "/v1/manifests/validate", ValidateRequest{Manifest: manifest}, &r)
+}
+
+// CreateSession starts a headless session and returns at once, before it
+// has run. Follow or Wait to see it through.
+func (c *Client) CreateSession(ctx context.Context, req CreateSessionRequest) (*Session, error) {
+	var s Session
+	return &s, c.do(ctx, http.MethodPost, "/v1/sessions", req, &s)
+}
+
+// Session returns a session's current state.
+func (c *Client) Session(ctx context.Context, id string) (*Session, error) {
+	var s Session
+	return &s, c.do(ctx, http.MethodGet, "/v1/sessions/"+url.PathEscape(id), nil, &s)
+}
+
+// Sessions lists sessions, newest first.
+func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
+	var l SessionList
+	return l.Sessions, c.do(ctx, http.MethodGet, "/v1/sessions", nil, &l)
+}
+
+// Events returns a page of a session's events with seq greater than after.
+func (c *Client) Events(ctx context.Context, id string, after int64) (*EventPage, error) {
+	var p EventPage
+	path := "/v1/sessions/" + url.PathEscape(id) + "/events?after=" + strconv.FormatInt(after, 10)
+	return &p, c.do(ctx, http.MethodGet, path, nil, &p)
+}
+
+// Output returns what the harness printed to stdout. It is the agent's own
+// account, not evidence: only the events are written by trusted components.
+func (c *Client) Output(ctx context.Context, id string) ([]byte, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/v1/sessions/"+url.PathEscape(id)+"/output", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
+}
+
+// Revoke stops a session. It ends with outcome revoked; Wait to see it end.
+func (c *Client) Revoke(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/revoke", nil, nil)
+}
+
+// Workspaces lists the named workspaces.
+func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
+	var l WorkspaceList
+	return l.Workspaces, c.do(ctx, http.MethodGet, "/v1/workspaces", nil, &l)
+}
+
+// Follow yields a session's events with seq greater than after as they are
+// written, and stops after the session's last event. Stop early by breaking
+// out of the loop or cancelling ctx.
+//
+//	for ev, err := range c.Follow(ctx, id, 0) {
+//		if err != nil { return err }
+//		fmt.Println(ev.Type)
+//	}
+func (c *Client) Follow(ctx context.Context, id string, after int64) iter.Seq2[Event, error] {
+	return func(yield func(Event, error) bool) {
+		path := "/v1/sessions/" + url.PathEscape(id) + "/events?follow=1&after=" + strconv.FormatInt(after, 10)
+		resp, err := c.send(ctx, http.MethodGet, path, nil, "text/event-stream")
+		if err != nil {
+			yield(Event{}, err)
+			return
+		}
+		defer resp.Body.Close()
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
+		for sc.Scan() {
+			line := sc.Text()
+			data, ok := strings.CutPrefix(line, "data: ")
+			if !ok {
+				continue // event names, ids, comments and blank separators
+			}
+			var ev Event
+			if err := json.Unmarshal([]byte(data), &ev); err != nil {
+				yield(Event{}, fmt.Errorf("agent-workspace: bad event in stream: %w", err))
+				return
+			}
+			if !yield(ev, nil) {
+				return
+			}
+		}
+		if err := sc.Err(); err != nil && ctx.Err() == nil {
+			yield(Event{}, err)
+		}
+	}
+}
+
+// Wait follows a session until it has ended and returns its final state.
+func (c *Client) Wait(ctx context.Context, id string) (*Session, error) {
+	for _, err := range c.Follow(ctx, id, 0) {
+		if err != nil {
+			return nil, err
+		}
+	}
+	// The stream ends after the last event; the state is final by then. A
+	// short retry covers a stream that was cut before the end.
+	for {
+		s, err := c.Session(ctx, id)
+		if err != nil || s.Ended() {
+			return s, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	resp, err := c.send(ctx, method, path, body, "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if out == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// send makes a request and turns any non-2xx answer into an *APIError.
+func (c *Client) send(ctx context.Context, method, path string, body io.Reader, accept string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode/100 == 2 {
+		return resp, nil
+	}
+	defer resp.Body.Close()
+	apiErr := &APIError{Status: resp.StatusCode, Code: CodeInternal, Message: resp.Status}
+	var eb ErrorBody
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&eb) == nil && eb.Error.Code != "" {
+		apiErr.Code, apiErr.Message = eb.Error.Code, eb.Error.Message
+	}
+	return nil, apiErr
+}
