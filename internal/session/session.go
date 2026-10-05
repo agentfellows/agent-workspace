@@ -303,6 +303,10 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return fail(fmt.Errorf("agent.permissions.mode %q needs a sandbox that isolates the filesystem; %q does not",
 			manifest.PermissionsFull, o.Sandbox.Name()))
 	}
+	if neverAsks[harness] && !inst.Enforced().FilesystemIsolation {
+		return fail(fmt.Errorf("harness %q acts without asking, so it needs a sandbox that isolates the filesystem; %q does not",
+			harness, o.Sandbox.Name()))
+	}
 	reportUnenforced(m, inst.Enforced(), permsApplied, emit, o.Log)
 
 	for _, c := range m.Workspace.Setup {
@@ -451,7 +455,7 @@ func check(o Options) (p plan, err error) {
 	if !validFormat(format) {
 		return p, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
 	}
-	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent.Permissions)
+	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent)
 	return p, err
 }
 

@@ -177,3 +177,22 @@ func TestAgentModels(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultImageFollowsTheHarness(t *testing.T) {
+	for harness, want := range map[string]string{
+		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",
+		"claude-code": "agent-workspace/claude-code:latest", "codex": "agent-workspace/claude-code:latest",
+	} {
+		m, err := Parse([]byte("version: 1\nname: m\nduration: 1m\nagent: {harnesses: [" + harness + "], model: m}\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Workspace.Image != want {
+			t.Errorf("%s: image %q, want %q", harness, m.Workspace.Image, want)
+		}
+	}
+	m, _ := Parse([]byte("version: 1\nname: m\nduration: 1m\nworkspace: {image: mine:1}\nagent: {harnesses: [pi], model: m}\n"))
+	if m.Workspace.Image != "mine:1" {
+		t.Errorf("an image the manifest names was replaced: %q", m.Workspace.Image)
+	}
+}

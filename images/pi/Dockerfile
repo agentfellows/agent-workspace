@@ -1,0 +1,16 @@
+# Sandbox image with pi, a minimal coding agent. Build with: make image
+FROM node:22-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g @mariozechner/pi-coding-agent@0.73.1
+
+# aw-pi writes pi's model configuration for the session, then starts pi.
+COPY aw-pi /usr/local/bin/aw-pi
+RUN chmod 755 /usr/local/bin/aw-pi
+
+# Run as the unprivileged node user; the workspace is mounted at /workspace.
+USER node
+WORKDIR /workspace

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -14,42 +15,88 @@ const (
 	FormatStreamJSON = "stream-json"
 )
 
+// headlessHarnesses are the harnesses that can run with no terminal.
+var headlessHarnesses = []string{"claude-code", "opencode", "pi"}
+
+// needsModel lists harnesses that reach the gateway through a provider of
+// their own configuration, which must name its model (RFC 0012).
+var needsModel = map[string]bool{"opencode": true, "pi": true}
+
+// neverAsks lists harnesses with no permission prompts of their own: they act
+// without asking whatever the manifest says, so they run only in a sandbox
+// that isolates the filesystem.
+var neverAsks = map[string]bool{"pi": true}
+
 // harnessCommand returns the argv that launches a harness. In headless mode the
 // harness reads its prompt from stdin, prints its result and exits.
 //
 // permsApplied reports whether the manifest's permissions were turned into
-// harness flags. When it is false and permissions were set, the caller records
-// the gap as policy.unenforced. See docs/rfcs/0008-headless-sessions.md.
-func harnessCommand(name string, headless bool, format string, p manifest.Permissions) (argv []string, permsApplied bool, err error) {
+// harness settings. When it is false and permissions were set, the caller
+// records the gap as policy.unenforced. See docs/rfcs/0008-headless-sessions.md
+// and docs/rfcs/0012-thin-harnesses.md.
+func harnessCommand(name string, headless bool, format string, a manifest.Agent) (argv []string, permsApplied bool, err error) {
 	bin, ok := manifest.KnownHarnesses[name]
 	if !ok {
 		return nil, false, fmt.Errorf("unknown harness %q", name)
 	}
-	if name != "claude-code" {
-		if headless {
-			return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet (supported: claude-code)", name)
-		}
-		return []string{bin}, false, nil
+	if headless && !contains(headlessHarnesses, name) {
+		return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet (supported: %s)",
+			name, strings.Join(headlessHarnesses, ", "))
 	}
-
+	if needsModel[name] && a.Model == "" {
+		return nil, false, fmt.Errorf("harness %q needs agent.model: it reaches the gateway through a provider that must name its model", name)
+	}
+	p := a.Permissions
 	argv = []string{bin}
-	if headless {
-		argv = append(argv, "--print", "--output-format", format)
-		if format == FormatStreamJSON {
-			// Claude Code refuses stream-json in print mode without it.
-			argv = append(argv, "--verbose")
+	switch name {
+	case "claude-code":
+		if headless {
+			argv = append(argv, "--print", "--output-format", format)
+			if format == FormatStreamJSON {
+				// Claude Code refuses stream-json in print mode without it.
+				argv = append(argv, "--verbose")
+			}
 		}
+		if p.Mode == manifest.PermissionsFull {
+			argv = append(argv, "--dangerously-skip-permissions")
+		}
+		if len(p.Allow) > 0 {
+			argv = append(argv, "--allowedTools", strings.Join(p.Allow, ","))
+		}
+		if len(p.Deny) > 0 {
+			argv = append(argv, "--disallowedTools", strings.Join(p.Deny, ","))
+		}
+		return argv, true, nil
+
+	case "opencode":
+		if headless {
+			// The prompt arrives on stdin, never in argv, so it stays out of
+			// the record.
+			argv = append(argv, "run")
+			if format != FormatText {
+				argv = append(argv, "--format", "json")
+			}
+			if p.Mode == manifest.PermissionsFull {
+				argv = append(argv, "--auto")
+			}
+		}
+		// Tool patterns are not mapped for OpenCode yet.
+		return argv, len(p.Allow) == 0 && len(p.Deny) == 0, nil
+
+	case "pi":
+		if headless {
+			argv = append(argv, "-p")
+			if format != FormatText {
+				argv = append(argv, "--mode", "json")
+			}
+		}
+		// pi has no permission settings: it never asks.
+		return argv, !p.IsSet(), nil
 	}
-	if p.Mode == manifest.PermissionsFull {
-		argv = append(argv, "--dangerously-skip-permissions")
+	if headless {
+		return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet", name)
 	}
-	if len(p.Allow) > 0 {
-		argv = append(argv, "--allowedTools", strings.Join(p.Allow, ","))
-	}
-	if len(p.Deny) > 0 {
-		argv = append(argv, "--disallowedTools", strings.Join(p.Deny, ","))
-	}
-	return argv, true, nil
+	return argv, false, nil
 }
 
 func validFormat(f string) bool {
@@ -61,22 +108,70 @@ func validFormat(f string) bool {
 // requests. The gateway enforces the models whatever the harness does with
 // these.
 func harnessEnv(name string, a manifest.Agent) map[string]string {
-	if name != "claude-code" {
-		return nil
+	small := a.SmallModel
+	if small == "" {
+		small = a.Model
 	}
-	env := map[string]string{
-		// Claude Code otherwise reaches Anthropic directly for telemetry and
-		// update checks, which the edge refuses and records every time.
-		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-	}
-	if a.Model != "" {
-		small := a.SmallModel
-		if small == "" {
-			small = a.Model
+	switch name {
+	case "claude-code":
+		env := map[string]string{
+			// Claude Code otherwise reaches Anthropic directly for telemetry
+			// and update checks, which the edge refuses and records every time.
+			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 		}
-		env["ANTHROPIC_MODEL"] = a.Model
-		env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = small // its background model
-		env["ANTHROPIC_SMALL_FAST_MODEL"] = small    // the older name for it
+		if a.Model != "" {
+			env["ANTHROPIC_MODEL"] = a.Model
+			env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = small // its background model
+			env["ANTHROPIC_SMALL_FAST_MODEL"] = small    // the older name for it
+		}
+		return env
+
+	case "opencode":
+		// OpenCode's built-in Anthropic provider, pointed at the gateway: its
+		// SDK ships with OpenCode, so nothing is fetched. OpenCode fills in the
+		// address and the session token from the environment, so the
+		// configuration holds no secret.
+		cfg := map[string]any{
+			"$schema":     "https://opencode.ai/config.json",
+			"autoupdate":  false,
+			"share":       "disabled",
+			"model":       "anthropic/" + a.Model,
+			"small_model": "anthropic/" + small,
+			"provider": map[string]any{"anthropic": map[string]any{
+				"options": map[string]string{
+					"baseURL": "{env:ANTHROPIC_BASE_URL}/v1",
+					"apiKey":  "{env:ANTHROPIC_API_KEY}",
+				},
+				"models": models(a.Model, small),
+			}},
+		}
+		b, _ := json.Marshal(cfg)
+		return map[string]string{
+			"OPENCODE_CONFIG_CONTENT": string(b),
+			// No model catalogue, plugin installs, update checks or language
+			// server downloads: each is a call the edge would refuse.
+			"OPENCODE_DISABLE_MODELS_FETCH":    "1",
+			"OPENCODE_DISABLE_DEFAULT_PLUGINS": "1",
+			"OPENCODE_DISABLE_AUTOUPDATE":      "1",
+			"OPENCODE_DISABLE_LSP_DOWNLOAD":    "1",
+			"OPENCODE_DISABLE_SHARE":           "1",
+		}
+
+	case "pi":
+		return map[string]string{
+			"AW_MODEL":       a.Model,
+			"AW_SMALL_MODEL": small,
+			// No update checks, package checks or install telemetry.
+			"PI_OFFLINE": "1",
+		}
 	}
-	return env
+	return nil
+}
+
+func models(ids ...string) map[string]any {
+	out := map[string]any{}
+	for _, id := range ids {
+		out[id] = map[string]any{"name": id, "tool_call": true}
+	}
+	return out
 }

@@ -224,6 +224,7 @@ func TestHarnessCommand(t *testing.T) {
 		headless bool
 		format   string
 		perms    manifest.Permissions
+		model    string
 		want     []string
 		applied  bool
 		wantErr  string
@@ -240,10 +241,23 @@ func TestHarnessCommand(t *testing.T) {
 		{name: "other harness, interactive", harness: "codex", perms: narrow, want: []string{"codex"}, applied: false},
 		{name: "other harness, headless", harness: "codex", headless: true, format: FormatText, perms: none, wantErr: "not supported"},
 		{name: "unknown harness", harness: "nope", perms: none, wantErr: "unknown harness"},
+
+		{name: "opencode headless", harness: "opencode", headless: true, format: FormatStreamJSON, perms: full, model: "qwen2.5:7b",
+			want: []string{"opencode", "run", "--format", "json", "--auto"}, applied: true},
+		{name: "opencode text, asks", harness: "opencode", headless: true, format: FormatText, perms: none, model: "m",
+			want: []string{"opencode", "run"}, applied: true},
+		{name: "opencode tool patterns are not mapped", harness: "opencode", headless: true, format: FormatText, perms: narrow, model: "m",
+			want: []string{"opencode", "run"}, applied: false},
+		{name: "opencode needs a model", harness: "opencode", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
+		{name: "pi headless json", harness: "pi", headless: true, format: FormatJSON, perms: none, model: "qwen2.5:7b",
+			want: []string{"aw-pi", "-p", "--mode", "json"}, applied: true},
+		{name: "pi has no permission settings", harness: "pi", headless: true, format: FormatText, perms: full, model: "m",
+			want: []string{"aw-pi", "-p"}, applied: false},
+		{name: "pi needs a model", harness: "pi", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, applied, err := harnessCommand(tc.harness, tc.headless, tc.format, tc.perms)
+			got, applied, err := harnessCommand(tc.harness, tc.headless, tc.format, manifest.Agent{Model: tc.model, Permissions: tc.perms})
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err %v, want one containing %q", err, tc.wantErr)
