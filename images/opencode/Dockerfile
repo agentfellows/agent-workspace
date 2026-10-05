@@ -2,7 +2,7 @@
 FROM node:22-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g opencode-ai@1.18.34

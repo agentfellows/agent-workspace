@@ -259,3 +259,11 @@ func TestAllowedModels(t *testing.T) {
 		t.Errorf("events = %v", got)
 	}
 }
+
+func TestUSD(t *testing.T) {
+	for v, want := range map[float64]string{0: "$0.00", 5: "$5.00", 0.25: "$0.25", 0.002568: "$0.002568", 0.001: "$0.001", 0.0000004: "<$0.000001"} {
+		if got := usd(v); got != want {
+			t.Errorf("usd(%v) = %q, want %q", v, got, want)
+		}
+	}
+}
