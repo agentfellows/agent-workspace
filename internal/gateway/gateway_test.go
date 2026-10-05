@@ -267,3 +267,66 @@ func TestUSD(t *testing.T) {
 		}
 	}
 }
+
+func TestToolServices(t *testing.T) {
+	var gotAuth, gotSession, gotKey, gotPath, gotBody string
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotSession, gotKey, gotPath = r.Header.Get("Authorization"), r.Header.Get(ToolSessionHeader), r.Header.Get("x-api-key"), r.URL.Path
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		io.WriteString(w, `{"result":"ok"}`)
+	}))
+	defer svc.Close()
+	u, _ := url.Parse(svc.URL + "/tools")
+	gw, led, upstream := setup(t, Config{SessionID: "S1", ToolServices: []ToolService{{Name: "company", URL: u, Token: "svc-token"}},
+		CostBudget: 0.000001})
+
+	callTool := func(path string) (int, string) {
+		req, _ := http.NewRequest("POST", gw.URL+path, strings.NewReader(`{"tool":"x"}`))
+		req.Header.Set("Authorization", "Bearer aw-session")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	// Spend the model budget first: tool calls are not model use and still go.
+	post(t, gw, "", "aw-session")
+	code, body := callTool("/tools/company/call")
+	if code != 200 || body != `{"result":"ok"}` {
+		t.Fatalf("tool call: %d %s", code, body)
+	}
+	if gotAuth != "Bearer svc-token" || gotSession != "S1" || gotKey != "" || gotPath != "/tools/call" || gotBody != `{"tool":"x"}` {
+		t.Errorf("the service saw auth=%q session=%q x-api-key=%q path=%q body=%q", gotAuth, gotSession, gotKey, gotPath, gotBody)
+	}
+	if len(*upstream) != 1 {
+		t.Errorf("the tool call reached the model provider")
+	}
+	if !contains(led.types(), ledger.ToolRequest) {
+		t.Errorf("no tool.request recorded: %v", led.types())
+	}
+
+	if code, _ := callTool("/tools/nope/call"); code != 404 {
+		t.Errorf("unknown service: %d", code)
+	}
+	req, _ := http.NewRequest("POST", gw.URL+"/tools/company/call", nil)
+	req.Header.Set("Authorization", "Bearer wrong")
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 401 {
+		t.Errorf("wrong session token: %d", resp.StatusCode)
+	}
+}
+
+func TestToolCallsStopWithTheClock(t *testing.T) {
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "{}") }))
+	defer svc.Close()
+	u, _ := url.Parse(svc.URL)
+	gw, _, _ := setup(t, Config{ToolServices: []ToolService{{Name: "company", URL: u}}, ExpiresAt: time.Now().Add(-time.Second)})
+	req, _ := http.NewRequest("GET", gw.URL+"/tools/company/tools", nil)
+	req.Header.Set("Authorization", "Bearer aw-session")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 403 {
+		t.Fatalf("after expiry: %v %v", resp.StatusCode, err)
+	}
+}

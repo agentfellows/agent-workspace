@@ -1,4 +1,4 @@
-# Sandbox image with OpenCode. Build with: make image
+# Sandbox image with OpenCode. Build with: make image (the build context is images/)
 FROM node:22-slim
 
 RUN apt-get update \
@@ -6,6 +6,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g opencode-ai@1.18.34
+
+# aw-tool calls the application's tool services through the gateway (RFC 0013).
+COPY shared/aw-tool /usr/local/bin/aw-tool
+RUN chmod 755 /usr/local/bin/aw-tool
 
 # Run as the unprivileged node user; the workspace is mounted at /workspace.
 USER node

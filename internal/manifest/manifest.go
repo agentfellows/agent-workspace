@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -108,11 +109,26 @@ type Tools struct {
 	Shell   bool `yaml:"shell"`
 	Browser bool `yaml:"browser"`
 	MCP     MCP  `yaml:"mcp"`
+	// Services the agent may call through the gateway (RFC 0013).
+	Services []ToolService `yaml:"services"`
 }
 
 // MCP server allow-list.
 type MCP struct {
 	Allow []string `yaml:"allow"`
+}
+
+// ToolService is a service of the application's that the agent may call
+// through the gateway, at $ANTHROPIC_BASE_URL/tools/<name>/ (RFC 0013). The
+// gateway forwards each call with Token and the session's ID; the token never
+// reaches the sandbox and is never recorded.
+type ToolService struct {
+	Name  string `yaml:"name"`
+	URL   string `yaml:"url"`
+	Token string `yaml:"token"`
+	// MCP says the service speaks MCP at <url>/mcp, so harnesses that speak
+	// MCP are configured to use it.
+	MCP bool `yaml:"mcp"`
 }
 
 // Git policy.
@@ -149,6 +165,8 @@ func (d Duration) MarshalYAML() (any, error) { return d.String(), nil }
 // workspaceName is the rule internal/workspace enforces. It is repeated here so
 // `aw manifest validate` catches a bad name; a test keeps the two in step.
 var workspaceName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+
+var toolName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
 // KnownHarnesses maps harness names to the command that launches them.
 var KnownHarnesses = map[string]string{
@@ -247,6 +265,16 @@ func (m *Manifest) Validate() error {
 	for field, name := range map[string]string{"model": m.Agent.Model, "small_model": m.Agent.SmallModel} {
 		if name != "" && (len(name) > 200 || strings.ContainsAny(name, " \t\n,")) {
 			add("agent.%s: %q must be a model id without spaces or commas", field, name)
+		}
+	}
+	seen := map[string]bool{}
+	for i, s := range m.Tools.Services {
+		if !toolName.MatchString(s.Name) || seen[s.Name] {
+			add("tools.services[%d].name: %q must be a unique name of a-z, 0-9 and '-', starting with a letter", i, s.Name)
+		}
+		seen[s.Name] = true
+		if u, err := url.Parse(s.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			add("tools.services[%d].url: %q must be an http(s) URL", i, s.URL)
 		}
 	}
 	if m.Agent.SmallModel != "" && m.Agent.Model == "" {

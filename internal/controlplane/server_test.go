@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,7 @@ curl -sf -X POST "$ANTHROPIC_BASE_URL/v1/messages" \
   -H "x-api-key: $ANTHROPIC_API_KEY" -d "{\"model\":\"$model\"}" >/dev/null || exit 1
 case "$prompt" in *sleep*) sleep 30 ;; esac
 case "$prompt" in *slowly*) for i in 1 2 3; do echo "line $i"; sleep 1; done ;; esac
+case "$prompt" in *use-tools*) node "$AWTOOL_SCRIPT" company echo '{"n":1}' || exit 3 ;; esac
 `
 
 const okManifest = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
@@ -374,5 +376,51 @@ func TestFollowOutputWhileTheSessionRuns(t *testing.T) {
 	want := []string{"got: print slowly", "line 1", "line 2", "line 3"}
 	if strings.Join(lines, "|") != strings.Join(want, "|") {
 		t.Fatalf("followed %q, want %q", lines, want)
+	}
+}
+
+// A harness calls the application's tool service with aw-tool, through the
+// session's gateway: the service gets its own token and the session's ID,
+// the harness never sees that token, and the call is in the record.
+func TestToolServiceThroughTheGateway(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not available")
+	}
+	_, file, _, _ := runtime.Caller(0)
+	t.Setenv("AWTOOL_SCRIPT", filepath.Join(filepath.Dir(file), "..", "..", "images", "shared", "aw-tool"))
+	var gotAuth, gotSession, gotBody string
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotSession = r.Header.Get("Authorization"), r.Header.Get("X-Agent-Workspace-Session")
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		io.WriteString(w, `{"result":{"echo":"hello from the service"}}`)
+	}))
+	defer svc.Close()
+
+	f := setup(t)
+	ctx := ctxT(t)
+	m := okManifest + "tools:\n  services:\n    - {name: company, url: '" + svc.URL + "', token: svc-secret}\n"
+	s, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: m, Prompt: "use-tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, _ := f.client.Wait(ctx, s.ID)
+	out, _ := f.client.Output(ctx, s.ID)
+	if final.Outcome != aw.OutcomeCompleted || !strings.Contains(string(out), "hello from the service") {
+		t.Fatalf("outcome %s, output %q", final.Outcome, out)
+	}
+	if gotAuth != "Bearer svc-secret" || gotSession != s.ID || gotBody != `{"tool":"echo","arguments":{"n":1}}` {
+		t.Errorf("the service saw auth=%q session=%q body=%q", gotAuth, gotSession, gotBody)
+	}
+	if strings.Contains(string(out), "svc-secret") {
+		t.Error("the service token reached the harness")
+	}
+	page, _ := f.client.Events(ctx, s.ID, 0)
+	found := false
+	for _, ev := range page.Events {
+		found = found || (ev.Type == "tool.request" && strings.Contains(string(ev.Data), `"service":"company"`))
+	}
+	if !found {
+		t.Error("no tool.request in the record")
 	}
 }

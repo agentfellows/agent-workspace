@@ -34,7 +34,7 @@ var neverAsks = map[string]bool{"pi": true}
 // harness settings. When it is false and permissions were set, the caller
 // records the gap as policy.unenforced. See docs/rfcs/0008-headless-sessions.md
 // and docs/rfcs/0012-thin-harnesses.md.
-func harnessCommand(name string, headless bool, format string, a manifest.Agent) (argv []string, permsApplied bool, err error) {
+func harnessCommand(name string, headless bool, format string, a manifest.Agent, tools ...manifest.ToolService) (argv []string, permsApplied bool, err error) {
 	bin, ok := manifest.KnownHarnesses[name]
 	if !ok {
 		return nil, false, fmt.Errorf("unknown harness %q", name)
@@ -65,6 +65,9 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent)
 		}
 		if len(p.Deny) > 0 {
 			argv = append(argv, "--disallowedTools", strings.Join(p.Deny, ","))
+		}
+		if cfg := claudeMCPConfig(tools); cfg != "" {
+			argv = append(argv, "--mcp-config", cfg)
 		}
 		return argv, true, nil
 
@@ -107,7 +110,23 @@ func validFormat(f string) bool {
 // to ask for and keep it from making calls of its own outside its model
 // requests. The gateway enforces the models whatever the harness does with
 // these.
-func harnessEnv(name string, a manifest.Agent) map[string]string {
+func harnessEnv(name string, a manifest.Agent, tools ...manifest.ToolService) map[string]string {
+	env := harnessModelEnv(name, a, tools)
+	if len(tools) > 0 {
+		if env == nil {
+			env = map[string]string{}
+		}
+		// aw-tool, in every image, calls these at $ANTHROPIC_BASE_URL/tools/<name>.
+		names := make([]string, len(tools))
+		for i, t := range tools {
+			names[i] = t.Name
+		}
+		env["AW_TOOLS"] = strings.Join(names, ",")
+	}
+	return env
+}
+
+func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
 	small := a.SmallModel
 	if small == "" {
 		small = a.Model
@@ -145,6 +164,9 @@ func harnessEnv(name string, a manifest.Agent) map[string]string {
 				"models": models(a.Model, small),
 			}},
 		}
+		if mcp := openCodeMCP(tools); len(mcp) > 0 {
+			cfg["mcp"] = mcp
+		}
 		b, _ := json.Marshal(cfg)
 		return map[string]string{
 			"OPENCODE_CONFIG_CONTENT": string(b),
@@ -172,6 +194,44 @@ func models(ids ...string) map[string]any {
 	out := map[string]any{}
 	for _, id := range ids {
 		out[id] = map[string]any{"name": id, "tool_call": true}
+	}
+	return out
+}
+
+// claudeMCPConfig is the --mcp-config for the tool services that speak MCP.
+// Claude Code expands ${VAR} in it, so the address and the session token
+// come from the sandbox's environment and the recorded argv holds neither.
+func claudeMCPConfig(tools []manifest.ToolService) string {
+	servers := map[string]any{}
+	for _, t := range tools {
+		if t.MCP {
+			servers[t.Name] = map[string]any{
+				"type":    "http",
+				"url":     "${ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
+				"headers": map[string]string{"Authorization": "Bearer ${ANTHROPIC_API_KEY}"},
+			}
+		}
+	}
+	if len(servers) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(map[string]any{"mcpServers": servers})
+	return string(b)
+}
+
+// openCodeMCP is OpenCode's mcp configuration for the tool services that
+// speak MCP, filled in from the environment like its provider.
+func openCodeMCP(tools []manifest.ToolService) map[string]any {
+	out := map[string]any{}
+	for _, t := range tools {
+		if t.MCP {
+			out[t.Name] = map[string]any{
+				"type":    "remote",
+				"url":     "{env:ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
+				"headers": map[string]string{"Authorization": "Bearer {env:ANTHROPIC_API_KEY}"},
+				"enabled": true,
+			}
+		}
 	}
 	return out
 }
