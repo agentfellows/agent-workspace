@@ -84,6 +84,7 @@ observers:
 | `network.*` | sandbox network + egress proxy | ❌ M1 |
 | `tools.shell` / `tools.browser` | sandbox image | ❌ M1 |
 | `tools.mcp.allow` | gateway / harness config injection | ❌ M1 |
+| `tools.services` | the gateway forwards to the application's services ([RFC 0013](0013-tool-services.md)) | ✅ since 2026-10-05 |
 | `git.push` | no git credentials in the sandbox | ✅ by construction |
 | `observers.*` | control plane / relay | recorded; relay in M1 |
 
