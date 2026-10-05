@@ -7,7 +7,8 @@ RUN apt-get update \
 
 RUN npm install -g opencode-ai@1.18.34
 
-# aw-tool calls the application's tool services through the gateway (RFC 0013).
+# aw-tool calls the application's tool services, MCP servers, through the
+# gateway (RFC 0013, RFC 0014). make image builds it from cmd/aw-tool.
 COPY shared/aw-tool /usr/local/bin/aw-tool
 RUN chmod 755 /usr/local/bin/aw-tool
 

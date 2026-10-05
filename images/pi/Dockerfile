@@ -11,7 +11,8 @@ RUN npm install -g @mariozechner/pi-coding-agent@0.73.1
 COPY pi/aw-pi /usr/local/bin/aw-pi
 RUN chmod 755 /usr/local/bin/aw-pi
 
-# aw-tool calls the application's tool services through the gateway (RFC 0013).
+# aw-tool calls the application's tool services, MCP servers, through the
+# gateway (RFC 0013, RFC 0014). make image builds it from cmd/aw-tool.
 COPY shared/aw-tool /usr/local/bin/aw-tool
 RUN chmod 755 /usr/local/bin/aw-tool
 

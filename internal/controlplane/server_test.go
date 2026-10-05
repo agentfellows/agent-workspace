@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
 	"github.com/kannandreams/agent-workspace/internal/session"
 	aw "github.com/kannandreams/agent-workspace/sdk/go"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // A stand-in for headless Claude Code: it echoes its prompt and the settings
@@ -37,7 +37,7 @@ curl -sf -X POST "$ANTHROPIC_BASE_URL/v1/messages" \
   -H "x-api-key: $ANTHROPIC_API_KEY" -d "{\"model\":\"$model\"}" >/dev/null || exit 1
 case "$prompt" in *sleep*) sleep 30 ;; esac
 case "$prompt" in *slowly*) for i in 1 2 3; do echo "line $i"; sleep 1; done ;; esac
-case "$prompt" in *use-tools*) node "$AWTOOL_SCRIPT" company echo '{"n":1}' || exit 3 ;; esac
+case "$prompt" in *use-tools*) "$AWTOOL" company echo '{"n":1}' || exit 3 ;; esac
 `
 
 const okManifest = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
@@ -383,17 +383,28 @@ func TestFollowOutputWhileTheSessionRuns(t *testing.T) {
 // session's gateway: the service gets its own token and the session's ID,
 // the harness never sees that token, and the call is in the record.
 func TestToolServiceThroughTheGateway(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node not available")
+	// The real aw-tool, as it is built into the images.
+	bin := filepath.Join(t.TempDir(), "aw-tool")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/aw-tool").CombinedOutput(); err != nil {
+		t.Fatalf("building aw-tool: %v\n%s", err, out)
 	}
-	_, file, _, _ := runtime.Caller(0)
-	t.Setenv("AWTOOL_SCRIPT", filepath.Join(filepath.Dir(file), "..", "..", "images", "shared", "aw-tool"))
-	var gotAuth, gotSession, gotBody string
+	t.Setenv("AWTOOL", bin)
+
+	// The application's tool service: an MCP server with one tool.
+	type echoIn struct {
+		N int `json:"n"`
+	}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "company"}, nil)
+	var gotN int
+	mcp.AddTool(srv, &mcp.Tool{Name: "echo"}, func(_ context.Context, _ *mcp.CallToolRequest, in echoIn) (*mcp.CallToolResult, map[string]string, error) {
+		gotN = in.N
+		return nil, map[string]string{"echo": "hello from the service"}, nil
+	})
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	var gotAuth, gotSession, gotPath string
 	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAuth, gotSession = r.Header.Get("Authorization"), r.Header.Get("X-Agent-Workspace-Session")
-		b, _ := io.ReadAll(r.Body)
-		gotBody = string(b)
-		io.WriteString(w, `{"result":{"echo":"hello from the service"}}`)
+		gotAuth, gotSession, gotPath = r.Header.Get("Authorization"), r.Header.Get("X-Agent-Workspace-Session"), r.URL.Path
+		h.ServeHTTP(w, r)
 	}))
 	defer svc.Close()
 
@@ -409,8 +420,8 @@ func TestToolServiceThroughTheGateway(t *testing.T) {
 	if final.Outcome != aw.OutcomeCompleted || !strings.Contains(string(out), "hello from the service") {
 		t.Fatalf("outcome %s, output %q", final.Outcome, out)
 	}
-	if gotAuth != "Bearer svc-secret" || gotSession != s.ID || gotBody != `{"tool":"echo","arguments":{"n":1}}` {
-		t.Errorf("the service saw auth=%q session=%q body=%q", gotAuth, gotSession, gotBody)
+	if gotAuth != "Bearer svc-secret" || gotSession != s.ID || gotPath != "/mcp" || gotN != 1 {
+		t.Errorf("the service saw auth=%q session=%q path=%q n=%d", gotAuth, gotSession, gotPath, gotN)
 	}
 	if strings.Contains(string(out), "svc-secret") {
 		t.Error("the service token reached the harness")
