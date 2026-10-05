@@ -44,8 +44,8 @@ manifest can serve many jobs.
 
 The harness receives the prompt on stdin. For Claude Code the command is
 `claude --print --output-format <format>`, plus `--verbose` for `stream-json`, which Claude
-Code requires. Other harnesses are not supported headless yet and are refused before
-anything is created.
+Code requires. OpenCode and pi were added by [RFC 0012](0012-thin-harnesses.md). Other
+harnesses are refused before anything is created.
 
 ### Permissions in the manifest
 
