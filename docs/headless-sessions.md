@@ -216,6 +216,11 @@ model really answered.
   another program over an API is RFC 0004.
 - **A killed `aw` leaves the sandbox running** with the workspace mounted. See
   [Workspace lifecycle](workspace-lifecycle.md) for how to clean it up.
+- **The clock pauses while the machine sleeps.** Go measures the session's deadline on a
+  clock that stops during system sleep. On 2026-10-05 a five-minute session on a laptop
+  whose lid was closed ended after 51 minutes of wall-clock time, while `expires_at` in its
+  record said five. A server that does not sleep is not affected. A later fix could also
+  check the wall clock.
 - **Over budget looks like a login error to the agent.** Claude Code reports the gateway's
   refusal as "Failed to authenticate". The ledger and the exit code say what really
   happened.
