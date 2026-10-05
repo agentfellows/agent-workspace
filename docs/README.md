@@ -5,7 +5,7 @@
 | [architecture.md](architecture.md) | How the system fits together: components, boundaries, trust model. Start here. |
 | [edge.md](edge.md) | How a sandbox reaches the network: the picture, three requests followed step by step, what is always refused, and what is recorded. |
 | [headless-sessions.md](headless-sessions.md) | How a session runs with nobody at a terminal: prompt in, result and exit code out, the outcomes, permissions, and what is left behind. |
-| [aw-tool.md](aw-tool.md) | How an agent calls its application's tools from the shell: using `aw-tool`, one call step by step, how it is built, writing a tool service, and trying it. |
+| [aw-tool.md](aw-tool.md) | How an agent calls its application's tools from the shell: using `aw-tool`, one call step by step, how it is built, writing a tool service as an MCP server, and trying it. |
 | [service-api.md](service-api.md) | How an application runs sessions through `aw serve`: create, follow, read output, revoke, what is refused and what to trust. |
 | [pricing.md](pricing.md) | How the gateway turns a reply into dollars: one request priced by hand, how a model finds its row, unknown models, your own prices, and how a budget stops a session. |
 | [workspace-lifecycle.md](workspace-lifecycle.md) | Where a workspace's files are at each moment, and what happens to it when a session starts, ends or fails. |

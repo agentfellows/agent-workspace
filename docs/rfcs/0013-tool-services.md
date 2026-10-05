@@ -1,6 +1,6 @@
 # RFC 0013: Tool services through the gateway
 
-- **Status:** Accepted · implemented
+- **Status:** Accepted · implemented. Its simple tool protocol is superseded by [RFC 0014](0014-mcp-tool-services.md): every tool service now speaks MCP, and `aw-tool` is an MCP client.
 - **Created:** 2026-10-05
 - **Component:** `internal/gateway`, `internal/edge`, `internal/manifest`, `internal/session`, `images/shared/aw-tool`
 - **Related:** [How aw-tool works](../aw-tool.md) (the picture page), [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0006](0006-sandbox-network-policy.md) (the edge, and its §8 on MCP), [RFC 0011](0011-harness-settings.md), [RFC 0012](0012-thin-harnesses.md)

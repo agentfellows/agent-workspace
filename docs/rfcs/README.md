@@ -15,7 +15,8 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0010](0010-upstream-credentials.md) | Upstream credentials: API keys, cloud providers and subscriptions | `internal/gateway`, `cmd/aw` | Draft |
 | [0011](0011-harness-settings.md) | Harness settings: the model, live output, quiet traffic | `internal/session`, `internal/gateway`, `internal/controlplane` | Accepted · implemented for Claude Code |
 | [0012](0012-thin-harnesses.md) | OpenCode and pi as headless harnesses | `internal/session`, `images/` | Accepted · implemented |
-| [0013](0013-tool-services.md) | Tool services through the gateway | `internal/gateway`, `internal/edge`, `images/shared` | Accepted · implemented |
+| [0013](0013-tool-services.md) | Tool services through the gateway | `internal/gateway`, `internal/edge`, `images/shared` | Accepted · implemented; its simple protocol superseded by 0014 |
+| [0014](0014-mcp-tool-services.md) | Tool services speak MCP, and aw-tool is an MCP client | `cmd/aw-tool`, `internal/session`, `images/` | Accepted · implemented |
 
 Upcoming:
 
