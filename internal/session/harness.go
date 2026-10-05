@@ -116,7 +116,7 @@ func harnessEnv(name string, a manifest.Agent, tools ...manifest.ToolService) ma
 		if env == nil {
 			env = map[string]string{}
 		}
-		// aw-tool, in every image, calls these at $ANTHROPIC_BASE_URL/tools/<name>.
+		// aw-tool, in every image, calls these at $ANTHROPIC_BASE_URL/tools/<name>/mcp.
 		names := make([]string, len(tools))
 		for i, t := range tools {
 			names[i] = t.Name
@@ -198,18 +198,17 @@ func models(ids ...string) map[string]any {
 	return out
 }
 
-// claudeMCPConfig is the --mcp-config for the tool services that speak MCP.
+// claudeMCPConfig is the --mcp-config for the tool services, which are all
+// MCP servers (RFC 0014).
 // Claude Code expands ${VAR} in it, so the address and the session token
 // come from the sandbox's environment and the recorded argv holds neither.
 func claudeMCPConfig(tools []manifest.ToolService) string {
 	servers := map[string]any{}
 	for _, t := range tools {
-		if t.MCP {
-			servers[t.Name] = map[string]any{
-				"type":    "http",
-				"url":     "${ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
-				"headers": map[string]string{"Authorization": "Bearer ${ANTHROPIC_API_KEY}"},
-			}
+		servers[t.Name] = map[string]any{
+			"type":    "http",
+			"url":     "${ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
+			"headers": map[string]string{"Authorization": "Bearer ${ANTHROPIC_API_KEY}"},
 		}
 	}
 	if len(servers) == 0 {
@@ -219,18 +218,16 @@ func claudeMCPConfig(tools []manifest.ToolService) string {
 	return string(b)
 }
 
-// openCodeMCP is OpenCode's mcp configuration for the tool services that
-// speak MCP, filled in from the environment like its provider.
+// openCodeMCP is OpenCode's mcp configuration for the tool services, filled
+// in from the environment like its provider.
 func openCodeMCP(tools []manifest.ToolService) map[string]any {
 	out := map[string]any{}
 	for _, t := range tools {
-		if t.MCP {
-			out[t.Name] = map[string]any{
-				"type":    "remote",
-				"url":     "{env:ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
-				"headers": map[string]string{"Authorization": "Bearer {env:ANTHROPIC_API_KEY}"},
-				"enabled": true,
-			}
+		out[t.Name] = map[string]any{
+			"type":    "remote",
+			"url":     "{env:ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
+			"headers": map[string]string{"Authorization": "Bearer {env:ANTHROPIC_API_KEY}"},
+			"enabled": true,
 		}
 	}
 	return out
