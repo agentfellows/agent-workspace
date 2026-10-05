@@ -55,24 +55,25 @@ func TestHarnessEnv(t *testing.T) {
 }
 
 func TestToolServiceSettings(t *testing.T) {
-	tools := []manifest.ToolService{{Name: "company", URL: "http://127.0.0.1:7070/tools", Token: "secret-token", MCP: true}, {Name: "plain", URL: "http://x"}}
+	tools := []manifest.ToolService{{Name: "company", URL: "http://127.0.0.1:7070/tools", Token: "secret-token"}, {Name: "files", URL: "http://x"}}
 	argv, _, err := harnessCommand("claude-code", true, FormatText, manifest.Agent{}, tools...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(argv, " ")
-	if !strings.Contains(joined, `--mcp-config {"mcpServers":{"company":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/company/mcp"}}}`) {
+	if !strings.Contains(joined, `--mcp-config {"mcpServers":{"company":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/company/mcp"},"files":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/files/mcp"}}}`) {
 		t.Errorf("claude argv: %s", joined)
 	}
-	if strings.Contains(joined, "secret-token") || strings.Contains(joined, "plain") {
-		t.Errorf("argv holds the service token or a non-MCP service: %s", joined)
+	if strings.Contains(joined, "secret-token") {
+		t.Errorf("argv holds the service token: %s", joined)
 	}
 	env := harnessEnv("opencode", manifest.Agent{Model: "m"}, tools...)
-	if env["AW_TOOLS"] != "company,plain" || !strings.Contains(env["OPENCODE_CONFIG_CONTENT"], `"url":"{env:ANTHROPIC_BASE_URL}/tools/company/mcp"`) ||
+	if env["AW_TOOLS"] != "company,files" || !strings.Contains(env["OPENCODE_CONFIG_CONTENT"], `"url":"{env:ANTHROPIC_BASE_URL}/tools/company/mcp"`) ||
+		!strings.Contains(env["OPENCODE_CONFIG_CONTENT"], `"url":"{env:ANTHROPIC_BASE_URL}/tools/files/mcp"`) ||
 		strings.Contains(env["OPENCODE_CONFIG_CONTENT"], "secret-token") {
 		t.Errorf("opencode env: %v", env)
 	}
-	if env := harnessEnv("pi", manifest.Agent{Model: "m"}, tools...); env["AW_TOOLS"] != "company,plain" {
+	if env := harnessEnv("pi", manifest.Agent{Model: "m"}, tools...); env["AW_TOOLS"] != "company,files" {
 		t.Errorf("pi env: %v", env)
 	}
 }

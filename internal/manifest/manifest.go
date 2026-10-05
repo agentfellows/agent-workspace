@@ -119,15 +119,16 @@ type MCP struct {
 }
 
 // ToolService is a service of the application's that the agent may call
-// through the gateway, at $ANTHROPIC_BASE_URL/tools/<name>/ (RFC 0013). The
+// through the gateway, at $ANTHROPIC_BASE_URL/tools/<name>/ (RFC 0013). It is
+// an MCP server at <url>/mcp (RFC 0014). The
 // gateway forwards each call with Token and the session's ID; the token never
 // reaches the sandbox and is never recorded.
 type ToolService struct {
 	Name  string `yaml:"name"`
 	URL   string `yaml:"url"`
 	Token string `yaml:"token"`
-	// MCP says the service speaks MCP at <url>/mcp, so harnesses that speak
-	// MCP are configured to use it.
+	// MCP is accepted for manifests written for RFC 0013, and ignored: every
+	// tool service speaks MCP now.
 	MCP bool `yaml:"mcp"`
 }
 
