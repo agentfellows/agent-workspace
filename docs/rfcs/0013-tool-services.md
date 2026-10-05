@@ -3,7 +3,7 @@
 - **Status:** Accepted · implemented
 - **Created:** 2026-10-05
 - **Component:** `internal/gateway`, `internal/edge`, `internal/manifest`, `internal/session`, `images/shared/aw-tool`
-- **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0006](0006-sandbox-network-policy.md) (the edge, and its §8 on MCP), [RFC 0011](0011-harness-settings.md), [RFC 0012](0012-thin-harnesses.md)
+- **Related:** [How aw-tool works](../aw-tool.md) (the picture page), [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0006](0006-sandbox-network-policy.md) (the edge, and its §8 on MCP), [RFC 0011](0011-harness-settings.md), [RFC 0012](0012-thin-harnesses.md)
 
 ## Summary
 
