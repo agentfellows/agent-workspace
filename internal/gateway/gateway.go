@@ -236,7 +236,7 @@ func (g *Gateway) blocked() string {
 	}
 	if g.cfg.CostBudget > 0 && g.totals.CostUSD >= g.cfg.CostBudget {
 		g.budgetRejections++
-		return fmt.Sprintf("cost budget exhausted ($%.2f/$%.2f)", g.totals.CostUSD, g.cfg.CostBudget)
+		return fmt.Sprintf("cost budget exhausted (%s/%s)", usd(g.totals.CostUSD), usd(g.cfg.CostBudget))
 	}
 	return ""
 }
@@ -311,4 +311,17 @@ func TotalsFromLedger(evs []ledger.Event) Totals {
 		}
 	}
 	return t
+}
+
+// usd formats dollars with as many places as small budgets need: $5.00,
+// $0.25, $0.0026, $0.001.
+func usd(v float64) string {
+	if v == 0 || v >= 0.1 {
+		return fmt.Sprintf("$%.2f", v)
+	}
+	s := strings.TrimRight(fmt.Sprintf("%.6f", v), "0")
+	if strings.HasSuffix(s, ".") {
+		return "<$0.000001" // not zero, so never shown as zero
+	}
+	return "$" + s
 }
