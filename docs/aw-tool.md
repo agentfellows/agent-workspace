@@ -1,13 +1,13 @@
 # How aw-tool works
 
-Status: living document · Last updated: 2026-10-06
+Status: living document · Last updated: 2026-10-05
 Related: [RFC 0014](rfcs/0014-mcp-tool-services.md) (tool services speak MCP), [RFC 0013](rfcs/0013-tool-services.md) (the gateway forwarding), [RFC 0012](rfcs/0012-thin-harnesses.md) (pi and OpenCode), [How the edge works](edge.md)
 
 `aw-tool` is a small command, in every Agent Workspace sandbox image, that lets an agent
 call its application's own tools from the shell. Each tool service is an MCP server, and
 `aw-tool` is an MCP client for harnesses that do not speak MCP themselves, such as pi. It
 works in any harness that can run a command. Everything shown here is built and was checked
-in the Docker sandbox on 2026-10-06.
+in the Docker sandbox on 2026-10-05.
 
 ## 1. The picture
 
@@ -253,7 +253,7 @@ AW_UPSTREAM_API_KEY=ollama ./bin/aw run -f tools.yaml --upstream http://127.0.0.
 ./bin/aw events <ID> | grep tool.request
 ```
 
-On 2026-10-06 this ran in the Docker sandbox with egress denied: pi ran the command, the
+On 2026-10-05 this ran in the Docker sandbox with egress denied: pi ran the command, the
 agent replied `22:26:17`, the time the service returned, and the record held:
 
 ```text
