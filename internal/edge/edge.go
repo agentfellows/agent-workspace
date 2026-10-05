@@ -50,8 +50,8 @@ func modelForwarder(gateway *url.URL, secret string) http.Handler {
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/v1/") {
-			http.Error(w, "agent-workspace edge: only /v1/ is forwarded to the model gateway\n", http.StatusNotFound)
+		if !strings.HasPrefix(r.URL.Path, "/v1/") && !strings.HasPrefix(r.URL.Path, "/tools/") {
+			http.Error(w, "agent-workspace edge: only /v1/ (the model) and /tools/ (tool services) are forwarded to the gateway\n", http.StatusNotFound)
 			return
 		}
 		rp.ServeHTTP(w, r)

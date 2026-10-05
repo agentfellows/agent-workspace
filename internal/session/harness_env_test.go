@@ -49,7 +49,30 @@ func TestHarnessEnv(t *testing.T) {
 		t.Errorf("unknown harness got %v", env)
 	}
 	// The session's own token always wins over anything the harness settings hold.
-	if e := sessionEnv("aw-sess-1", "claude-code", manifest.Agent{}); e["ANTHROPIC_API_KEY"] != "aw-sess-1" {
+	if e := sessionEnv("aw-sess-1", "claude-code", manifest.Agent{}, nil); e["ANTHROPIC_API_KEY"] != "aw-sess-1" {
 		t.Errorf("session env: %v", e)
+	}
+}
+
+func TestToolServiceSettings(t *testing.T) {
+	tools := []manifest.ToolService{{Name: "company", URL: "http://127.0.0.1:7070/tools", Token: "secret-token", MCP: true}, {Name: "plain", URL: "http://x"}}
+	argv, _, err := harnessCommand("claude-code", true, FormatText, manifest.Agent{}, tools...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(argv, " ")
+	if !strings.Contains(joined, `--mcp-config {"mcpServers":{"company":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/company/mcp"}}}`) {
+		t.Errorf("claude argv: %s", joined)
+	}
+	if strings.Contains(joined, "secret-token") || strings.Contains(joined, "plain") {
+		t.Errorf("argv holds the service token or a non-MCP service: %s", joined)
+	}
+	env := harnessEnv("opencode", manifest.Agent{Model: "m"}, tools...)
+	if env["AW_TOOLS"] != "company,plain" || !strings.Contains(env["OPENCODE_CONFIG_CONTENT"], `"url":"{env:ANTHROPIC_BASE_URL}/tools/company/mcp"`) ||
+		strings.Contains(env["OPENCODE_CONFIG_CONTENT"], "secret-token") {
+		t.Errorf("opencode env: %v", env)
+	}
+	if env := harnessEnv("pi", manifest.Agent{Model: "m"}, tools...); env["AW_TOOLS"] != "company,plain" {
+		t.Errorf("pi env: %v", env)
 	}
 }

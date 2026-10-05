@@ -32,6 +32,7 @@ const (
 	BudgetConsumed    = "budget.consumed"
 	BudgetExhausted   = "budget.exhausted"
 	GatewayRejected   = "gateway.rejected"
+	ToolRequest       = "tool.request"
 	NetworkAllowed    = "network.allowed"
 	NetworkBlocked    = "network.blocked"
 )

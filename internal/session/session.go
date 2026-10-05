@@ -269,7 +269,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		SessionID:       id,
 		Image:           m.Workspace.Image,
 		HostDir:         ws,
-		Env:             sessionEnv(token, harness, m.Agent),
+		Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
 		GatewayHostPort: ln.Addr().String(),
 		Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
 		EdgeSecret:      edgeSecret,
@@ -353,6 +353,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		Prices:        o.Prices,
 		EdgeSecret:    edgeSecretFor(inst, edgeSecret),
 		AllowedModels: m.Agent.AllowedModels(),
+		SessionID:     id,
+		ToolServices:  toolServices(m.Tools.Services),
 	})
 	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
@@ -455,7 +457,7 @@ func check(o Options) (p plan, err error) {
 	if !validFormat(format) {
 		return p, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
 	}
-	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent)
+	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent, m.Tools.Services...)
 	return p, err
 }
 
@@ -516,8 +518,8 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 
 // sessionEnv is the harness's environment: its session token in place of a
 // model key, and the harness settings from the manifest.
-func sessionEnv(token, harness string, a manifest.Agent) map[string]string {
-	env := harnessEnv(harness, a)
+func sessionEnv(token, harness string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
+	env := harnessEnv(harness, a, tools...)
 	if env == nil {
 		env = map[string]string{}
 	}
@@ -572,4 +574,15 @@ func logf(w io.Writer, format string, a ...any) {
 	if w != nil {
 		fmt.Fprintf(w, "aw: "+format+"\n", a...)
 	}
+}
+
+// toolServices turns the manifest's tool services into the gateway's.
+// Validation has already checked the URLs.
+func toolServices(in []manifest.ToolService) []gateway.ToolService {
+	out := make([]gateway.ToolService, 0, len(in))
+	for _, t := range in {
+		u, _ := url.Parse(t.URL)
+		out = append(out, gateway.ToolService{Name: t.Name, URL: u, Token: t.Token})
+	}
+	return out
 }

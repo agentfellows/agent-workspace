@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// aw-tool calls the application's tool services through the session's
+// gateway (Agent Workspace RFC 0013). It works in any harness with a shell.
+//
+//   aw-tool                          list the services this session may call
+//   aw-tool <service>                list a service's tools
+//   aw-tool <service> <tool> [json]  call a tool with JSON arguments, e.g.
+//   aw-tool company org.departments
+//   aw-tool company report.submit '{"summary": "done"}'
+//
+// It prints the result as JSON. A refusal or an error exits non-zero.
+const base = (process.env.ANTHROPIC_BASE_URL || "").replace(/\/$/, "");
+const token = process.env.ANTHROPIC_API_KEY || "";
+const services = (process.env.AW_TOOLS || "").split(",").filter(Boolean);
+const [service, tool, rawArgs] = process.argv.slice(2);
+
+function fail(msg, code = 1) {
+  process.stderr.write(`aw-tool: ${msg}\n`);
+  process.exit(code);
+}
+
+async function call(path, body) {
+  const res = await fetch(`${base}/tools/${service}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = undefined;
+  }
+  if (!res.ok) fail(json?.error?.message || `${res.status} ${text.trim()}`, 2);
+  return json;
+}
+
+(async () => {
+  if (!base || !token) fail("this is not an Agent Workspace session (ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY are not set)");
+  if (!service) {
+    console.log(JSON.stringify({ services }, null, 2));
+    return;
+  }
+  if (!services.includes(service)) fail(`no tool service "${service}" in this session (have: ${services.join(", ") || "none"})`);
+  if (!tool) {
+    console.log(JSON.stringify(await call("/tools"), null, 2));
+    return;
+  }
+  let args = {};
+  if (rawArgs) {
+    try {
+      args = JSON.parse(rawArgs);
+    } catch (e) {
+      fail(`arguments must be JSON: ${e.message}`);
+    }
+  }
+  const out = await call("/call", { tool, arguments: args });
+  console.log(JSON.stringify(out?.result ?? out, null, 2));
+})().catch((e) => fail(e.message));

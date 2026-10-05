@@ -46,7 +46,24 @@ type Config struct {
 	// AllowedModels, when not empty, are the only models a request may name.
 	// Others are refused before reaching the provider.
 	AllowedModels []string
+	// SessionID is sent to tool services with each call.
+	SessionID string
+	// ToolServices are the application's services the agent may call at
+	// /tools/<name>/ (RFC 0013).
+	ToolServices []ToolService
 }
+
+// ToolService is one service the agent may call through the gateway.
+type ToolService struct {
+	Name  string
+	URL   *url.URL
+	Token string // sent to the service; never to the sandbox
+}
+
+// Headers the gateway sends to a tool service.
+const (
+	ToolSessionHeader = "X-Agent-Workspace-Session"
+)
 
 // The gateway's side of the edge protocol. internal/edge uses the same names.
 const (
@@ -154,6 +171,13 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !g.authorized(r) {
 		writeError(w, http.StatusUnauthorized, "authentication_error", "agent-workspace gateway: invalid session token")
+		return
+	}
+	if name, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/tools/"), "/"); strings.HasPrefix(r.URL.Path, "/tools/") {
+		if !ok {
+			name, rest = strings.TrimPrefix(r.URL.Path, "/tools/"), ""
+		}
+		g.serveTool(w, r, name, "/"+rest)
 		return
 	}
 	if reason := g.blocked(); reason != "" {
@@ -325,3 +349,80 @@ func usd(v float64) string {
 	}
 	return "$" + s
 }
+
+// serveTool forwards a call to one of the application's tool services. The
+// session's clock applies; its model budget does not, since tool calls are
+// not metered as model use. The service gets its own token and the session's
+// ID, never the session token, and the record gets the call without its
+// contents.
+func (g *Gateway) serveTool(w http.ResponseWriter, r *http.Request, name, rest string) {
+	var svc *ToolService
+	for i := range g.cfg.ToolServices {
+		if g.cfg.ToolServices[i].Name == name {
+			svc = &g.cfg.ToolServices[i]
+		}
+	}
+	reject := func(status int, reason string) {
+		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+		writeError(w, status, "permission_error", "agent-workspace gateway: "+reason)
+	}
+	if svc == nil {
+		reject(http.StatusNotFound, fmt.Sprintf("no tool service %q in this session", name))
+		return
+	}
+	if !g.cfg.ExpiresAt.IsZero() && !g.cfg.Now().Before(g.cfg.ExpiresAt) {
+		reject(http.StatusForbidden, "session expired")
+		return
+	}
+	in := &countingReader{r: r.Body}
+	r.Body = in
+	status := 0
+	var out *countingReader
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme, pr.Out.URL.Host = svc.URL.Scheme, svc.URL.Host
+			pr.Out.URL.Path = strings.TrimRight(svc.URL.Path, "/") + rest
+			pr.Out.URL.RawPath = ""
+			pr.Out.Host = svc.URL.Host
+			pr.Out.Header.Del("x-api-key")
+			pr.Out.Header.Del(EdgeSecretHeader)
+			pr.Out.Header.Del("Authorization")
+			if svc.Token != "" {
+				pr.Out.Header.Set("Authorization", "Bearer "+svc.Token)
+			}
+			pr.Out.Header.Set(ToolSessionHeader, g.cfg.SessionID)
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			status = resp.StatusCode
+			out = &countingReader{r: resp.Body}
+			resp.Body = out
+			return nil
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			status = http.StatusBadGateway
+			writeError(w, http.StatusBadGateway, "api_error", "agent-workspace gateway: tool service "+name+": "+err.Error())
+		},
+	}
+	rp.ServeHTTP(w, r)
+	var bytesOut int64
+	if out != nil {
+		bytesOut = out.n
+	}
+	g.record(ledger.ToolRequest, map[string]any{"service": name, "method": r.Method, "path": rest,
+		"status": status, "bytes_in": in.n, "bytes_out": bytesOut})
+}
+
+// countingReader counts what passes through it.
+type countingReader struct {
+	r io.ReadCloser
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func (c *countingReader) Close() error { return c.r.Close() }
