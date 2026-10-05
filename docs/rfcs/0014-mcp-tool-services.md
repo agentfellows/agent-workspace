@@ -1,7 +1,7 @@
 # RFC 0014: Tool services speak MCP, and aw-tool is an MCP client
 
 - **Status:** Accepted · implemented
-- **Created:** 2026-10-06
+- **Created:** 2026-10-05
 - **Component:** `cmd/aw-tool`, `internal/session`, `internal/manifest`, `images/`, `examples/tool-service`
 - **Supersedes:** the simple tool protocol of [RFC 0013](0013-tool-services.md) (`GET /tools`, `POST /call`). The rest of RFC 0013, the gateway and how it forwards, stands.
 - **Related:** [How aw-tool works](../aw-tool.md) (the picture page), [RFC 0012](0012-thin-harnesses.md) (pi)
@@ -110,12 +110,12 @@ MCP session that could outlive the Agent Workspace session.
 
 ## Implementation status
 
-Built on 2026-10-06, with tests for `aw-tool` against a real MCP server (listing, calling,
+Built on 2026-10-05, with tests for `aw-tool` against a real MCP server (listing, calling,
 stdin, tool errors, schema errors, unknown tools, the header it sends), each harness's
 configuration, and `TestToolServiceThroughTheGateway`: a harness in a real session runs the
 real `aw-tool` binary through a live gateway to an MCP server.
 
-Checked in the Docker sandbox with egress denied on 2026-10-06: pi on the local
+Checked in the Docker sandbox with egress denied on 2026-10-05: pi on the local
 `qwen2.5:7b` ran `aw-tool company time_now` against `examples/tool-service`; the gateway
 recorded two `tool.request` events (`initialize`, then `tools/call`), both `200`, and the
 agent replied with the time the service returned. Asked to pass JSON arguments, the same
