@@ -254,7 +254,7 @@ and `network.allowed` / `network.blocked` events.
 | §5 Allow-list syntax | ✅ Exact hosts, `*.` subdomains, explicit ports, validated in `internal/manifest`. ❌ `max_egress_mb` is not built |
 | §6 Logging | ✅ `network.allowed` and `network.blocked`, added up per host. Reported every 10 seconds and when the edge stops, not per minute. ❌ `cap_exceeded` and `sni_mismatch` |
 | §7 Package mirrors | ❌ Not built |
-| §8 MCP servers | ❌ Remote MCP URLs are not added to the allow-list automatically |
+| §8 MCP servers | ❌ Remote MCP URLs are not added to the allow-list automatically. The application's own services, including MCP servers, are reached through the gateway instead ([RFC 0013](0013-tool-services.md)) |
 | §9 Enforcement reporting | ✅ The Docker provider reports `NetworkEgressDeny`. `none` is unchanged |
 
 Checked with real Claude Code in Docker on macOS (Docker 29.7.2):
