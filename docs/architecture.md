@@ -74,6 +74,7 @@ Pages with pictures for each part:
 | Sessions with no terminal | [How a headless session works](headless-sessions.md) |
 | Turning tokens into dollars, and budgets | [How pricing works](pricing.md) |
 | Applications driving sessions over HTTP | [How the service API works](service-api.md) |
+| An agent calling the application's own tools | [How aw-tool works](aw-tool.md) |
 
 | Package | Responsibility | Depends on | Must not know about |
 |---|---|---|---|
