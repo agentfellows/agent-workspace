@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Starts pi for Agent Workspace. It writes pi's model configuration from the
+// environment, so nothing is written into the workspace: one provider, "aw",
+// speaking the Anthropic Messages API to the session's gateway, with the
+// session token as its key. Then it runs pi with the given arguments.
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const dir = process.env.PI_CODING_AGENT_DIR || path.join(process.env.HOME, ".pi", "agent");
+const model = process.env.AW_MODEL;
+if (!model) {
+  console.error("aw-pi: AW_MODEL is not set; the manifest must set agent.model for pi");
+  process.exit(2);
+}
+const ids = [...new Set([model, process.env.AW_SMALL_MODEL || model])];
+const config = {
+  providers: {
+    aw: {
+      baseUrl: process.env.ANTHROPIC_BASE_URL,
+      api: "anthropic-messages",
+      apiKey: "ANTHROPIC_API_KEY", // the name of the variable holding the session token
+      compat: { supportsEagerToolInputStreaming: false },
+      // Cost is metered by the gateway, not by pi.
+      models: ids.map((id) => ({ id, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })),
+    },
+  },
+};
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, "models.json"), JSON.stringify(config));
+
+const r = spawnSync("pi", ["--provider", "aw", "--model", model, ...process.argv.slice(2)], { stdio: "inherit" });
+process.exit(r.status === null ? 1 : r.status);

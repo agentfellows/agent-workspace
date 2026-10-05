@@ -156,6 +156,16 @@ var KnownHarnesses = map[string]string{
 	"codex":       "codex",
 	"opencode":    "opencode",
 	"gemini-cli":  "gemini",
+	// pi is started through aw-pi, in its image, which writes pi's model
+	// configuration for the session first (RFC 0012).
+	"pi": "aw-pi",
+}
+
+// DefaultImages is the sandbox image for a harness when the manifest names none.
+var DefaultImages = map[string]string{
+	"claude-code": "agent-workspace/claude-code:latest",
+	"opencode":    "agent-workspace/opencode:latest",
+	"pi":          "agent-workspace/pi:latest",
 }
 
 // Load reads, parses, defaults and validates a manifest file.
@@ -185,11 +195,14 @@ func Parse(b []byte) (*Manifest, error) {
 
 // ApplyDefaults fills in unset optional fields.
 func (m *Manifest) ApplyDefaults() {
-	if m.Workspace.Image == "" {
-		m.Workspace.Image = "agent-workspace/claude-code:latest"
-	}
 	if len(m.Agent.Harnesses) == 0 {
 		m.Agent.Harnesses = []string{"claude-code"}
+	}
+	if m.Workspace.Image == "" {
+		m.Workspace.Image = DefaultImages["claude-code"]
+		if img, ok := DefaultImages[m.Agent.Harnesses[0]]; ok {
+			m.Workspace.Image = img
+		}
 	}
 	if m.Agent.Permissions.Mode == "" {
 		m.Agent.Permissions.Mode = PermissionsDefault

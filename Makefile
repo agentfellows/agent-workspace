@@ -11,6 +11,8 @@ vet:
 
 image: edge-image
 	docker build -t agent-workspace/claude-code:latest images/claude-code
+	docker build -t agent-workspace/opencode:latest images/opencode
+	docker build -t agent-workspace/pi:latest images/pi
 
 # The edge is this same binary, built for the Docker server's platform.
 edge-image:
