@@ -1,0 +1,54 @@
+#!/bin/sh
+# Checks a commit message against the standard in CLAUDE.md:
+# Conventional Commits, a subject of at most 72 characters, no attribution.
+# Enable once per clone: git config core.hooksPath .githooks
+#
+# Names that must never appear in this repository's commits can be listed,
+# one per line, in .git/forbidden-names. That file is local and not committed.
+
+msg_file="$1"
+# Drop comment lines and everything below git's scissors line.
+msg=$(sed -e '/^# ------------------------ >8 ------------------------$/,$d' -e '/^#/d' "$msg_file")
+subject=$(printf '%s\n' "$msg" | sed -n '1p')
+
+fail() {
+	echo "commit-msg: $1" >&2
+	echo "  subject: $subject" >&2
+	echo "  expected: type(scope): description, e.g. \"fix(engine): pin the application version\"" >&2
+	echo "  types: feat fix docs refactor perf test build ci chore revert style" >&2
+	exit 1
+}
+
+# Messages git writes itself.
+case "$subject" in
+	"Merge "* | "Revert \""* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;;
+esac
+
+types='feat|fix|docs|refactor|perf|test|build|ci|chore|revert|style'
+printf '%s\n' "$subject" | grep -Eq "^($types)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]" ||
+	fail "the subject is not in Conventional Commits form"
+
+[ "${#subject}" -le 72 ] || fail "the subject is ${#subject} characters; the limit is 72"
+
+case "$subject" in
+	*.) fail "the subject ends with a full stop" ;;
+esac
+
+second=$(printf '%s\n' "$msg" | sed -n '2p')
+[ -z "$second" ] || fail "the second line must be blank, between the subject and the body"
+
+if printf '%s\n' "$msg" | grep -Eiq '^co-authored-by:|generated with \[?claude|noreply@anthropic\.com'; then
+	fail "attribution lines are not allowed"
+fi
+
+names="$(git rev-parse --git-dir)/forbidden-names"
+if [ -f "$names" ]; then
+	while IFS= read -r name; do
+		[ -n "$name" ] || continue
+		if printf '%s\n' "$msg" | grep -Fiq -- "$name"; then
+			fail "the message names a project that must not appear in this repository"
+		fi
+	done <"$names"
+fi
+
+exit 0
