@@ -42,3 +42,16 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
 - License: Apache 2.0, provisional until the repository is made public.
+
+## Commit messages
+
+[Conventional Commits](https://www.conventionalcommits.org), checked by a `commit-msg` hook in `.githooks/`. Enable it once per clone: `git config core.hooksPath .githooks`. Commits made before 2026-10-06 used an older style and stay as they are.
+
+- **Form:** `type(scope): description`. Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `style`. The scope is optional, lowercase, and names the part changed. A `!` before the colon marks a breaking change.
+- **Description:** imperative, lowercase unless it starts with a name, no full stop. The whole subject is at most 72 characters.
+- **Examples:** `feat(aw-tool): speak MCP to every tool service`, `fix(gateway): enforce the session model`, `docs: record RFC 0014`.
+- **Name the governing record** in the description when there is one.
+- **Body,** after a blank line, wrapped at 72: why the change was made, and what the diff does not show (a decision, a finding, a check that was run). Leave it out only when the subject says everything.
+- **One topic per commit.** Split mixed work into separate commits, and keep them separate when merging (rebase, not squash).
+- **No attribution lines:** no `Co-Authored-By`, no "Generated with" footers. Commits are authored by the owner alone. The hook refuses them.
+- **Never name the private applications that use this project.** List them, one per line, in `.git/forbidden-names`, a local file that is not committed, and the hook refuses any message that names them.
