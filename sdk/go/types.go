@@ -44,7 +44,19 @@ type CreateSessionRequest struct {
 	Prompt string `json:"prompt"`
 	// OutputFormat is what the harness prints: text (default), json or stream-json.
 	OutputFormat string `json:"output_format,omitempty"`
+	// IdempotencyKey, if set, makes the request safe to repeat: a later
+	// request with the same key and the same content returns the session the
+	// first one created, in whatever state it is, instead of starting another.
+	// The same key with different content is refused with
+	// CodeIdempotencyKeyReused. Sent as the Idempotency-Key header.
+	IdempotencyKey string `json:"-"`
 }
+
+// Headers for idempotent session creation (RFC 0015).
+const (
+	IdempotencyKeyHeader     = "Idempotency-Key"
+	IdempotentReplayedHeader = "Idempotent-Replayed"
+)
 
 // Session is a session's current state, derived from its record.
 type Session struct {
@@ -64,6 +76,10 @@ type Session struct {
 	BudgetExhausted bool       `json:"budget_exhausted,omitempty"`
 	// Unenforced lists manifest policies the sandbox could not enforce.
 	Unenforced []string `json:"unenforced,omitempty"`
+	// Replayed is set by CreateSession when the request repeated an earlier
+	// one with the same idempotency key, and the session returned is the one
+	// that request created.
+	Replayed bool `json:"-"`
 }
 
 // Ended reports whether the session has finished. Its outcome is then set.
@@ -141,10 +157,13 @@ type ErrorBody struct {
 
 // Error codes.
 const (
-	CodeUnauthorized  = "unauthorized"
-	CodeNotFound      = "not_found"
-	CodeInvalid       = "invalid_request"
-	CodeConflict      = "conflict"
-	CodeInternal      = "internal"
-	CodeUnimplemented = "unimplemented"
+	CodeUnauthorized = "unauthorized"
+	CodeNotFound     = "not_found"
+	CodeInvalid      = "invalid_request"
+	CodeConflict     = "conflict"
+	// CodeIdempotencyKeyReused: the idempotency key was used before for a
+	// different request (RFC 0015).
+	CodeIdempotencyKeyReused = "idempotency_key_reused"
+	CodeInternal             = "internal"
+	CodeUnimplemented        = "unimplemented"
 )

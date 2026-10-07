@@ -67,8 +67,28 @@ func (c *Client) ValidateManifest(ctx context.Context, manifest string) (*Valida
 // CreateSession starts a headless session and returns at once, before it
 // has run. Follow or Wait to see it through.
 func (c *Client) CreateSession(ctx context.Context, req CreateSessionRequest) (*Session, error) {
+	b, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var h http.Header
+	if req.IdempotencyKey != "" {
+		if !validIdempotencyKey(req.IdempotencyKey) {
+			return nil, errors.New("aw: an idempotency key must be 1 to 255 printable ASCII characters")
+		}
+		h = http.Header{IdempotencyKeyHeader: {req.IdempotencyKey}}
+	}
+	resp, err := c.sendWith(ctx, http.MethodPost, "/v1/sessions", bytes.NewReader(b), "application/json", h)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
 	var s Session
-	return &s, c.do(ctx, http.MethodPost, "/v1/sessions", req, &s)
+	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
+		return nil, err
+	}
+	s.Replayed = resp.Header.Get(IdempotentReplayedHeader) == "true"
+	return &s, nil
 }
 
 // Session returns a session's current state.
@@ -208,9 +228,17 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 
 // send makes a request and turns any non-2xx answer into an *APIError.
 func (c *Client) send(ctx context.Context, method, path string, body io.Reader, accept string) (*http.Response, error) {
+	return c.sendWith(ctx, method, path, body, accept, nil)
+}
+
+// sendWith is send with extra request headers.
+func (c *Client) sendWith(ctx context.Context, method, path string, body io.Reader, accept string, headers http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return nil, err
+	}
+	for k, v := range headers {
+		req.Header[http.CanonicalHeaderKey(k)] = v
 	}
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	if body != nil {
@@ -233,4 +261,18 @@ func (c *Client) send(ctx context.Context, method, path string, body io.Reader, 
 		apiErr.Code, apiErr.Message = eb.Error.Code, eb.Error.Message
 	}
 	return nil, apiErr
+}
+
+// validIdempotencyKey reports whether k is 1 to 255 printable ASCII
+// characters, as the service requires.
+func validIdempotencyKey(k string) bool {
+	if len(k) < 1 || len(k) > 255 {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		if k[i] < 0x20 || k[i] > 0x7e {
+			return false
+		}
+	}
+	return true
 }
