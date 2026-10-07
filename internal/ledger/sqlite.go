@@ -16,7 +16,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -29,6 +29,16 @@ CREATE TABLE events (
 	PRIMARY KEY (session_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX events_by_type ON events (type, session_id);
+`
+
+// schemaV2 adds idempotency keys for creating sessions (RFC 0015).
+const schemaV2 = `
+CREATE TABLE session_keys (
+	key         TEXT NOT NULL PRIMARY KEY,
+	session_id  TEXT NOT NULL,
+	fingerprint TEXT NOT NULL, -- hex SHA-256 of the request
+	created     TEXT NOT NULL  -- RFC 3339, UTC, nanoseconds
+) WITHOUT ROWID;
 `
 
 // SQLite is a Store in one SQLite database file shared by every session on
@@ -85,8 +95,13 @@ func (s *SQLite) migrate() error {
 	case v > schemaVersion:
 		return fmt.Errorf("database schema version %d is newer than this aw understands (%d); upgrade aw", v, schemaVersion)
 	}
-	if v == 0 {
+	if v < 1 {
 		if _, err := tx.Exec(schemaV1); err != nil {
+			return err
+		}
+	}
+	if v < 2 {
+		if _, err := tx.Exec(schemaV2); err != nil {
 			return err
 		}
 	}
@@ -263,4 +278,35 @@ func (s *SQLite) ImportJSONL(sessionsDir string) (int, error) {
 		}
 	}
 	return imported, nil
+}
+
+// ReserveSessionKey records key for sessionID unless the key is already
+// recorded, and returns the key's record. The insert and the read run in one
+// transaction holding the write lock, so concurrent calls see one winner.
+func (s *SQLite) ReserveSessionKey(key, sessionID, fingerprint string) (SessionKey, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return SessionKey{}, false, err
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := tx.Exec(`INSERT INTO session_keys (key, session_id, fingerprint, created) VALUES (?, ?, ?, ?)
+		ON CONFLICT (key) DO NOTHING`, key, sessionID, fingerprint, now)
+	if err != nil {
+		return SessionKey{}, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return SessionKey{}, false, err
+	}
+	k := SessionKey{Key: key}
+	var created string
+	if err := tx.QueryRow(`SELECT session_id, fingerprint, created FROM session_keys WHERE key = ?`, key).
+		Scan(&k.SessionID, &k.Fingerprint, &created); err != nil {
+		return SessionKey{}, false, err
+	}
+	if k.Created, err = time.Parse(time.RFC3339Nano, created); err != nil {
+		return SessionKey{}, false, err
+	}
+	return k, n == 1, tx.Commit()
 }

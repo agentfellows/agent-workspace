@@ -72,6 +72,20 @@ type Store interface {
 	Session(sessionID string) (Writer, error)
 	// Sessions returns the IDs of every session with at least one event.
 	Sessions() ([]string, error)
+	// ReserveSessionKey records that an idempotency key names sessionID, for
+	// a request with the given fingerprint, unless the key is already
+	// recorded (RFC 0015). It returns the key's record, and whether this call
+	// created it. Of several concurrent calls with one key, exactly one
+	// creates it, across every process sharing the store.
+	ReserveSessionKey(key, sessionID, fingerprint string) (SessionKey, bool, error)
+}
+
+// SessionKey is an idempotency key for creating a session (RFC 0015).
+type SessionKey struct {
+	Key         string
+	SessionID   string
+	Fingerprint string
+	Created     time.Time
 }
 
 // ReadFile returns every event in a JSONL ledger file: one JSON event per line,
