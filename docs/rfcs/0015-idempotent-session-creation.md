@@ -1,6 +1,6 @@
 # RFC 0015: Idempotent session creation
 
-- **Status:** Draft
+- **Status:** Accepted · implemented
 - **Created:** 2026-10-07
 - **Component:** `internal/controlplane`, `internal/ledger`, `sdk/go`
 - **Related:** [RFC 0004](0004-platform-api-and-sdks.md) (the service API), [RFC 0008](0008-headless-sessions.md) (headless sessions)
@@ -59,9 +59,10 @@ Content-Type: application/json
 fingerprint of the three, as received. Two requests that differ only in the JSON's
 whitespace or key order count as the same; two whose manifest text differs do not.
 
-A repeat is answered before the check that a named workspace is free, so retrying a
-request whose session is still running in that workspace returns the session instead of
-a conflict.
+The request is validated first, as without a key, so a request that would be refused
+never reserves its key. A repeat is answered before the check that a named workspace is
+free, so retrying a request whose session is still running in that workspace returns the
+session instead of a conflict.
 
 ### Storage
 
@@ -90,6 +91,16 @@ repeat of that request, with the same fingerprint and so the same content, start
 session under the reserved ID. A request whose key names a session with no events and a
 different fingerprint is refused as above.
 
+A key with no session yet may also belong to a request another process is starting at
+this moment. So a repeat that finds no session within 30 seconds of the key's reservation
+is answered `409 conflict`, "being created; retry shortly", and only a repeat after that
+starts the session under the reserved ID. Within one process a lock makes the wait
+unnecessary: a repeat waits until the first request has registered its session.
+
+The table is schema version 2 of the store. Opening an older store upgrades it in place,
+keeping its events; an older `aw` then refuses the upgraded store, as it refuses any newer
+schema.
+
 Interrupted sessions are not restarted: a repeat returns them with outcome `interrupted`,
 and the caller decides what to do, with a new key.
 
@@ -112,7 +123,8 @@ s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
 
 `CreateSessionRequest.IdempotencyKey` is not part of the JSON body. `Session` gains
 `Replayed bool`, set from the response header. A `422` maps to an error with code
-`idempotency_key_reused`.
+`idempotency_key_reused`. The SDK refuses a key that is not 1 to 255 printable ASCII
+characters before sending it.
 
 ## Alternatives considered
 
@@ -145,4 +157,12 @@ s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
 
 ## Implementation status
 
-Not built.
+Built on 2026-10-08: `internal/ledger` (schema version 2, `ReserveSessionKey`),
+`internal/controlplane` (the header, the fingerprint, replays, refusals and recovery) and
+`sdk/go` (`IdempotencyKey`, `Replayed`, `CodeIdempotencyKeyReused`). Tested: repeats while
+running and after the end return the session; a reused key with a different request is
+refused; eight concurrent requests start one session; bad keys are refused by the SDK and
+by the service; a key whose session never started is answered 409 within the grace period
+and started under its reserved ID after it; two store handles on one file reserving one
+key concurrently produce one winner; a version 1 store is upgraded with its events kept.
+The open questions are deferred: neither is needed by a caller yet.

@@ -96,6 +96,26 @@ The state afterwards:
 That run used `--sandbox none` and a stand-in harness that makes no model calls, which is
 why the totals are zero and two policies are listed as unenforced.
 
+### Retrying safely
+
+A caller that retries, after a timeout, a crash or a restore, sends an idempotency key so
+that a retry never starts a second agent ([RFC 0015](rfcs/0015-idempotent-session-creation.md)):
+
+```go
+s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
+    Manifest: manifest, Prompt: prompt,
+    IdempotencyKey: "job-4711", // the caller's own name for this piece of work
+})
+// s.Replayed: true when this returned the session an earlier request created
+```
+
+| The key | The answer |
+|---|---|
+| New | A new session, `201` |
+| Seen before, same request | That session, in whatever state it is, `200` with `Idempotent-Replayed: true` |
+| Seen before, different request | `422 idempotency_key_reused`; nothing starts |
+| Reserved under 30 seconds ago, its session not started yet | `409 conflict`: retry shortly |
+
 ## 3. Revoking
 
 ```text
