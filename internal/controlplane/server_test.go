@@ -47,6 +47,7 @@ type fixture struct {
 	store  *ledger.SQLite
 	client *aw.Client
 	url    string
+	home   string
 }
 
 func setup(t *testing.T) *fixture {
@@ -84,7 +85,7 @@ func setup(t *testing.T) *fixture {
 		hs.Close()
 		st.Close()
 	})
-	return &fixture{srv: srv, store: st, client: aw.New(hs.URL, "test-key"), url: hs.URL}
+	return &fixture{srv: srv, store: st, client: aw.New(hs.URL, "test-key"), url: hs.URL, home: home}
 }
 
 func ctxT(t *testing.T) context.Context {

@@ -7,7 +7,9 @@ package controlplane
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +67,11 @@ type Server struct {
 	mu      sync.Mutex
 	running map[string]*run
 	wg      sync.WaitGroup
+
+	// keyMu is held from reserving an idempotency key until the session it
+	// names is registered as running, so a concurrent repeat in this process
+	// finds it (RFC 0015).
+	keyMu sync.Mutex
 }
 
 type run struct {
@@ -166,10 +173,6 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
 		return
 	}
-	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) {
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
-		return
-	}
 	id, err := s.newID()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
@@ -192,6 +195,54 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := session.Check(opts); err != nil {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		return
+	}
+	// An idempotency key: a valid repeat is answered with the session it
+	// names, before the workspace is checked, so retrying a request whose
+	// session still holds its workspace returns that session (RFC 0015).
+	if key, ok := r.Header[http.CanonicalHeaderKey(aw.IdempotencyKeyHeader)]; ok {
+		if len(key) != 1 || !validKey(key[0]) {
+			writeError(w, http.StatusBadRequest, aw.CodeInvalid, aw.IdempotencyKeyHeader+" must be one value of 1 to 255 printable ASCII characters")
+			return
+		}
+		// Held until this handler returns, which is after the session is
+		// registered as running below.
+		s.keyMu.Lock()
+		defer s.keyMu.Unlock()
+		k, created, err := s.cfg.Store.ReserveSessionKey(key[0], id, fingerprint(req))
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			return
+		}
+		if !created {
+			if k.Fingerprint != fingerprint(req) {
+				writeError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different request")
+				return
+			}
+			st, _, found, err := s.lookup(k.SessionID)
+			switch {
+			case err != nil:
+				writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+				return
+			case found:
+				w.Header().Set(aw.IdempotentReplayedHeader, "true")
+				writeJSON(w, http.StatusOK, st)
+				return
+			case time.Since(k.Created) < keyStartGrace:
+				// Reserved moments ago, perhaps by another process that is
+				// starting the session now.
+				writeError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
+				return
+			}
+			// Reserved, but its session never started: the process that
+			// reserved it stopped first. This request is the same, so start
+			// the session under the reserved ID.
+			id = k.SessionID
+			opts.ID = id
+		}
+	}
+	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) {
+		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
 		return
 	}
 	dir := session.Dir(s.cfg.Home, id)
@@ -647,4 +698,32 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	var body aw.ErrorBody
 	body.Error.Code, body.Error.Message = code, msg
 	writeJSON(w, status, body)
+}
+
+// keyStartGrace is how long after a key is reserved its session may still be
+// starting. A repeat within it, finding no session, is told to retry.
+const keyStartGrace = 30 * time.Second
+
+// validKey reports whether k is 1 to 255 printable ASCII characters.
+func validKey(k string) bool {
+	if len(k) < 1 || len(k) > 255 {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		if k[i] < 0x20 || k[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// fingerprint identifies a create request by its content: the manifest,
+// prompt and output format as received. Each is length-prefixed so that no
+// two different requests share a fingerprint.
+func fingerprint(req aw.CreateSessionRequest) string {
+	h := sha256.New()
+	for _, f := range []string{req.Manifest, req.Prompt, req.OutputFormat} {
+		fmt.Fprintf(h, "%d:%s", len(f), f)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
