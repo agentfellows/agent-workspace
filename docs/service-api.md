@@ -14,7 +14,7 @@ harness.
    YOUR APPLICATION                          THE MACHINE RUNNING aw serve
    ────────────────                          ────────────────────────────
 
-   Go SDK (sdk/go)  or  any HTTP client      ┌──────────── aw serve  127.0.0.1:7171 ─────────────┐
+   Go or Rust SDK   or  any HTTP client      ┌──────────── aw serve  127.0.0.1:7171 ─────────────┐
                                              │                                                   │
    Authorization: Bearer <API key>  ───────► │  checks the key                                   │
                                              │                                                   │
@@ -61,6 +61,31 @@ rc, err := c.FollowOutput(ctx, s.ID)               // or: the agent's output, li
 final, err := c.Wait(ctx, s.ID)                    // outcome, exit code, totals
 out, err := c.Output(ctx, s.ID)                    // what the agent printed
 ```
+
+### With the Rust SDK
+
+The crate in `sdk/rust` mirrors the Go SDK ([ADR 0013](decisions/0013-rust-for-new-components.md)).
+
+```rust
+let c = agent_workspace::Client::new("http://127.0.0.1:7171", &api_key);
+
+let s = c.create_session(&CreateSessionRequest {
+    manifest: manifest_yaml,
+    prompt: "Summarise the open issues".into(),
+    ..Default::default()
+}).await?;
+
+let mut events = c.follow(&s.id, 0).await?;        // every event as it is written
+while let Some(event) = events.next().await {
+    let event = event?;
+    println!("{} {}", event.seq, event.kind);
+}
+
+let final_state = c.wait(&s.id).await?;            // outcome, exit code, totals
+let out = c.output(&s.id).await?;                  // what the agent printed
+```
+
+Its tests (`cargo test` in `sdk/rust`) build `aw` and run them against a real `aw serve --sandbox none`.
 
 ### The same with curl
 
