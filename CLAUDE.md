@@ -41,6 +41,8 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
   behind the same HTTP API and store, once the Rust one passes the Go one's tests.
 - Go, while it remains: module `github.com/kannandreams/agent-workspace`, CLI `aw` (`cmd/aw`), one
   package per component under `internal/`. Public SDK packages live under `sdk/`.
+- The Rust SDK is `sdk/rust` (crate `agent-workspace`). Its contract tests build `aw` and run
+  a real `aw serve --sandbox none`; run them with `cargo test` there.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
 - License: Apache 2.0, provisional until the repository is made public.
