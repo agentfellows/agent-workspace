@@ -1,0 +1,3 @@
+[build]
+# Cap parallel compile jobs: slower builds, but the machine stays cool.
+jobs = 4

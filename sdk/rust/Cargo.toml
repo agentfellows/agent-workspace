@@ -1,0 +1,23 @@
+[package]
+name = "agent-workspace"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Rust client for Agent Workspace's service API: run headless agent sessions under a manifest's rules"
+repository = "https://github.com/kannandreams/agent-workspace"
+publish = false # until the API is stable
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
