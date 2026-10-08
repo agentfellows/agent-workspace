@@ -37,8 +37,10 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - **Record decisions in docs as they're made:** ADRs in `docs/decisions/` (immutable once
   accepted; supersede instead), RFCs in `docs/rfcs/`, milestone status and known
   limitations in `docs/milestones/`. Update the index tables.
-- Go, module `github.com/kannandreams/agent-workspace`, CLI `aw` (`cmd/aw`), one package per
-  component under `internal/`. Public SDK packages will live under `sdk/`.
+- **Rust for new components** (ADR 0013). Existing Go components are replaced one at a time,
+  behind the same HTTP API and store, once the Rust one passes the Go one's tests.
+- Go, while it remains: module `github.com/kannandreams/agent-workspace`, CLI `aw` (`cmd/aw`), one
+  package per component under `internal/`. Public SDK packages live under `sdk/`.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
 - License: Apache 2.0, provisional until the repository is made public.
@@ -55,3 +57,13 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - **One topic per commit.** Split mixed work into separate commits, and keep them separate when merging (rebase, not squash).
 - **No attribution lines:** no `Co-Authored-By`, no "Generated with" footers. Commits are authored by the owner alone. The hook refuses them.
 - **Never name the private applications that use this project.** List them, one per line, in `.git/forbidden-names`, a local file that is not committed, and the hook refuses any message that names them.
+
+## Plain Rust
+
+The maintainer reads this code to learn Rust:
+
+- Concrete types and plain functions. Generics, trait hierarchies and macros only where they remove real repetition.
+- Explicit types at public boundaries and wherever inference would hide what something is. Small modules. No `unsafe` outside what a system call needs.
+- Comments say why, and explain a construct a newcomer may not know the first time a file uses it.
+- Few dependencies with minimal features, and the same ones as the maintainer's other Rust projects where they fit.
+- Before finishing: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. While working: `cargo check`. Builds are capped at 4 parallel jobs in `.cargo/config.toml`.

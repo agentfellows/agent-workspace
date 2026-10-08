@@ -6,7 +6,7 @@ it. Template: [0000-template.md](0000-template.md).
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record decisions as ADRs, designs as RFCs | Accepted |
-| [0002](0002-go-as-implementation-language.md) | Go as the implementation language | Accepted |
+| [0002](0002-go-as-implementation-language.md) | Go as the implementation language | Superseded for new work by 0013 |
 | [0003](0003-charm-bubble-tea-for-the-tui.md) | Charm (Bubble Tea, Lip Gloss) for the TUI | Accepted |
 | [0004](0004-enforce-boundaries-outside-the-harness.md) | Enforce every boundary outside the harness | Accepted |
 | [0005](0005-docker-cli-sandbox-for-m0.md) | Docker, driven via its CLI, as the M0 sandbox | Accepted |
@@ -17,3 +17,4 @@ it. Template: [0000-template.md](0000-template.md).
 | [0010](0010-sandbox-interface-free-of-docker-assumptions.md) | Keep the sandbox interface free of Docker's assumptions | Proposed |
 | [0011](0011-price-table-shared-with-agent-top.md) | The price table is a copy of agent-top's | Accepted |
 | [0012](0012-sqlite-store.md) | Session ledgers in one SQLite database, behind a store interface | Accepted |
+| [0013](0013-rust-for-new-components.md) | Rust for new components, Go replaced one component at a time | Accepted |
