@@ -58,11 +58,11 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - **No attribution lines:** no `Co-Authored-By`, no "Generated with" footers. Commits are authored by the owner alone. The hook refuses them.
 - **Never name the private applications that use this project.** List them, one per line, in `.git/forbidden-names`, a local file that is not committed, and the hook refuses any message that names them.
 
-## Plain Rust
+## Idiomatic, plain Rust
 
 The maintainer reads this code to learn Rust:
 
-- Concrete types and plain functions. Generics, trait hierarchies and macros only where they remove real repetition.
+- Write idiomatic Rust, kept plain. Use the standard idioms freely: `Result` and `?`, enums with `match`, `Option`, iterators, derives, the standard traits, and a trait where callers must plug something in. Do not add our own generic abstractions, trait hierarchies or macros until a second real use needs them. When two forms are equally idiomatic, choose the clearer one.
 - Explicit types at public boundaries and wherever inference would hide what something is. Small modules. No `unsafe` outside what a system call needs.
 - Comments say why, and explain a construct a newcomer may not know the first time a file uses it.
 - Few dependencies with minimal features, and the same ones as the maintainer's other Rust projects where they fit.
