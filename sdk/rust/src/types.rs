@@ -1,0 +1,177 @@
+//! The service API's wire format, as the Go SDK's `types.go` defines it.
+//! Times are RFC 3339 text, as sent.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Session statuses.
+pub mod status {
+    /// Accepted, not yet running.
+    pub const CREATED: &str = "created";
+    pub const RUNNING: &str = "running";
+    /// The clock ran out; becomes final when it has ended.
+    pub const EXPIRED: &str = "expired";
+    pub const ENDED: &str = "ended";
+}
+
+/// Session outcomes, set when a session has ended.
+pub mod outcome {
+    /// The harness exited 0.
+    pub const COMPLETED: &str = "completed";
+    /// The harness exited non-zero.
+    pub const HARNESS_FAILED: &str = "harness_failed";
+    /// The gateway refused a request over budget.
+    pub const BUDGET_EXHAUSTED: &str = "budget_exhausted";
+    /// The duration ran out.
+    pub const EXPIRED: &str = "expired";
+    /// Revoked through the API.
+    pub const REVOKED: &str = "revoked";
+    /// The process running it was stopped.
+    pub const INTERRUPTED: &str = "interrupted";
+    /// The session could not be run.
+    pub const ERROR: &str = "error";
+}
+
+/// Error codes in error responses.
+pub mod code {
+    pub const UNAUTHORIZED: &str = "unauthorized";
+    pub const NOT_FOUND: &str = "not_found";
+    pub const INVALID: &str = "invalid_request";
+    pub const CONFLICT: &str = "conflict";
+    /// The idempotency key was used before for a different request.
+    pub const IDEMPOTENCY_KEY_REUSED: &str = "idempotency_key_reused";
+    pub const INTERNAL: &str = "internal";
+    pub const UNIMPLEMENTED: &str = "unimplemented";
+}
+
+/// Starts a headless session: the prompt goes in, the agent works alone
+/// under the manifest, and the session ends with an outcome.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct CreateSessionRequest {
+    /// The session manifest, as YAML or JSON text.
+    pub manifest: String,
+    /// The task. Required: the service runs headless sessions only.
+    pub prompt: String,
+    /// What the harness prints: text (the default), json or stream-json.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub output_format: String,
+    /// If set, makes the request safe to repeat: a later request with the
+    /// same key and the same content returns the session the first one
+    /// created. Sent as the Idempotency-Key header, not in the body.
+    #[serde(skip)]
+    pub idempotency_key: Option<String>,
+}
+
+/// A session's current state, derived from its record.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Session {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub mode: String,
+    pub status: String,
+    #[serde(default)]
+    pub outcome: String,
+    pub harness_exit_code: Option<i32>,
+    #[serde(default)]
+    pub error: String,
+    #[serde(default)]
+    pub workspace: String,
+    pub created_at: Option<String>,
+    pub started_at: Option<String>,
+    pub expires_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub totals: Totals,
+    #[serde(default)]
+    pub budget_exhausted: bool,
+    /// Manifest policies the sandbox could not enforce.
+    #[serde(default)]
+    pub unenforced: Vec<String>,
+    /// Set by `create_session` when the request repeated an earlier one with
+    /// the same idempotency key, and this is the session that one created.
+    #[serde(skip)]
+    pub replayed: bool,
+}
+
+impl Session {
+    /// Whether the session has finished. Its outcome is then set.
+    pub fn ended(&self) -> bool {
+        !self.outcome.is_empty()
+    }
+}
+
+/// What a session has used so far.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Totals {
+    pub requests: i64,
+    pub tokens: i64,
+    pub cost_usd: f64,
+}
+
+/// One entry in a session's record, written by Agent Workspace's trusted
+/// components.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Event {
+    pub seq: i64,
+    pub time: String,
+    pub session_id: String,
+    pub source: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The event's payload, if it has one.
+    #[serde(default)]
+    pub data: Option<Value>,
+}
+
+/// One page of a session's events.
+#[derive(Clone, Debug, Deserialize)]
+pub struct EventPage {
+    pub events: Vec<Event>,
+    /// The seq to pass as `after` for the next page. It equals the request's
+    /// `after` when there were no new events.
+    pub next: i64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SessionList {
+    pub sessions: Vec<Session>,
+}
+
+/// Every problem with a manifest at once.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ValidateResult {
+    pub ok: bool,
+    #[serde(default)]
+    pub errors: Vec<String>,
+}
+
+/// A named workspace that outlives sessions.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Workspace {
+    pub name: String,
+    pub in_use: bool,
+    pub sessions: i64,
+    #[serde(default)]
+    pub last_session: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+    #[serde(default)]
+    pub repository: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WorkspaceList {
+    pub workspaces: Vec<Workspace>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ErrorBody {
+    pub error: ErrorDetail,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ErrorDetail {
+    pub code: String,
+    pub message: String,
+}
