@@ -1,4 +1,4 @@
-.PHONY: build test vet image edge-image aw-tool prices clean
+.PHONY: build test vet image edge-image aw-tool image-apple prices clean
 
 build:
 	go build -o bin/aw ./cmd/aw
@@ -23,6 +23,17 @@ edge-image:
 # aw-tool goes into every sandbox image, built for the Docker server's platform.
 aw-tool:
 	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version --format '{{.Server.Arch}}') go build -trimpath -ldflags='-s -w' -o images/shared/aw-tool ./cmd/aw-tool
+
+# The same images in Apple's image store, for --sandbox=apple (macOS 26 on
+# Apple silicon), built by Apple's own builder: its store is apart from
+# Docker's, and Docker is not needed.
+image-apple:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o images/edge/aw ./cmd/aw
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o images/shared/aw-tool ./cmd/aw-tool
+	container build -t agent-workspace/edge:latest images/edge
+	container build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
+	container build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
+	container build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
 
 # The price table is a copy of agent-top's. Refresh it from a checkout beside this one.
 AGENT_TOP ?= ../agent-top
