@@ -34,8 +34,8 @@ Applications are built on the public API; nothing application-specific lives her
 | Component | Job | Status |
 |---|---|---|
 | **Manifest** | Declarative description of a session: workspace, agents, budget, network, tools | Built |
-| **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker) |
-| **Edge** | The sandbox's only way out: forwards model calls to the gateway and lets through only the hosts the manifest allows | Built (Docker), [RFC 0006](docs/rfcs/0006-sandbox-network-policy.md) |
+| **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker; Apple containers on macOS 26, [RFC 0016](docs/rfcs/0016-apple-container-sandbox.md)) |
+| **Edge** | The sandbox's only way out: forwards model calls to the gateway and lets through only the hosts the manifest allows | Built (Docker, Apple containers), [RFC 0006](docs/rfcs/0006-sandbox-network-policy.md) |
 | **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
 | **Ledger** | Append-only record of everything that happened in a session | Built (SQLite, [ADR 0012](docs/decisions/0012-sqlite-store.md)) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
@@ -51,7 +51,7 @@ Every limit is enforced outside the agent, never by asking it nicely
 
 ## Try it locally
 
-Requirements: Go 1.23+, Docker (optional with `--sandbox=none`), an Anthropic API key.
+Requirements: Go 1.23+, Docker or, on macOS 26 with Apple silicon, Apple's container tool (neither with `--sandbox=none`), an Anthropic API key.
 
 ```sh
 make build                     # → bin/aw
@@ -63,6 +63,11 @@ export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters t
 ./bin/aw manifest validate examples/manifests/hello.yaml
 ./bin/aw run -f examples/manifests/hello.yaml --sandbox=none   # quickest: no Docker, no isolation
 ./bin/aw run -f examples/manifests/hello.yaml                  # Docker sandbox
+
+# on macOS 26 with Apple silicon, without Docker: Apple containers (RFC 0016)
+brew install container && container system start
+make image-apple                                               # the same images, in Apple's store
+./bin/aw run -f examples/manifests/hello.yaml --sandbox=apple
 ./bin/aw watch <ID>            # in another terminal: timer, budget, live events
 
 # headless: no terminal, a prompt in, a result out (RFC 0008)
@@ -109,7 +114,7 @@ internal/
   manifest/             session manifest schema + validation       (RFC 0001)
   ledger/               append-only event log                      (RFC 0002)
   gateway/              model proxy: key swap, metering, budgets   (RFC 0003)
-  sandbox/              workspace isolation: docker, none          (ADR 0005)
+  sandbox/              workspace isolation: docker, apple, none   (ADR 0005, RFC 0016)
   edge/                 the sandbox's only way out to the network  (RFC 0006)
   workspace/            workspaces that outlive a session          (RFC 0009)
   session/              lifecycle orchestration (M0 control plane)

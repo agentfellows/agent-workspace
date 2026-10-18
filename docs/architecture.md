@@ -160,7 +160,7 @@ from it; nothing keeps a second copy of state.
 | Control plane | In-process in `aw run`, or the `aw serve` service for headless sessions ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1) | Tenants, joining and TLS (M1 to M3) |
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
-| Sandbox | Docker via CLI, with an internal network and an edge per session | Firecracker microVM or a hosted sandbox provider |
+| Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |
 | Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
 | Tenants | Single owner, local | Tenants, API keys, webhooks, server and embed SDKs (M3, [RFC 0004](rfcs/0004-platform-api-and-sdks.md)) |
