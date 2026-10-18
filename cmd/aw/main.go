@@ -135,7 +135,7 @@ func home() string {
 func runCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	file := fs.String("f", "", "session manifest (required)")
-	sb := fs.String("sandbox", "docker", "sandbox provider: docker | none (no isolation, for local experiments)")
+	sb := fs.String("sandbox", "docker", "sandbox provider: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
 	harness := fs.String("harness", "", "harness to launch (default: first in manifest)")
 	addr := fs.String("gateway-addr", "127.0.0.1:0", "gateway listen address on the host")
 	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
@@ -451,7 +451,7 @@ func manifestCmd(args []string) error {
 func serveCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
-	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | none (no isolation, for local experiments)")
+	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
 	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
 	fs.Parse(args)

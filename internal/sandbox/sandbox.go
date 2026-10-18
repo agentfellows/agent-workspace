@@ -1,7 +1,8 @@
 // Package sandbox provisions the isolated workspace a participant's harness
-// runs in. M0 ships a Docker implementation driven through the docker CLI and
-// an unisolated "none" implementation for local experiments.
-// See docs/decisions/0005-docker-cli-sandbox-for-m0.md.
+// runs in: Docker driven through the docker CLI, Apple's containers driven
+// through the container CLI on macOS 26, and an unisolated "none" for local
+// experiments. See docs/decisions/0005-docker-cli-sandbox-for-m0.md and
+// docs/rfcs/0016-apple-container-sandbox.md.
 package sandbox
 
 import (
@@ -75,9 +76,11 @@ func New(name string) (Provider, error) {
 	switch name {
 	case "docker":
 		return Docker{}, nil
+	case "apple":
+		return Apple{}, nil
 	case "none":
 		return None{}, nil
 	default:
-		return nil, fmt.Errorf("unknown sandbox %q (want docker or none)", name)
+		return nil, fmt.Errorf("unknown sandbox %q (want docker, apple or none)", name)
 	}
 }
