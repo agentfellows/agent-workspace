@@ -108,7 +108,7 @@
     <div class="diagram">
     <svg viewBox="0 0 780 420" role="img" aria-labelledby="d-title d-desc">
       <title id="d-title">Sandbox providers behind one interface</title>
-      <desc id="d-desc">agent-workspace, with its gateway, edge and ledger, calls one sandbox provider interface. Behind it: none and Docker containers are built; Apple containers are next; Firecracker microVMs, gVisor and hosted sandboxes come later.</desc>
+      <desc id="d-desc">agent-workspace, with its gateway, edge and ledger, calls one sandbox provider interface. Behind it: none, Docker containers and Apple containers are built; Firecracker microVMs, gVisor and hosted sandboxes come later.</desc>
       <defs>
         <marker id="d-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" class="d-arrow"/>
@@ -147,10 +147,10 @@
       <text x="240" y="258" text-anchor="middle" class="d-s">container</text>
       <text x="240" y="284" text-anchor="middle" class="d-ok">built</text>
 
-      <rect x="320" y="216" width="140" height="78" rx="4" class="d-next"/>
+      <rect x="320" y="216" width="140" height="78" rx="4" class="d-built"/>
       <text x="390" y="240" text-anchor="middle" class="d-b">Apple</text>
       <text x="390" y="258" text-anchor="middle" class="d-s">microVM on a Mac</text>
-      <text x="390" y="284" text-anchor="middle" class="d-nx">next</text>
+      <text x="390" y="284" text-anchor="middle" class="d-ok">built · macOS 26</text>
 
       <rect x="470" y="216" width="140" height="78" rx="4" class="d-later"/>
       <text x="540" y="240" text-anchor="middle" class="d-b">Firecracker</text>
@@ -173,7 +173,7 @@
       <text x="20" y="408" class="d-s">The gateway, the edge and the ledger stay the same for every provider.</text>
     </svg>
     </div>
-    <figcaption>Green is built, orange is next, dashed is later.</figcaption>
+    <figcaption>Green is built, dashed is later.</figcaption>
   </figure>
 
   <div class="table">
@@ -181,7 +181,7 @@
     <tr><th>Provider</th><th>What isolates the agent</th><th>Runs on</th><th>Status</th></tr>
     <tr><td><strong>none</strong></td><td class="muted">Nothing but a working folder; the key still stays in the gateway</td><td class="muted">any machine</td><td class="yes">built, for experiments</td></tr>
     <tr><td><strong>Docker</strong></td><td class="muted">A container per session, with an edge container as its only way out</td><td class="muted">Linux, or Docker Desktop</td><td class="yes">built, tested</td></tr>
-    <tr><td><strong>Apple containers</strong></td><td class="muted">A lightweight VM per container, from macOS's own Virtualization framework</td><td class="muted">Apple silicon, macOS 26</td><td class="next">next</td></tr>
+    <tr><td><strong>Apple containers</strong></td><td class="muted">A lightweight VM per container, from macOS's own Virtualization framework, its kernel told to send only to its edge</td><td class="muted">Apple silicon, macOS 26</td><td class="yes">built, tested</td></tr>
     <tr><td><strong>Firecracker, or Kata Containers</strong></td><td class="muted">A microVM with its own kernel, started in a fraction of a second</td><td class="muted">Linux with KVM</td><td class="later">later</td></tr>
     <tr><td><strong>gVisor</strong></td><td class="muted">A user-space kernel between the container and the host</td><td class="muted">Linux</td><td class="later">later</td></tr>
     <tr><td><strong>A hosted sandbox</strong></td><td class="muted">Someone else's isolated machines, reached over their API</td><td class="muted">their cloud</td><td class="later">later</td></tr>
@@ -202,7 +202,7 @@
     <tr><td>Tool services: your application's tools and MCP servers, called through the gateway</td><td class="yes">built, tested</td></tr>
     <tr><td><code>aw serve</code>, a service API, with Go and Rust SDKs</td><td class="yes">built, tested</td></tr>
     <tr><td>The <code>aw</code> command line, and a terminal view to watch a session live</td><td class="yes">built</td></tr>
-    <tr><td>Sandbox providers beyond Docker, starting with Apple containers</td><td class="next">next</td></tr>
+    <tr><td>A sandbox in Apple's containers on macOS 26, no Docker needed</td><td class="yes">built, tested</td></tr>
     <tr><td>Remote joining and live observers, a public multi-tenant API, webhooks, a first tagged release</td><td class="later">not yet</td></tr>
   </table>
   </div>
