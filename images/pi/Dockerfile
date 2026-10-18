@@ -2,7 +2,7 @@
 FROM node:22-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g @mariozechner/pi-coding-agent@0.73.1
