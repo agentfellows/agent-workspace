@@ -44,6 +44,27 @@ Apple's containers have no names for each other unless the owner creates a DNS d
 
 On 2026-10-19 a headless session with pi and a local model, `aw run --sandbox=apple`, wrote a file in its workspace and ended; its ledger has no `policy.unenforced`, and no container or network was left.
 
+## Measured against Docker
+
+`AW_BENCH=docker,apple go test ./internal/sandbox -run TestCompareProviders -v` times the same steps in each provider, through the same code sessions use, with the providers taking turns each round. On 2026-10-19, on the maintainer's Mac (Apple silicon, macOS 26.5.1, Docker Desktop 29.7.2 with about ten other containers running), 5 rounds with the pi image, medians, lowest to highest in brackets:
+
+| Step | Docker | Apple |
+|---|---|---|
+| Start a sandbox: network, edge, sandbox | 0.28 s (0.26 to 0.38) | 1.67 s (1.57 to 1.74) |
+| Run a command in it, median of 20 | 37 ms (35 to 40) | 61 ms (52 to 63) |
+| A call through the edge to the gateway, mean of 20 | 3.4 ms (3.2 to 4.9) | 5.1 ms (4.9 to 6.0) |
+| Write 200 MB to the workspace | 0.12 s (0.09 to 0.12) | 0.17 s (0.15 to 0.23) |
+| Write 200 MB inside the sandbox | 0.07 s (0.05 to 0.13) | 0.11 s (0.09 to 0.12) |
+| Create 5,000 small files in the workspace | 0.93 s (0.91 to 1.01) | 1.28 s (0.90 to 1.52) |
+| CPU work in Node | 0.31 s (0.30 to 0.34) | 0.31 s (0.30 to 0.34) |
+| Remove the sandbox | 0.37 s (0.34 to 0.43) | 0.53 s (0.45 to 3.52) |
+| Memory of the session, idle | 9 MB (7 to 17) | 1,013 MB (990 to 1,016) |
+| Memory of the session, after the work | 22 MB (20 to 36) | 1,883 MB (1,560 to 2,035) |
+
+Docker Desktop's shared VM held about 4,750 MB the whole time, sessions or not; Apple's tool holds no VM between sessions.
+
+Apple costs about 1.4 s more to start a session, 24 ms more per command and 2 ms more per model call; compute is the same and file work close. The memory figures count differently: for Docker, what Docker counts for the session's two containers inside its always-running VM; for Apple, the resident memory of the session's two VMs, their kernels and file cache included. With one or two sessions at a time Apple uses less memory in all; from about four at once, Docker's shared VM costs less. In return each Apple session has a kernel of its own.
+
 ## Choices
 
 - **Go, not Rust.** [ADR 0013](../decisions/0013-rust-for-new-components.md) writes new components in Rust. A provider is not a component: it is an implementation of `sandbox.Provider`, called in process by the session code, which is Go.
