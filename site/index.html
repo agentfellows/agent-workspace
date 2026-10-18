@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-workspace: hand someone an AI agent, under your rules</title>
+<meta name="description" content="Run an AI agent in a sandbox you choose: your key stays outside it, its budget and clock are enforced, its network is yours to allow, and every step is recorded. One interface, many sandbox providers. Open source.">
+<style>
+  /* The same look as agent-post's page: monochrome surfaces, hairline
+     borders, one accent, one monospaced type. Light by default, dark when
+     the system asks. No external fonts or scripts. */
+  :root {
+    --bg: #ffffff; --surface: #fafafa; --border: #e6e6e6; --fg: #0a0a0a;
+    --muted: #666666; --faint: #767676; --accent: #ff5a1f; --ok: #18794e;
+    --font: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0a0a0a; --surface: #111111; --border: #262626; --fg: #ededed;
+            --muted: #a1a1a1; --faint: #808080; --ok: #3dd68c; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.6 var(--font);
+         -webkit-font-smoothing: antialiased; }
+  main { max-width: 820px; margin: 0 auto; padding: 64px 24px 96px; }
+  header { margin-bottom: 56px; }
+  .name { font-weight: 700; }
+  .name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px;
+                  background: var(--accent); border-radius: 50%; vertical-align: 1px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 20px 0 12px; letter-spacing: -0.02em; }
+  h2 { font-size: 15px; margin: 56px 0 14px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--muted); font-size: 15px; max-width: 640px; }
+  .status { display: inline-block; margin-top: 20px; padding: 3px 10px; border: 1px solid var(--border);
+            border-radius: 4px; color: var(--muted); }
+  ol, ul { padding-left: 20px; margin: 0; }
+  li { margin-bottom: 8px; }
+  li strong { color: var(--fg); }
+  .muted { color: var(--muted); }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 16px;
+        overflow-x: auto; margin: 0 0 12px; font: 13px/1.55 var(--font); }
+  .table { overflow-x: auto; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--border); border-radius: 4px; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 400; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  .yes { color: var(--ok); white-space: nowrap; }
+  .next { color: var(--accent); white-space: nowrap; }
+  .later { color: var(--faint); white-space: nowrap; }
+  a { color: inherit; text-underline-offset: 3px; }
+  figure { margin: 0 0 12px; padding: 16px; background: var(--surface); border: 1px solid var(--border);
+           border-radius: 4px; }
+  /* On a narrow screen the diagram keeps a readable size and scrolls
+     sideways inside its frame; the page itself does not. */
+  .diagram { overflow-x: auto; }
+  figure svg { display: block; width: 100%; min-width: 640px; height: auto; }
+  figcaption { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  /* The diagram draws with the page's own colours, so it follows the theme. */
+  .d-box { fill: var(--bg); stroke: var(--border); }
+  .d-core { fill: var(--bg); stroke: var(--fg); }
+  .d-built { fill: var(--bg); stroke: var(--ok); }
+  .d-next { fill: var(--bg); stroke: var(--accent); }
+  .d-later { fill: var(--bg); stroke: var(--faint); stroke-dasharray: 4 3; }
+  .d-line { stroke: var(--muted); fill: none; }
+  .d-arrow { fill: var(--muted); }
+  .d-t { fill: var(--fg); font: 13px var(--font); }
+  .d-b { fill: var(--fg); font: 700 13px var(--font); }
+  .d-s { fill: var(--muted); font: 11px var(--font); }
+  .d-ok { fill: var(--ok); font: 11px var(--font); }
+  .d-nx { fill: var(--accent); font: 11px var(--font); }
+  .d-lt { fill: var(--faint); font: 11px var(--font); }
+  footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--faint); }
+  @media (max-width: 560px) { main { padding: 40px 16px 64px; } h1 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="name">agent-workspace</div>
+    <h1>Hand someone an AI agent, under your rules.</h1>
+    <p class="lede">Describe a workspace: the code, the agent, a time limit, a budget and what it may reach. agent-workspace runs it in a sandbox you choose, keeps your model key outside it, enforces every limit from outside the agent, and records every step. The same session runs on your laptop, your server or a hosted sandbox: only the sandbox provider changes.</p>
+    <span class="status">Early development: usable, tested, not yet released. The API may change before the first tagged version.</span>
+  </header>
+
+  <h2>The problem</h2>
+  <p class="muted">You want a person, a team or your own application to use an AI coding agent. Handing it over directly goes wrong in three ways:</p>
+  <ol>
+    <li><strong>The key leaks.</strong> <span class="muted">The agent needs your model API key, so whoever holds the agent holds the key, and its spending has no ceiling.</span></li>
+    <li><strong>The agent reaches too far.</strong> <span class="muted">It runs on someone's machine with their files, their credentials and the whole internet within reach.</span></li>
+    <li><strong>Nobody knows what happened.</strong> <span class="muted">The session ends and what remains is a result, not a record of how it was reached.</span></li>
+  </ol>
+  <p class="muted" style="margin-top: 12px">Asking the agent to behave is not a control. Every limit here is enforced outside it.</p>
+
+  <h2>How it works</h2>
+<pre>
+ your application ──API──► agent-workspace ──► sandbox + agent ◄── participant
+                                 │                    │
+                                 ├── gateway: your key stays here; every model call metered and capped
+                                 ├── edge:    the sandbox's only way out; only the hosts you allow
+                                 ├── ledger:  every step recorded, for replay and review
+                                 └── sandbox provider: where the sandbox runs, behind one interface
+</pre>
+  <p class="muted">A session is a manifest: a workspace, an agent harness (Claude Code, OpenCode or pi), a budget in tokens or dollars, a duration and a network policy. agent-workspace prepares the workspace, starts the sandbox through its provider, and points the agent at the gateway, which swaps in your key outside the sandbox. When the budget or the clock runs out, the session ends, whatever the agent thinks.</p>
+
+  <h2>One interface, many sandbox providers</h2>
+  <p class="muted">Where an agent runs is a choice, not a rewrite. Every provider implements the same small interface: create a sandbox for a session, run in it, remove it, and report which policies it actually enforces. A session's manifest does not change when the provider does.</p>
+  <figure>
+    <div class="diagram">
+    <svg viewBox="0 0 780 420" role="img" aria-labelledby="d-title d-desc">
+      <title id="d-title">Sandbox providers behind one interface</title>
+      <desc id="d-desc">agent-workspace, with its gateway, edge and ledger, calls one sandbox provider interface. Behind it: none and Docker containers are built; Apple containers are next; Firecracker microVMs, gVisor and hosted sandboxes come later.</desc>
+      <defs>
+        <marker id="d-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" class="d-arrow"/>
+        </marker>
+      </defs>
+
+      <!-- The application and agent-workspace -->
+      <rect x="20" y="20" width="170" height="56" rx="4" class="d-box"/>
+      <text x="105" y="44" text-anchor="middle" class="d-t">your application</text>
+      <text x="105" y="62" text-anchor="middle" class="d-s">a manifest, over the API</text>
+      <path d="M190 48 H258" class="d-line" marker-end="url(#d-head)"/>
+
+      <rect x="260" y="10" width="500" height="76" rx="4" class="d-core"/>
+      <text x="280" y="36" class="d-b">agent-workspace</text>
+      <text x="280" y="60" class="d-s">gateway: key, metering, budget</text>
+      <text x="530" y="60" class="d-s">ledger: every step</text>
+      <text x="280" y="76" class="d-s">edge: allowed hosts only</text>
+      <text x="530" y="76" class="d-s">workspaces that persist</text>
+
+      <!-- The interface -->
+      <path d="M510 86 V128" class="d-line" marker-end="url(#d-head)"/>
+      <rect x="200" y="130" width="560" height="44" rx="4" class="d-core"/>
+      <text x="480" y="150" text-anchor="middle" class="d-b">sandbox provider interface</text>
+      <text x="480" y="166" text-anchor="middle" class="d-s">create · run · remove · report what it enforces</text>
+
+      <!-- Branches -->
+      <path d="M480 174 V196 M90 196 H700 M90 196 V214 M240 196 V214 M390 196 V214 M540 196 V214 M700 196 V214" class="d-line"/>
+
+      <rect x="20" y="216" width="140" height="78" rx="4" class="d-built"/>
+      <text x="90" y="240" text-anchor="middle" class="d-b">none</text>
+      <text x="90" y="258" text-anchor="middle" class="d-s">a plain process</text>
+      <text x="90" y="284" text-anchor="middle" class="d-ok">built · experiments</text>
+
+      <rect x="170" y="216" width="140" height="78" rx="4" class="d-built"/>
+      <text x="240" y="240" text-anchor="middle" class="d-b">Docker</text>
+      <text x="240" y="258" text-anchor="middle" class="d-s">container</text>
+      <text x="240" y="284" text-anchor="middle" class="d-ok">built</text>
+
+      <rect x="320" y="216" width="140" height="78" rx="4" class="d-next"/>
+      <text x="390" y="240" text-anchor="middle" class="d-b">Apple</text>
+      <text x="390" y="258" text-anchor="middle" class="d-s">microVM on a Mac</text>
+      <text x="390" y="284" text-anchor="middle" class="d-nx">next</text>
+
+      <rect x="470" y="216" width="140" height="78" rx="4" class="d-later"/>
+      <text x="540" y="240" text-anchor="middle" class="d-b">Firecracker</text>
+      <text x="540" y="258" text-anchor="middle" class="d-s">microVM on Linux</text>
+      <text x="540" y="284" text-anchor="middle" class="d-lt">later</text>
+
+      <rect x="620" y="216" width="140" height="78" rx="4" class="d-later"/>
+      <text x="690" y="240" text-anchor="middle" class="d-b">hosted</text>
+      <text x="690" y="258" text-anchor="middle" class="d-s">a sandbox service</text>
+      <text x="690" y="284" text-anchor="middle" class="d-lt">later</text>
+
+      <!-- Isolation scale -->
+      <path d="M20 340 H760" class="d-line" marker-end="url(#d-head)"/>
+      <text x="20" y="328" class="d-s">less isolation</text>
+      <text x="760" y="328" text-anchor="end" class="d-s">more isolation</text>
+      <text x="20" y="364" class="d-s">process: shares everything</text>
+      <text x="20" y="382" class="d-s">container: shares the host's kernel</text>
+      <text x="400" y="364" class="d-s">microVM: its own kernel, in a small VM</text>
+      <text x="400" y="382" class="d-s">hosted: not on your machines at all</text>
+      <text x="20" y="408" class="d-s">The gateway, the edge and the ledger stay the same for every provider.</text>
+    </svg>
+    </div>
+    <figcaption>Green is built, orange is next, dashed is later.</figcaption>
+  </figure>
+
+  <div class="table">
+  <table>
+    <tr><th>Provider</th><th>What isolates the agent</th><th>Runs on</th><th>Status</th></tr>
+    <tr><td><strong>none</strong></td><td class="muted">Nothing but a working folder; the key still stays in the gateway</td><td class="muted">any machine</td><td class="yes">built, for experiments</td></tr>
+    <tr><td><strong>Docker</strong></td><td class="muted">A container per session, with an edge container as its only way out</td><td class="muted">Linux, or Docker Desktop</td><td class="yes">built, tested</td></tr>
+    <tr><td><strong>Apple containers</strong></td><td class="muted">A lightweight VM per container, from macOS's own Virtualization framework</td><td class="muted">Apple silicon, macOS 26</td><td class="next">next</td></tr>
+    <tr><td><strong>Firecracker, or Kata Containers</strong></td><td class="muted">A microVM with its own kernel, started in a fraction of a second</td><td class="muted">Linux with KVM</td><td class="later">later</td></tr>
+    <tr><td><strong>gVisor</strong></td><td class="muted">A user-space kernel between the container and the host</td><td class="muted">Linux</td><td class="later">later</td></tr>
+    <tr><td><strong>A hosted sandbox</strong></td><td class="muted">Someone else's isolated machines, reached over their API</td><td class="muted">their cloud</td><td class="later">later</td></tr>
+  </table>
+  </div>
+  <p class="muted">A provider reports what it enforces: the filesystem kept to the workspace, network egress denied but for the edge, and credentials kept out. A policy the provider cannot enforce is never dropped silently: it is recorded in the session's ledger as not enforced, and an agent that acts without asking is refused a sandbox that does not isolate its files.</p>
+
+  <h2>What exists today</h2>
+  <div class="table">
+  <table>
+    <tr><th>Feature</th><th>Status</th></tr>
+    <tr><td>Session manifests: workspace, agent, budget, duration, network, tools</td><td class="yes">built, tested</td></tr>
+    <tr><td>Model gateway: your key swapped in outside the sandbox, every call metered, budget and expiry enforced</td><td class="yes">built, tested</td></tr>
+    <tr><td>The edge: egress denied except the hosts the manifest allows</td><td class="yes">built, tested</td></tr>
+    <tr><td>An append-only ledger of every session, on SQLite</td><td class="yes">built, tested</td></tr>
+    <tr><td>Headless sessions with Claude Code, OpenCode or pi: a prompt in, output and an outcome out</td><td class="yes">built, tested</td></tr>
+    <tr><td>Workspaces that keep their files between sessions</td><td class="yes">built, tested</td></tr>
+    <tr><td>Tool services: your application's tools and MCP servers, called through the gateway</td><td class="yes">built, tested</td></tr>
+    <tr><td><code>aw serve</code>, a service API, with Go and Rust SDKs</td><td class="yes">built, tested</td></tr>
+    <tr><td>The <code>aw</code> command line, and a terminal view to watch a session live</td><td class="yes">built</td></tr>
+    <tr><td>Sandbox providers beyond Docker, starting with Apple containers</td><td class="next">next</td></tr>
+    <tr><td>Remote joining and live observers, a public multi-tenant API, webhooks, a first tagged release</td><td class="later">not yet</td></tr>
+  </table>
+  </div>
+
+  <h2>What it is for</h2>
+  <ul>
+    <li><strong>Assessments.</strong> <span class="muted">Every candidate gets the same agent, the same tools and the same budget, and you get the full record.</span></li>
+    <li><strong>Courses and workshops.</strong> <span class="muted">Each student gets an agent with a budget, and no one gets a key.</span></li>
+    <li><strong>Rollouts inside a company.</strong> <span class="muted">Teams use agents without API keys being handed around.</span></li>
+    <li><strong>Agents that run on their own.</strong> <span class="muted">Your application starts headless sessions, gives them its tools, and reads back what they did.</span></li>
+  </ul>
+
+  <h2>Try it</h2>
+<pre>
+git clone https://github.com/kannandreams/agent-workspace && cd agent-workspace
+make build                                         # bin/aw
+make image                                         # the agent images and the edge, with Docker
+
+export AW_UPSTREAM_API_KEY=sk-ant-...              # stays in the gateway; never enters the sandbox
+./bin/aw run -f examples/manifests/hello.yaml --sandbox=none   # quickest: no Docker, no isolation
+./bin/aw run -f examples/manifests/hello.yaml                  # in a Docker sandbox
+./bin/aw watch &lt;ID&gt;                                 # in another terminal: timer, budget, events
+
+./bin/aw run -f examples/manifests/headless.yaml --prompt "List the files here and describe them"
+</pre>
+
+  <h2>What it is not</h2>
+  <ul>
+    <li><strong>Not an agent.</strong> <span class="muted">It runs the agents that exist, such as Claude Code, under your rules.</span></li>
+    <li><strong>Not a sandbox of its own.</strong> <span class="muted">It drives the isolation others build, containers and VMs, and says plainly what each one enforces.</span></li>
+    <li><strong>Not a model provider.</strong> <span class="muted">Calls go to Anthropic's API or any service that speaks it, including a model on your own machine.</span></li>
+    <li><strong>Not tied to your application.</strong> <span class="muted">Everything is reached through its public API; nothing particular to one application lives in it.</span></li>
+  </ul>
+
+  <h2>Read more</h2>
+  <ul>
+    <li><a href="https://github.com/kannandreams/agent-workspace/blob/main/docs/architecture.md">The architecture</a>: components, lifecycle, trust model</li>
+    <li><a href="https://github.com/kannandreams/agent-workspace/blob/main/docs/technical-flows.md">Technical flows</a>, end to end</li>
+    <li><a href="https://github.com/kannandreams/agent-workspace/tree/main/docs/decisions">Decisions</a> and <a href="https://github.com/kannandreams/agent-workspace/tree/main/docs/rfcs">RFCs</a></li>
+  </ul>
+
+  <footer>agent-workspace is open source under the Apache License 2.0.</footer>
+</main>
+</body>
+</html>
