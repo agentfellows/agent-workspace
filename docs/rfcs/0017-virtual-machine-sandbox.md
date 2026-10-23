@@ -1,6 +1,6 @@
 # RFC 0017: A virtual machine of our own, with nothing else to install
 
-- **Status:** Draft
+- **Status:** Accepted · not started
 - **Created:** 2026-10-23
 - **Component:** `internal/sandbox`, `internal/edge`, `cmd/aw-vm` (new, Rust), `images/vm` (new)
 - **Related:** [RFC 0016](0016-apple-container-sandbox.md) (a sandbox in Apple's containers), [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md), [ADR 0013](../decisions/0013-rust-for-new-components.md)
@@ -38,7 +38,7 @@ An application that hands agent-workspace to people on their own Macs wants none
 
 - **`aw-vm`** is a new Rust program ([ADR 0013](../decisions/0013-rust-for-new-components.md)) that owns one VM: it starts it, runs commands in it, and stops it. It calls the framework through the `objc2-virtualization` crate. The Go provider drives it over a Unix socket, as the Docker and Apple providers drive their command line tools.
 - **Why a separate program:** macOS lets a program start VMs only if it is signed with the entitlement `com.apple.security.virtualization`. Keeping that on a small program, not on `aw`, gives the permission to the least code. A crash in a VM never takes `aw` down.
-- **Signing:** `make aw-vm` signs it ad hoc (`codesign -s -`) with the entitlement. Step 1 checks first that macOS accepts this with no paid Apple developer membership. If it does not, the provider still works for developers who sign it themselves, and packaging waits for a signed release.
+- **Signing:** `make aw-vm` signs it ad hoc (`codesign -s -`) with the entitlement. Step 1 checks first that macOS accepts this with no paid Apple developer membership. If it does not, the provider still works on a developer's own Mac, signed there, and packaging for others waits for a signed release (maintainer, 2026-10-23).
 
 ### 2. What the VM boots
 
@@ -106,12 +106,12 @@ Each step ends with a check, not a date.
 4. **The allow list during a session.** Exit: a test adds a host mid-session and reaches it, removes it and is refused, for the Docker, Apple and vm providers, with `network.policy_changed` in the ledger.
 5. **Measured.** `TestCompareProviders` runs Docker, Apple and vm. Exit: the table in this RFC, as RFC 0016 has, including memory per session.
 
-## Open questions
+## Decided, and left to the steps
 
-- The provider's name: `vm` (Linux could later use Firecracker under the same name) or `apple-vm`.
-- Whether ad-hoc signing is enough for the entitlement on a Mac that did not build `aw-vm` (step 1).
-- The root filesystem: a shared folder or a disk image (step 2).
-- Intel Macs: the framework supports them, but the images are built for Apple silicon first.
+- **The name is `vm`** (maintainer, 2026-10-23), so a Linux provider can use it later with Firecracker.
+- **Signing:** built and tested on the maintainer's own Mac for now. If ad-hoc signing is not enough for a Mac that did not build `aw-vm` (step 1), packaging for others waits for a paid Apple developer membership (maintainer, 2026-10-23).
+- **The root filesystem,** a shared folder or a disk image, is decided by measurement in step 2.
+- **Intel Macs:** the framework supports them, but the images are built for Apple silicon first.
 
 ## Implementation status
 
