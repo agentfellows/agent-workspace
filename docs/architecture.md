@@ -112,6 +112,7 @@ aw run -f m.yaml [--prompt "..."]
   ├─ exec harness: attached to the owner's terminal, or headless with the prompt on stdin
   │                                              ─► harness.started {mode, argv, permissions}
   │     ↳ every model call:  model.request → budget.consumed [→ budget.exhausted]
+  │     ↳ upstream refused or unreachable: model.failed {model, status, message}
   │     ↳ after budget/expiry: gateway.rejected
   │     ↳ other traffic, through the edge:  network.allowed / network.blocked
   │     ↳ at expires_at:     session.expired, sandbox destroyed (kills the harness)

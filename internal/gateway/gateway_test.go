@@ -15,8 +15,9 @@ import (
 )
 
 type memLedger struct {
-	mu  sync.Mutex
-	evs []ledger.Event
+	mu   sync.Mutex
+	evs  []ledger.Event
+	data []any
 }
 
 func (m *memLedger) Append(src, typ string, data any) (ledger.Event, error) {
@@ -24,7 +25,20 @@ func (m *memLedger) Append(src, typ string, data any) (ledger.Event, error) {
 	defer m.mu.Unlock()
 	ev := ledger.Event{Seq: int64(len(m.evs) + 1), Source: src, Type: typ}
 	m.evs = append(m.evs, ev)
+	m.data = append(m.data, data)
 	return ev, nil
+}
+
+// last is the data of the latest event of a type.
+func (m *memLedger) last(typ string) any {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := len(m.evs) - 1; i >= 0; i-- {
+		if m.evs[i].Type == typ {
+			return m.data[i]
+		}
+	}
+	return nil
 }
 
 func (m *memLedger) types() []string {
@@ -328,5 +342,38 @@ func TestToolCallsStopWithTheClock(t *testing.T) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != 403 {
 		t.Fatalf("after expiry: %v %v", resp.StatusCode, err)
+	}
+}
+
+// A model call the upstream refuses, or cannot be reached for, is
+// recorded with its reason, and the harness still gets the error.
+func TestFailedModelCallsAreRecorded(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"error":{"message":"model \"qwen2.5:7b\" not found","type":"not_found"}}`)
+	}))
+	t.Cleanup(up.Close)
+	u, _ := url.Parse(up.URL)
+	led := &memLedger{}
+	gw := httptest.NewServer(New(Config{Upstream: u, UpstreamKey: "k", SessionToken: "aw-session", Ledger: led}))
+	t.Cleanup(gw.Close)
+	code, body := post(t, gw, "", "aw-session")
+	if code != http.StatusNotFound || !strings.Contains(body, "not found") {
+		t.Fatalf("the harness got code=%d body=%q", code, body)
+	}
+	f, ok := led.last(ledger.ModelFailed).(Failed)
+	if !ok || f.Status != 404 || f.Message != `model "qwen2.5:7b" not found` || f.Model != "claude-sonnet-5" {
+		t.Fatalf("model.failed = %+v (events %v)", f, led.types())
+	}
+
+	// An upstream that is not running.
+	up.Close()
+	if code, _ := post(t, gw, "", "aw-session"); code != http.StatusBadGateway {
+		t.Fatalf("code=%d", code)
+	}
+	f, _ = led.last(ledger.ModelFailed).(Failed)
+	if f.Status != http.StatusBadGateway || !strings.Contains(f.Message, "upstream error") {
+		t.Fatalf("model.failed = %+v", f)
 	}
 }

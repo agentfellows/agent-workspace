@@ -29,6 +29,7 @@ const (
 	HarnessExited     = "harness.exited"
 	ModelRequest      = "model.request"
 	ModelResponse     = "model.response"
+	ModelFailed       = "model.failed"
 	BudgetConsumed    = "budget.consumed"
 	BudgetExhausted   = "budget.exhausted"
 	GatewayRejected   = "gateway.rejected"

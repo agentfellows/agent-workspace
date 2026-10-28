@@ -130,10 +130,48 @@ func New(cfg Config) *Gateway {
 		ModifyResponse: g.modifyResponse,
 		FlushInterval:  -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			writeError(w, http.StatusBadGateway, "api_error", "agent-workspace gateway: upstream error: "+err.Error())
+			msg := "agent-workspace gateway: upstream error: " + err.Error()
+			info, _ := r.Context().Value(ctxKey{}).(reqInfo)
+			g.failed(info, http.StatusBadGateway, msg)
+			writeError(w, http.StatusBadGateway, "api_error", msg)
 		},
 	}
 	return g
+}
+
+// Failed is the data of a model.failed event: a model call that did not
+// answer, because the upstream could not be reached or refused it. The
+// harness sees the error too, but may end cleanly after it, so the ledger
+// is where the session's owner learns why no answer came.
+type Failed struct {
+	Model   string `json:"model,omitempty"`
+	Status  int    `json:"status"`
+	Message string `json:"message"`
+}
+
+func (g *Gateway) failed(info reqInfo, status int, message string) {
+	if !info.metered {
+		return
+	}
+	g.record(ledger.ModelFailed, Failed{Model: info.model, Status: status, Message: message})
+}
+
+// upstreamMessage is the error's words from an upstream's reply: the
+// message in the Messages or OpenAI error shape, or the start of the body.
+func upstreamMessage(body []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
+		return e.Error.Message
+	}
+	s := strings.TrimSpace(string(body))
+	if len(s) > 300 {
+		s = s[:300]
+	}
+	return s
 }
 
 // Seed restores totals, e.g. when resuming a session from its ledger.
@@ -267,7 +305,18 @@ func (g *Gateway) blocked() string {
 
 func (g *Gateway) modifyResponse(resp *http.Response) error {
 	info, _ := resp.Request.Context().Value(ctxKey{}).(reqInfo)
-	if !info.metered || resp.StatusCode != http.StatusOK {
+	if info.metered && resp.StatusCode != http.StatusOK {
+		// The error's start is read for its words, then put back for the
+		// harness, which reads the whole reply as before.
+		head, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+		g.failed(info, resp.StatusCode, upstreamMessage(head))
+		return nil
+	}
+	if !info.metered {
 		return nil
 	}
 	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
