@@ -278,5 +278,12 @@ is reselling, which needs its own agreement with the provider. That is out of sc
 
 ## Implementation status
 
-Nothing is built. Today: one upstream per session, set by `--upstream`, with an API key
-sent as `x-api-key`. This covers the `anthropic` and `compatible` kinds without profiles.
+Profiles are built for the `anthropic` and `compatible` kinds (D1, the first of the
+adapters' order): `aw serve` reads `$AW_HOME/upstreams.toml` (or `--upstreams`), each
+profile's key from the variable its `key_env` names, and a profile with no `key_env` sends
+no key, for a model server on the same machine. A session names its profile in the create
+request's `upstream`, or gets the default; an unknown profile, or one whose key is not set,
+is refused before anything runs. `GET /v1/upstreams` lists the profiles and whether each
+has its key, never the key, and `session.created` records the profile's name. `--upstream`
+with `AW_UPSTREAM_API_KEY` still works, as a profile named `default`. `aw run` still takes
+one upstream. The cloud kinds and the subscription kind are not built.

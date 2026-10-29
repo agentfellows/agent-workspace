@@ -19,6 +19,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/ledger"
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
 	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/kannandreams/agent-workspace/internal/upstream"
 	aw "github.com/kannandreams/agent-workspace/sdk/go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -66,6 +67,18 @@ func setup(t *testing.T) *fixture {
 	}))
 	t.Cleanup(up.Close)
 	upURL, _ := url.Parse(up.URL)
+	// A second provider, which records the key it was sent.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherKeys <- r.Header.Get("x-api-key")
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"model":"local-7b","usage":{"input_tokens":10,"output_tokens":5}}`)
+	}))
+	t.Cleanup(other.Close)
+	otherURL, _ := url.Parse(other.URL)
+	ups := &upstream.Set{}
+	ups.Add(upstream.Profile{Name: "default", Kind: upstream.KindAnthropic, URL: upURL, KeyEnv: "AW_UPSTREAM_API_KEY", Key: "sk-owner"})
+	ups.Add(upstream.Profile{Name: "local", Kind: upstream.KindCompatible, URL: otherURL})
+	ups.Add(upstream.Profile{Name: "nokey", Kind: upstream.KindCompatible, URL: otherURL, KeyEnv: "NOKEY_KEY"})
 
 	home := t.TempDir()
 	st, err := session.OpenStore(home)
@@ -74,7 +87,7 @@ func setup(t *testing.T) *fixture {
 	}
 	srv := controlplane.New(controlplane.Config{
 		Home: home, APIKey: "test-key", Store: st, Sandbox: sandbox.None{},
-		GatewayAddr: "127.0.0.1:0", Upstream: upURL, UpstreamKey: "sk-owner",
+		GatewayAddr: "127.0.0.1:0", Upstreams: ups,
 		PollEvery: 20 * time.Millisecond,
 	})
 	hs := httptest.NewServer(srv.Handler())
@@ -92,6 +105,60 @@ func ctxT(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+// otherKeys receives the key each call to the second provider carried.
+var otherKeys = make(chan string, 16)
+
+// RFC 0010: a session names the upstream its model calls go to; a model
+// server that needs no key is sent none; an unknown upstream, or one
+// whose key the service lacks, is refused before anything runs; and the
+// list shows which are ready, never a key.
+func TestASessionNamesItsUpstream(t *testing.T) {
+	f := setup(t)
+	ctx := ctxT(t)
+
+	list, err := f.client.Upstreams(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 || list[0].Name != "default" || !list[0].Default || !list[1].Ready || list[2].Ready {
+		t.Fatalf("upstreams: %+v", list)
+	}
+
+	s, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: okManifest, Prompt: "hello", Upstream: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, err := f.client.Wait(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.Outcome != aw.OutcomeCompleted {
+		t.Fatalf("final: %+v", final)
+	}
+	select {
+	case key := <-otherKeys:
+		if key != "" {
+			t.Fatalf("a profile with no key sends none, got %q", key)
+		}
+	default:
+		t.Fatal("the session's model call did not reach its upstream")
+	}
+	page, err := f.client.Events(ctx, s.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page.Events[0].Data), `"upstream":"local"`) {
+		t.Fatalf("session.created names its upstream: %s", page.Events[0].Data)
+	}
+
+	for name, want := range map[string]string{"elsewhere": `no upstream named "elsewhere"`, "nokey": "NOKEY_KEY is not set"} {
+		_, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: okManifest, Prompt: "hello", Upstream: name})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", name, err, want)
+		}
+	}
 }
 
 func TestHeadlessSessionThroughTheSDK(t *testing.T) {
