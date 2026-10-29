@@ -55,6 +55,10 @@ pub struct CreateSessionRequest {
     /// What the harness prints: text (the default), json or stream-json.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub output_format: String,
+    /// The service's upstream profile the session's model calls go to
+    /// (RFC 0010); empty is the service's default.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub upstream: String,
     /// If set, makes the request safe to repeat: a later request with the
     /// same key and the same content returns the session the first one
     /// created. Sent as the Idempotency-Key header, not in the body.
@@ -163,6 +167,22 @@ pub struct Workspace {
 #[derive(Deserialize)]
 pub(crate) struct WorkspaceList {
     pub workspaces: Vec<Workspace>,
+}
+
+/// One of the service's upstream profiles (RFC 0010): never its key.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Upstream {
+    pub name: String,
+    pub kind: String,
+    /// False when the profile names a key the service does not have.
+    pub ready: bool,
+    #[serde(default)]
+    pub default: bool,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct UpstreamList {
+    pub upstreams: Vec<Upstream>,
 }
 
 #[derive(Deserialize)]

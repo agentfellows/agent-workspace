@@ -44,6 +44,9 @@ type CreateSessionRequest struct {
 	Prompt string `json:"prompt"`
 	// OutputFormat is what the harness prints: text (default), json or stream-json.
 	OutputFormat string `json:"output_format,omitempty"`
+	// Upstream names the service's upstream profile the session's model
+	// calls go to (RFC 0010); empty is the service's default.
+	Upstream string `json:"upstream,omitempty"`
 	// IdempotencyKey, if set, makes the request safe to repeat: a later
 	// request with the same key and the same content returns the session the
 	// first one created, in whatever state it is, instead of starting another.
@@ -167,3 +170,18 @@ const (
 	CodeInternal             = "internal"
 	CodeUnimplemented        = "unimplemented"
 )
+
+// Upstream is one of the service's upstream profiles, as GET /v1/upstreams
+// lists them: never its credential (RFC 0010).
+type Upstream struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Ready is false when the profile names a key the service does not have.
+	Ready   bool `json:"ready"`
+	Default bool `json:"default,omitempty"`
+}
+
+// UpstreamList is the answer of GET /v1/upstreams.
+type UpstreamList struct {
+	Upstreams []Upstream `json:"upstreams"`
+}
