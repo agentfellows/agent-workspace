@@ -7,8 +7,8 @@ use serde::de::DeserializeOwned;
 
 use crate::Error;
 use crate::types::{
-    CreateSessionRequest, ErrorBody, Event, EventPage, Session, SessionList, ValidateResult,
-    Workspace, WorkspaceList,
+    CreateSessionRequest, ErrorBody, Event, EventPage, Session, SessionList, Upstream,
+    UpstreamList, ValidateResult, Workspace, WorkspaceList,
 };
 
 /// The header that makes creating a session safe to repeat (RFC 0015).
@@ -118,6 +118,14 @@ impl Client {
         let list: WorkspaceList =
             json(send(self.request(Method::GET, "/v1/workspaces")).await?).await?;
         Ok(list.workspaces)
+    }
+
+    /// The upstream profiles a session may name, and whether each has its
+    /// key (RFC 0010).
+    pub async fn upstreams(&self) -> Result<Vec<Upstream>, Error> {
+        let list: UpstreamList =
+            json(send(self.request(Method::GET, "/v1/upstreams")).await?).await?;
+        Ok(list.upstreams)
     }
 
     /// Follows a session's events as they are written, starting after

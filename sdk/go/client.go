@@ -143,6 +143,13 @@ func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return l.Workspaces, c.do(ctx, http.MethodGet, "/v1/workspaces", nil, &l)
 }
 
+// Upstreams lists the upstream profiles a session may name, and whether
+// each has its key (RFC 0010).
+func (c *Client) Upstreams(ctx context.Context) ([]Upstream, error) {
+	var l UpstreamList
+	return l.Upstreams, c.do(ctx, http.MethodGet, "/v1/upstreams", nil, &l)
+}
+
 // Follow yields a session's events with seq greater than after as they are
 // written, and stops after the session's last event. Stop early by breaking
 // out of the loop or cancelling ctx.

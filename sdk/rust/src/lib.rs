@@ -30,6 +30,6 @@ mod types;
 pub use client::{Client, EventStream, OutputStream};
 pub use error::Error;
 pub use types::{
-    CreateSessionRequest, Event, EventPage, Session, Totals, ValidateResult, Workspace, code,
-    outcome, status,
+    CreateSessionRequest, Event, EventPage, Session, Totals, Upstream, ValidateResult, Workspace,
+    code, outcome, status,
 };
