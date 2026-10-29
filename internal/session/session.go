@@ -40,9 +40,12 @@ type Options struct {
 	GatewayAddr string // host listen address, e.g. 127.0.0.1:0
 	Upstream    *url.URL
 	UpstreamKey string
-	Keep        bool // keep the sandbox after exit, for debugging
-	Stdio       sandbox.Stdio
-	Log         io.Writer // progress messages for the owner
+	// UpstreamName is the upstream profile the session uses (RFC 0010),
+	// recorded in session.created; empty for one set by --upstream.
+	UpstreamName string
+	Keep         bool // keep the sandbox after exit, for debugging
+	Stdio        sandbox.Stdio
+	Log          io.Writer // progress messages for the owner
 
 	// Prompt makes the session headless: the harness gets the prompt on
 	// stdin, prints its result and exits. Empty means interactive.
@@ -116,6 +119,9 @@ type Created struct {
 	Mode     string          `json:"mode,omitempty"`
 	// Workspace is the persistent workspace the session uses, if it names one.
 	Workspace string `json:"workspace,omitempty"`
+	// Upstream is the upstream profile its model calls go to (RFC 0010):
+	// its name only, never its credential.
+	Upstream string `json:"upstream,omitempty"`
 }
 
 // WorkspaceAttached is the payload of workspace.attached.
@@ -221,7 +227,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 
 	emit(ledger.SessionCreated, Created{
 		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: o.Sandbox.Name(), Mode: mode,
-		Workspace: m.Workspace.Name,
+		Workspace: m.Workspace.Name, Upstream: o.UpstreamName,
 	})
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
 

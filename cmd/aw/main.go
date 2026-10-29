@@ -33,6 +33,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
 	"github.com/kannandreams/agent-workspace/internal/session"
 	"github.com/kannandreams/agent-workspace/internal/tui"
+	"github.com/kannandreams/agent-workspace/internal/upstream"
 	"github.com/kannandreams/agent-workspace/internal/workspace"
 )
 
@@ -446,25 +447,52 @@ func manifestCmd(args []string) error {
 	return nil
 }
 
+// loadUpstreams is the profiles a service may send sessions to (RFC 0010):
+// those in the profiles file, and the one --upstream and
+// AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) make, named "default", when
+// that key is set. The file's default wins; else that one is the default.
+func loadUpstreams(path, flagURL string) (*upstream.Set, error) {
+	if path == "" {
+		path = filepath.Join(home(), "upstreams.toml")
+	}
+	ups, err := upstream.Load(path, os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	key := os.Getenv("AW_UPSTREAM_API_KEY")
+	if key == "" {
+		key = os.Getenv("ANTHROPIC_API_KEY")
+	}
+	if key != "" {
+		u, err := url.Parse(flagURL)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("upstream: %q is not an address", flagURL)
+		}
+		kind := upstream.KindCompatible
+		if strings.TrimSuffix(flagURL, "/") == upstream.AnthropicURL {
+			kind = upstream.KindAnthropic
+		}
+		ups.Add(upstream.Profile{Name: "default", Kind: kind, URL: u, KeyEnv: "AW_UPSTREAM_API_KEY", Key: key})
+	}
+	if ups.Len() == 0 {
+		return nil, fmt.Errorf("no upstream: set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key, or write upstream profiles in %s", path)
+	}
+	return ups, nil
+}
+
 // serveCmd runs the service API until interrupted. See
 // docs/rfcs/0004-platform-api-and-sdks.md, slice 1.
 func serveCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
 	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
-	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
+	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
+	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
 	fs.Parse(args)
 
 	if err := requireLoopback(*addr); err != nil {
 		return err
-	}
-	key := os.Getenv("AW_UPSTREAM_API_KEY")
-	if key == "" {
-		key = os.Getenv("ANTHROPIC_API_KEY")
-	}
-	if key == "" {
-		return errors.New("set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key")
 	}
 	apiKey, keyFrom, err := serviceKey(home())
 	if err != nil {
@@ -474,9 +502,9 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	up, err := url.Parse(*upstream)
+	ups, err := loadUpstreams(*upstreamsFile, *upstreamFlag)
 	if err != nil {
-		return fmt.Errorf("upstream: %w", err)
+		return err
 	}
 	provider, err := sandbox.New(*sb)
 	if err != nil {
@@ -493,7 +521,7 @@ func serveCmd(ctx context.Context, args []string) error {
 
 	srv := controlplane.New(controlplane.Config{
 		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
-		Upstream: up, UpstreamKey: key, Prices: prices, Log: os.Stderr,
+		Upstreams: ups, Prices: prices, Log: os.Stderr,
 	})
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {

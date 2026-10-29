@@ -31,7 +31,7 @@ const DefaultUpstream = "https://api.anthropic.com"
 // Config configures a Gateway.
 type Config struct {
 	Upstream     *url.URL
-	UpstreamKey  string // owner's API key; never sent to the participant
+	UpstreamKey  string // owner's API key; never sent to the participant; empty sends none
 	SessionToken string // what the participant's harness presents
 	TokenBudget  int64  // 0 = unlimited
 	CostBudget   float64
@@ -122,7 +122,13 @@ func New(cfg Config) *Gateway {
 			r.Out.Host = cfg.Upstream.Host
 			r.Out.Header.Del("Authorization")
 			r.Out.Header.Del(EdgeSecretHeader)
-			r.Out.Header.Set("x-api-key", cfg.UpstreamKey)
+			// A model server on this machine may need no key (RFC 0010):
+			// none is sent, and the harness's own is never passed on.
+			if cfg.UpstreamKey != "" {
+				r.Out.Header.Set("x-api-key", cfg.UpstreamKey)
+			} else {
+				r.Out.Header.Del("x-api-key")
+			}
 			// Let the transport negotiate and transparently decode gzip so the
 			// meter sees plain bytes.
 			r.Out.Header.Del("Accept-Encoding")

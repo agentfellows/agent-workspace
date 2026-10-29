@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,6 +29,7 @@ import (
 	"github.com/kannandreams/agent-workspace/internal/replay"
 	"github.com/kannandreams/agent-workspace/internal/sandbox"
 	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/kannandreams/agent-workspace/internal/upstream"
 	"github.com/kannandreams/agent-workspace/internal/workspace"
 	aw "github.com/kannandreams/agent-workspace/sdk/go"
 )
@@ -43,10 +43,11 @@ type Config struct {
 	Workspaces  workspace.Store
 	Sandbox     sandbox.Provider
 	GatewayAddr string // where each session's gateway listens, e.g. 127.0.0.1:0
-	Upstream    *url.URL
-	UpstreamKey string
-	Prices      *gateway.Prices
-	Log         io.Writer // service messages
+	// Upstreams are the providers sessions may use, each naming one or
+	// taking the default (RFC 0010).
+	Upstreams *upstream.Set
+	Prices    *gateway.Prices
+	Log       io.Writer // service messages
 
 	// PollEvery is how often a followed event stream checks for new events.
 	PollEvery time.Duration
@@ -114,6 +115,7 @@ func New(cfg Config) *Server {
 	api.HandleFunc("GET /v1/sessions/{id}/output", s.output)
 	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
 	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
+	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
 	mux.Handle("/v1/", s.authenticate(api))
 	s.handler = mux
 	return s
@@ -173,6 +175,11 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
 		return
 	}
+	up, err := s.cfg.Upstreams.Get(req.Upstream)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		return
+	}
 	id, err := s.newID()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
@@ -184,8 +191,9 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		Home:         s.cfg.Home,
 		Sandbox:      s.cfg.Sandbox,
 		GatewayAddr:  s.cfg.GatewayAddr,
-		Upstream:     s.cfg.Upstream,
-		UpstreamKey:  s.cfg.UpstreamKey,
+		Upstream:     up.URL,
+		UpstreamKey:  up.Key,
+		UpstreamName: up.Name,
 		Prompt:       req.Prompt,
 		OutputFormat: req.OutputFormat,
 		Prices:       s.cfg.Prices,
@@ -717,6 +725,16 @@ func validKey(k string) bool {
 	return true
 }
 
+// listUpstreams answers which upstream profiles sessions may name, and
+// whether each has its key, never the key itself (RFC 0010).
+func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
+	list := aw.UpstreamList{Upstreams: []aw.Upstream{}}
+	for _, u := range s.cfg.Upstreams.List() {
+		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
 // fingerprint identifies a create request by its content: the manifest,
 // prompt and output format as received. Each is length-prefixed so that no
 // two different requests share a fingerprint.
@@ -724,6 +742,11 @@ func fingerprint(req aw.CreateSessionRequest) string {
 	h := sha256.New()
 	for _, f := range []string{req.Manifest, req.Prompt, req.OutputFormat} {
 		fmt.Fprintf(h, "%d:%s", len(f), f)
+	}
+	// Only when named, so a request naming none keeps the fingerprint it
+	// had before upstreams could be named.
+	if req.Upstream != "" {
+		fmt.Fprintf(h, "%d:%s", len(req.Upstream), req.Upstream)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
