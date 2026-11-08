@@ -1,6 +1,6 @@
 # RFC 0018: A session's inputs
 
-- **Status:** Proposed
+- **Status:** Accepted · not started (2026-11-08, limits as recommended)
 - **Created:** 2026-11-07
 - **Component:** `internal/manifest`, `internal/session`, `internal/sandbox`
 - **Related:** [RFC 0009](0009-persistent-workspaces.md) (the workspace), [RFC 0013](0013-tool-services.md) (a service's token in the manifest), [RFC 0016](0016-apple-container-sandbox.md) (Apple's containers)
