@@ -153,6 +153,10 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"-v", spec.HostDir + ":/workspace",
 		"-w", "/workspace",
 	}
+	if spec.InputsDir != "" {
+		args = append(args, "--mount", "type=bind,source="+spec.InputsDir+",target="+InputsMount+",readonly")
+		env["AW_INPUTS"] = InputsMount
+	}
 	for _, k := range sortedKeys(env) {
 		args = append(args, "-e", k+"="+env[k])
 	}

@@ -264,6 +264,29 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return fail(err)
 	}
 
+	// The session's inputs, fetched from the host before the sandbox
+	// exists (RFC 0018), so a file that cannot be given stops the session
+	// before the agent starts. Removed when the session ends, after the
+	// sandbox: the deferred calls run last registered first.
+	inputsDir := ""
+	if len(m.Inputs.Files) > 0 {
+		inputsDir = InputsDir(o.Home, id)
+		defer func() {
+			if !o.Keep {
+				_ = removeInputs(inputsDir)
+			}
+		}()
+		fetched, err := fetchInputs(ctx, m.Inputs, inputsDir)
+		if err != nil {
+			var ie *inputError
+			if errors.As(err, &ie) {
+				emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+			}
+			return fail(err)
+		}
+		emit(ledger.InputsFetched, InputsFetched{Files: fetched})
+	}
+
 	ln, err := net.Listen("tcp", o.GatewayAddr)
 	if err != nil {
 		return fail(fmt.Errorf("gateway listen: %w", err))
@@ -275,6 +298,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		SessionID:       id,
 		Image:           m.Workspace.Image,
 		HostDir:         ws,
+		InputsDir:       inputsDir,
 		Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
 		GatewayHostPort: ln.Addr().String(),
 		Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},

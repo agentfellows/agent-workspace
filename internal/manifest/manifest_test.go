@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -206,6 +207,46 @@ func TestToolServicesValidation(t *testing.T) {
 		"    - {name: Company, url: 'http://x'}\n",
 		"    - {name: c, url: 'ftp://x'}\n",
 		"    - {name: c, url: 'http://x'}\n    - {name: c, url: 'http://y'}\n",
+	} {
+		if _, err := Parse([]byte(base + bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestInputsValidation(t *testing.T) {
+	const sum = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+	base := "version: 1\nname: m\nduration: 1m\ninputs:\n  token: t\n  files:\n"
+	file := func(name, u string, bytes int, digest string) string {
+		return fmt.Sprintf("    - {name: %q, url: %q, bytes: %d, sha256: %q, type: text/plain}\n", name, u, bytes, digest)
+	}
+	m, err := Parse([]byte(base + file("brief.pdf", "https://app.example/v1/runs/42/inputs/0", 4, sum)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := m.Inputs.Files[0]; m.Inputs.Token != "t" || f.Name != "brief.pdf" || f.Bytes != 4 || f.SHA256 != sum || f.Type != "text/plain" {
+		t.Errorf("parsed %+v", m.Inputs)
+	}
+	var eleven, big string
+	for i := 0; i < 11; i++ {
+		eleven += file(fmt.Sprintf("f%d", i), "http://x/a", 1, sum)
+	}
+	for i := 0; i < 3; i++ {
+		big += file(fmt.Sprintf("f%d", i), "http://x/a", 20<<20, sum)
+	}
+	for _, bad := range []string{
+		file("a/b", "http://x/a", 1, sum),
+		file("..", "http://x/a", 1, sum),
+		file("", "http://x/a", 1, sum),
+		file("a", "http://x/a", 1, sum) + file("a", "http://x/b", 1, sum),
+		file("a", "ftp://x/a", 1, sum),
+		file("a", "http:///a", 1, sum),
+		file("a", "http://x/a", 0, sum),
+		file("a", "http://x/a", 20<<20+1, sum),
+		file("a", "http://x/a", 1, strings.ToUpper(sum)),
+		file("a", "http://x/a", 1, "abc"),
+		eleven,
+		big,
 	} {
 		if _, err := Parse([]byte(base + bad)); err == nil {
 			t.Errorf("accepted %q", bad)

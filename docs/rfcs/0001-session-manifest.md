@@ -56,6 +56,15 @@ tools:
   mcp:
     allow: [documentation]
 
+inputs:                           # files for this session only (RFC 0018)
+  token: <bearer token>           # sent with each fetch, never recorded
+  files:                          # at most 10, 20 MB each, 50 MB together
+    - name: launch-brief.pdf      # one path segment, in /inputs
+      url: https://app.example/v1/runs/42/inputs/0
+      bytes: 245760
+      sha256: 9f86d0…             # 64 lowercase hex digits
+      type: application/pdf
+
 git:
   push: false
 
