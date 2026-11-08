@@ -22,6 +22,8 @@ const (
 	SessionRevoked    = "session.revoked"
 	WorkspaceAttached = "workspace.attached"
 	WorkspaceReleased = "workspace.released"
+	InputsFetched     = "inputs.fetched"
+	InputsFailed      = "inputs.failed"
 	SandboxReady      = "sandbox.ready"
 	SandboxRemoved    = "sandbox.removed"
 	PolicyUnenforced  = "policy.unenforced"

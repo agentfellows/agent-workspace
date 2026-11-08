@@ -30,6 +30,7 @@ type Manifest struct {
 	Filesystem Filesystem `yaml:"filesystem"`
 	Network    Network    `yaml:"network"`
 	Tools      Tools      `yaml:"tools"`
+	Inputs     Inputs     `yaml:"inputs"`
 	Git        Git        `yaml:"git"`
 	Observers  Observers  `yaml:"observers"`
 }
@@ -130,6 +131,64 @@ type ToolService struct {
 	// MCP is accepted for manifests written for RFC 0013, and ignored: every
 	// tool service speaks MCP now.
 	MCP bool `yaml:"mcp"`
+}
+
+// Inputs are files the agent is given for this session only (RFC 0018):
+// fetched by aw from the host before the sandbox starts, checked against
+// their size and digest, and mounted read-only at /inputs.
+type Inputs struct {
+	// Token is sent as a bearer token with every fetch. It never reaches
+	// the sandbox and is never recorded.
+	Token string      `yaml:"token"`
+	Files []InputFile `yaml:"files"`
+}
+
+// InputFile is one file given to the session.
+type InputFile struct {
+	// Name is its file name in /inputs: one path segment.
+	Name   string `yaml:"name"`
+	URL    string `yaml:"url"`
+	Bytes  int64  `yaml:"bytes"`
+	SHA256 string `yaml:"sha256"`
+	// Type is its media type, for the application's own records.
+	Type string `yaml:"type"`
+}
+
+// Limits on a session's inputs, so a session never starts slowly by
+// surprise (RFC 0018).
+const (
+	MaxInputFiles      = 10
+	MaxInputBytes      = 20 << 20
+	MaxInputTotalBytes = 50 << 20
+)
+
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (in Inputs) validate(add func(string, ...any)) {
+	if len(in.Files) > MaxInputFiles {
+		add("inputs.files: at most %d files, got %d", MaxInputFiles, len(in.Files))
+	}
+	var total int64
+	names := map[string]bool{}
+	for i, f := range in.Files {
+		if f.Name == "" || f.Name == "." || f.Name == ".." || strings.ContainsAny(f.Name, "/\\\x00") || names[f.Name] {
+			add("inputs.files[%d].name: %q must be a unique file name, not a path", i, f.Name)
+		}
+		names[f.Name] = true
+		if u, err := url.Parse(f.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			add("inputs.files[%d].url: %q must be an http(s) URL", i, f.URL)
+		}
+		if f.Bytes <= 0 || f.Bytes > MaxInputBytes {
+			add("inputs.files[%d].bytes: must be between 1 and %d, got %d", i, MaxInputBytes, f.Bytes)
+		}
+		if !sha256Hex.MatchString(f.SHA256) {
+			add("inputs.files[%d].sha256: must be 64 lowercase hex digits", i)
+		}
+		total += f.Bytes
+	}
+	if total > MaxInputTotalBytes {
+		add("inputs.files: at most %d bytes together, got %d", MaxInputTotalBytes, total)
+	}
 }
 
 // Git policy.
@@ -278,6 +337,7 @@ func (m *Manifest) Validate() error {
 			add("tools.services[%d].url: %q must be an http(s) URL", i, s.URL)
 		}
 	}
+	m.Inputs.validate(add)
 	if m.Agent.SmallModel != "" && m.Agent.Model == "" {
 		add("agent.small_model: needs agent.model as well")
 	}

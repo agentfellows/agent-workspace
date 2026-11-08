@@ -31,6 +31,11 @@ func (None) Create(_ context.Context, spec Spec) (Instance, error) {
 	for k, v := range spec.Env {
 		n.env = append(n.env, k+"="+v)
 	}
+	if spec.InputsDir != "" {
+		// Nothing to mount on: the harness reads the directory itself,
+		// whose files are read-only.
+		n.env = append(n.env, "AW_INPUTS="+spec.InputsDir)
+	}
 	n.env = append(n.env, "ANTHROPIC_BASE_URL="+n.gatewayURL)
 	return n, nil
 }

@@ -41,6 +41,7 @@ the log, not changing every component.
 | Type | Source | Payload | Since |
 |---|---|---|---|
 | `session.created` | control-plane | `{name, duration, budget, harness, sandbox}` | M0 |
+| `inputs.fetched` / `inputs.failed` | control-plane | `{files: [{name, bytes, sha256}]}` / `{name, reason}` (RFC 0018) | M1 |
 | `sandbox.ready` | control-plane | `{gateway_url}` | M0 |
 | `policy.unenforced` | control-plane | `{policy}` | M0 |
 | `session.started` | control-plane | `{expires_at}` | M0 |

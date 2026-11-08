@@ -20,7 +20,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0015](0015-idempotent-session-creation.md) | Idempotent session creation | `internal/controlplane`, `internal/ledger`, `sdk/go` | Accepted · implemented |
 | [0016](0016-apple-container-sandbox.md) | A sandbox in Apple's containers | `internal/sandbox`, `images/`, `Makefile` | Accepted · implemented |
 | [0017](0017-virtual-machine-sandbox.md) | A virtual machine of our own, with nothing else to install | `internal/sandbox`, `internal/edge`, `cmd/aw-vm`, `images/vm` | Accepted · not started |
-| [0018](0018-session-inputs.md) | A session's inputs: files fetched by `aw` before the sandbox starts, checked, and mounted read-only at `/inputs` | `internal/manifest`, `internal/session`, `internal/sandbox` | Accepted · not started |
+| [0018](0018-session-inputs.md) | A session's inputs: files fetched by `aw` before the sandbox starts, checked, and mounted read-only at `/inputs` | `internal/manifest`, `internal/session`, `internal/sandbox` | Accepted · built |
 
 Upcoming:
 

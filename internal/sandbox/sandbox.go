@@ -17,6 +17,9 @@ type Spec struct {
 	Image     string
 	// HostDir is the prepared workspace on the host, mounted at /workspace.
 	HostDir string
+	// InputsDir, when set, holds the session's inputs (RFC 0018), mounted
+	// read-only at /inputs; $AW_INPUTS names where the harness finds them.
+	InputsDir string
 	// Env is the complete harness environment added on top of the image's.
 	Env map[string]string
 	// GatewayHostPort is the host:port the gateway listens on; the provider
@@ -29,6 +32,10 @@ type Spec struct {
 	// through an edge. The gateway requires it when egress is enforced.
 	EdgeSecret string
 }
+
+// InputsMount is where a sandbox that isolates the filesystem mounts the
+// session's inputs.
+const InputsMount = "/inputs"
 
 // Network is what the sandbox may reach.
 type Network struct {

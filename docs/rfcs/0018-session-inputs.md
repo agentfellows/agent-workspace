@@ -1,6 +1,6 @@
 # RFC 0018: A session's inputs
 
-- **Status:** Accepted · not started (2026-11-08, limits as recommended)
+- **Status:** Accepted · built (2026-11-08, limits as recommended)
 - **Created:** 2026-11-07
 - **Component:** `internal/manifest`, `internal/session`, `internal/sandbox`
 - **Related:** [RFC 0009](0009-persistent-workspaces.md) (the workspace), [RFC 0013](0013-tool-services.md) (a service's token in the manifest), [RFC 0016](0016-apple-container-sandbox.md) (Apple's containers)
@@ -36,6 +36,10 @@ inputs:
 
 Inputs that change during a session, inputs written back out, and fetching from inside the sandbox.
 
-## Open questions
+## Decided
 
-1. The limits: 10 files, 20 MB each, 50 MB together, recommended, so a session never starts slowly by surprise.
+1. The limits: 10 files, 20 MB each, 50 MB together, so a session never starts slowly by surprise.
+
+## Implementation
+
+Built on 2026-11-08: `manifest.Inputs` and its validation, `internal/session/inputs.go` (fetching, checking, `inputs.fetched` and `inputs.failed`), and `sandbox.Spec.InputsDir`, mounted with `-v <dir>:/inputs:ro` for Docker and `--mount type=bind,source=<dir>,target=/inputs,readonly` for Apple's containers. A service answers a session's creation before its inputs are fetched, as it does before the sandbox starts; a file that cannot be fetched shows as `inputs.failed` and the session ending as `error`.
