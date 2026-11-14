@@ -237,6 +237,9 @@ var KnownHarnesses = map[string]string{
 	// pi is started through aw-pi, in its image, which writes pi's model
 	// configuration for the session first (RFC 0012).
 	"pi": "aw-pi",
+	// talk has no command: agent-workspace holds the conversation itself,
+	// with no sandbox (RFC 0019).
+	"talk": "",
 }
 
 // DefaultImages is the sandbox image for a harness when the manifest names none.

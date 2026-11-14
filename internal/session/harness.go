@@ -16,11 +16,11 @@ const (
 )
 
 // headlessHarnesses are the harnesses that can run with no terminal.
-var headlessHarnesses = []string{"claude-code", "opencode", "pi"}
+var headlessHarnesses = []string{"claude-code", "opencode", "pi", TalkHarness}
 
 // needsModel lists harnesses that reach the gateway through a provider of
 // their own configuration, which must name its model (RFC 0012).
-var needsModel = map[string]bool{"opencode": true, "pi": true}
+var needsModel = map[string]bool{"opencode": true, "pi": true, TalkHarness: true}
 
 // neverAsks lists harnesses with no permission prompts of their own: they act
 // without asking whatever the manifest says, so they run only in a sandbox
@@ -45,6 +45,11 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 	}
 	if needsModel[name] && a.Model == "" {
 		return nil, false, fmt.Errorf("harness %q needs agent.model: it reaches the gateway through a provider that must name its model", name)
+	}
+	if name == TalkHarness {
+		// No command: the session itself holds the conversation, and there
+		// is nothing on the host for permissions to govern.
+		return nil, true, nil
 	}
 	p := a.Permissions
 	argv = []string{bin}
