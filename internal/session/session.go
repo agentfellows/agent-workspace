@@ -225,8 +225,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return res, err
 	}
 
+	sandboxName := o.Sandbox.Name()
+	if harness == TalkHarness {
+		sandboxName = "none: a talk session"
+	}
 	emit(ledger.SessionCreated, Created{
-		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: o.Sandbox.Name(), Mode: mode,
+		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: sandboxName, Mode: mode,
 		Workspace: m.Workspace.Name, Upstream: o.UpstreamName,
 	})
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
@@ -294,16 +298,23 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	defer ln.Close()
 
 	token, edgeSecret := NewToken(), newSecret()
-	inst, err := o.Sandbox.Create(ctx, sandbox.Spec{
-		SessionID:       id,
-		Image:           m.Workspace.Image,
-		HostDir:         ws,
-		InputsDir:       inputsDir,
-		Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
-		GatewayHostPort: ln.Addr().String(),
-		Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
-		EdgeSecret:      edgeSecret,
-	})
+	var inst sandbox.Instance
+	if harness == TalkHarness {
+		// No sandbox: the conversation runs here, through the gateway
+		// (RFC 0019).
+		inst = newTalk("http://"+ln.Addr().String(), token, edgeSecret, m.Agent.Model, m.Tools.Services)
+	} else {
+		inst, err = o.Sandbox.Create(ctx, sandbox.Spec{
+			SessionID:       id,
+			Image:           m.Workspace.Image,
+			HostDir:         ws,
+			InputsDir:       inputsDir,
+			Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
+			GatewayHostPort: ln.Addr().String(),
+			Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
+			EdgeSecret:      edgeSecret,
+		})
+	}
 	if err != nil {
 		return fail(err)
 	}
