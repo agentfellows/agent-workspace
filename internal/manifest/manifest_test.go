@@ -179,6 +179,21 @@ func TestAgentModels(t *testing.T) {
 	}
 }
 
+func TestAgentEffort(t *testing.T) {
+	base := "version: 1\nname: m\nduration: 1m\n"
+	m, err := Parse([]byte(base + "agent: {model: claude-opus-5-5, effort: xhigh}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Agent.Effort != "xhigh" {
+		t.Errorf("effort %q", m.Agent.Effort)
+	}
+	_, err = Parse([]byte(base + "agent: {effort: deep}\n"))
+	if err == nil || !strings.Contains(err.Error(), "agent.effort") {
+		t.Errorf("an unknown effort was accepted: %v", err)
+	}
+}
+
 func TestDefaultImageFollowsTheHarness(t *testing.T) {
 	for harness, want := range map[string]string{
 		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",

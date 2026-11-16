@@ -16,6 +16,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,10 @@ type Config struct {
 	// ToolServices are the application's services the agent may call at
 	// /tools/<name>/ (RFC 0013).
 	ToolServices []ToolService
+	// Effort, when set, is sent as output_config.effort on every model
+	// request to a model that accepts it (RFC 0020). Empty sends the
+	// harness's request as it is.
+	Effort string
 }
 
 // ToolService is one service the agent may call through the gateway.
@@ -244,7 +249,19 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.Unmarshal(body, &req)
 		info.model = req.Model
-		g.record(ledger.ModelRequest, map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)})
+		event := map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)}
+		if effort := EffortFor(req.Model, g.cfg.Effort); effort != "" {
+			// A body that is not a JSON object goes on as it is, and the
+			// provider answers it.
+			if changed, err := withEffort(body, effort); err == nil {
+				body = changed
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				r.ContentLength = int64(len(body))
+				r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+				event["effort"] = effort
+			}
+		}
+		g.record(ledger.ModelRequest, event)
 		if allowed := g.cfg.AllowedModels; len(allowed) > 0 && !slices.Contains(allowed, req.Model) {
 			reason := fmt.Sprintf("model %q is not allowed in this session (allowed: %s)", req.Model, strings.Join(allowed, ", "))
 			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})

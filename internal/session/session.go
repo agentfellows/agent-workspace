@@ -396,6 +396,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		AllowedModels: m.Agent.AllowedModels(),
 		SessionID:     id,
 		ToolServices:  toolServices(m.Tools.Services),
+		Effort:        m.Agent.Effort,
 	})
 	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
