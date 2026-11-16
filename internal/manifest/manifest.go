@@ -10,11 +10,16 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+// EffortLevels are the values agent.effort may take, from the least thinking
+// to the most: the Messages API's own words for output_config.effort.
+var EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
 
 // CurrentVersion is the only manifest schema version understood by this build.
 const CurrentVersion = 1
@@ -61,6 +66,11 @@ type Agent struct {
 	// SmallModel is the model for the harness's background work. It defaults
 	// to Model. Setting it requires Model.
 	SmallModel string `yaml:"small_model"`
+	// Effort is how hard the model thinks, as the Messages API's
+	// output_config.effort: low, medium, high, xhigh or max (RFC 0020).
+	// The gateway sends it to every model that accepts it, stepping down to
+	// the nearest level a model has. Empty leaves it to the harness.
+	Effort string `yaml:"effort"`
 	// Permissions sets what the harness may do inside the sandbox without asking.
 	Permissions Permissions `yaml:"permissions"`
 }
@@ -341,6 +351,9 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	m.Inputs.validate(add)
+	if e := m.Agent.Effort; e != "" && !slices.Contains(EffortLevels, e) {
+		add("agent.effort: %q must be one of %s", e, strings.Join(EffortLevels, ", "))
+	}
 	if m.Agent.SmallModel != "" && m.Agent.Model == "" {
 		add("agent.small_model: needs agent.model as well")
 	}
