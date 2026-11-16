@@ -37,6 +37,7 @@ agent:
   harnesses: [claude-code]        # default [claude-code]; known: claude-code, codex, opencode, gemini-cli
   model: claude-sonnet-5          # optional pin, told to the harness and enforced (RFC 0011)
   small_model: claude-haiku-4-5   # optional background model; defaults to model
+  effort: medium                  # optional: low, medium, high, xhigh or max (RFC 0020)
 
 budget:                           # 0 or omitted = unlimited
   tokens: 250000                  # counted as defined in RFC 0003
@@ -88,6 +89,7 @@ observers:
 | `workspace.*` | control plane + sandbox | ✅ |
 | `agent.harnesses` | control plane (only listed harnesses can be launched) | ✅ |
 | `agent.model`, `agent.small_model` | told to the harness, and the gateway refuses other models ([RFC 0011](0011-harness-settings.md)) | ✅ since 2026-10-05 |
+| `agent.effort` | the gateway sets it on every request to a model that accepts it ([RFC 0020](0020-effort.md)) | ✅ since 2026-11-16 |
 | `budget.*` | gateway | ✅ |
 | `filesystem.*` | sandbox mount boundary | ✅ docker (only `/workspace` is mounted) · ❌ none |
 | `network.*` | sandbox network + egress proxy | ❌ M1 |
