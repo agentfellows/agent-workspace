@@ -1,0 +1,47 @@
+#!/bin/sh
+# Starts Kodelet for Agent Workspace (RFC 0021). It writes Kodelet's
+# configuration from the environment, outside the workspace: one model
+# profile speaking the Anthropic Messages API to the session's gateway.
+# The session token stays in ANTHROPIC_API_KEY, which Kodelet reads itself,
+# so the file holds no secret. Then it runs `kodelet run` with the prompt
+# on stdin. Kodelet prints only text; with --json the answer is given as
+# one JSON line, {"type":"result","result":"..."}, and the exit status is
+# Kodelet's.
+set -eu
+
+if [ -z "${AW_MODEL:-}" ]; then
+  echo "aw-kodelet: AW_MODEL is not set; the manifest must set agent.model for kodelet" >&2
+  exit 2
+fi
+json=0
+if [ "${1:-}" = "--json" ]; then
+  json=1
+  shift
+fi
+
+dir="${HOME}/.kodelet-aw"
+mkdir -p "$dir"
+cat >"$dir/config.yaml" <<YAML
+profile: "session"
+profiles:
+  session:
+    provider: "anthropic"
+    model: "${AW_MODEL}"
+    weak_model: "${AW_SMALL_MODEL:-$AW_MODEL}"
+anthropic:
+  base_url: "${ANTHROPIC_BASE_URL}"
+# No traces or metrics: each would be a call the edge refuses.
+tracing:
+  enabled: false
+metrics:
+  enabled: false
+YAML
+export KODELET_CONFIG_FILE="$dir/config.yaml" KODELET_CONFIG_FILE_MODE=isolated
+
+if [ "$json" = 0 ]; then
+  exec kodelet run --result-only "$@"
+fi
+status=0
+out=$(kodelet run --result-only "$@") || status=$?
+printf '%s' "$out" | jq -Rsc '{type: "result", result: .}'
+exit "$status"

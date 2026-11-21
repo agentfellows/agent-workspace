@@ -39,7 +39,7 @@ Applications are built on the public API; nothing application-specific lives her
 | **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
 | **Ledger** | Append-only record of everything that happened in a session | Built (SQLite, [ADR 0012](docs/decisions/0012-sqlite-store.md)) |
 | **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
-| **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out. Claude Code, OpenCode or pi | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md), [RFC 0012](docs/rfcs/0012-thin-harnesses.md)) |
+| **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out. Claude Code, OpenCode, pi or Kodelet | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md), [RFC 0012](docs/rfcs/0012-thin-harnesses.md), [RFC 0021](docs/rfcs/0021-kodelet-harness.md)) |
 | **Persistent workspaces** | A named workspace keeps its files between sessions, one session at a time | Built ([RFC 0009](docs/rfcs/0009-persistent-workspaces.md)) |
 | **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
 | **Service API, Go and Rust SDKs** | `aw serve`: run headless sessions, follow their events, read output, revoke them | Built, one owner, loopback ([RFC 0004](docs/rfcs/0004-platform-api-and-sdks.md) slice 1). Rust SDK in `sdk/rust` |

@@ -197,6 +197,7 @@ func TestAgentEffort(t *testing.T) {
 func TestDefaultImageFollowsTheHarness(t *testing.T) {
 	for harness, want := range map[string]string{
 		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",
+		"kodelet":     "agent-workspace/kodelet:latest",
 		"claude-code": "agent-workspace/claude-code:latest", "codex": "agent-workspace/claude-code:latest",
 	} {
 		m, err := Parse([]byte("version: 1\nname: m\nduration: 1m\nagent: {harnesses: [" + harness + "], model: m}\n"))

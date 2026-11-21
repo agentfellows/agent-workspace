@@ -58,8 +58,8 @@ Three things to take from it:
 | How it ends | You quit, or a limit stops it | The harness exits, or a limit stops it |
 | Result for a caller | Read the ledger | The exit code, then `harness.out` |
 
-Claude Code, OpenCode and pi can run headless ([RFC 0012](rfcs/0012-thin-harnesses.md)).
-OpenCode and pi need `agent.model`. Asking for another harness headless is refused before
+Claude Code, OpenCode, pi and Kodelet can run headless ([RFC 0012](rfcs/0012-thin-harnesses.md), [RFC 0021](rfcs/0021-kodelet-harness.md)).
+OpenCode, pi and Kodelet need `agent.model`. Asking for another harness headless is refused before
 anything is created.
 
 ## 3. A session that completes, step by step
@@ -210,7 +210,7 @@ model really answered.
 
 ## 8. What a headless session does not do
 
-- **Three harnesses.** Claude Code, OpenCode and pi; others are refused headless.
+- **Four harnesses.** Claude Code, OpenCode, pi and Kodelet; others are refused headless.
 - **A model call cut off at expiry is not metered.** Its tokens are missing from the totals.
 - **No API yet.** The result comes back as files and an exit code. Driving sessions from
   another program over an API is RFC 0004.

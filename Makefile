@@ -14,6 +14,7 @@ image: edge-image aw-tool
 	docker build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
 	docker build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
 	docker build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
+	docker build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 
 # The edge is this same binary, built for the Docker server's platform.
 edge-image:
@@ -34,6 +35,7 @@ image-apple:
 	container build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
 	container build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
 	container build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
+	container build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 
 # The price table is a copy of agent-top's. Refresh it from a checkout beside this one.
 AGENT_TOP ?= ../agent-top

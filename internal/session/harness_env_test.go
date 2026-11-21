@@ -77,3 +77,13 @@ func TestToolServiceSettings(t *testing.T) {
 		t.Errorf("pi env: %v", env)
 	}
 }
+
+func TestKodeletEnvHoldsNoToken(t *testing.T) {
+	env := harnessEnv("kodelet", manifest.Agent{Model: "claude-sonnet-4-6"})
+	if env["AW_MODEL"] != "claude-sonnet-4-6" || env["AW_SMALL_MODEL"] != "claude-sonnet-4-6" {
+		t.Errorf("kodelet env: %v", env)
+	}
+	if _, ok := env["ANTHROPIC_API_KEY"]; ok {
+		t.Error("the kodelet env sets the key; the session sets it last")
+	}
+}
