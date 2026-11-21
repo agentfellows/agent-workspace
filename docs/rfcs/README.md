@@ -23,6 +23,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0018](0018-session-inputs.md) | A session's inputs: files fetched by `aw` before the sandbox starts, checked, and mounted read-only at `/inputs` | `internal/manifest`, `internal/session`, `internal/sandbox` | Accepted · built |
 | [0019](0019-talk-sessions.md) | Talk sessions: no sandbox and no harness, agent-workspace holds the conversation through the gateway | `internal/session`, `internal/manifest` | Accepted · built |
 | [0020](0020-effort.md) | How hard the model thinks: `agent.effort`, which the gateway sets on every request to a model that accepts it | `internal/manifest`, `internal/gateway`, `internal/session` | Accepted · built |
+| [0021](0021-kodelet-harness.md) | Kodelet as a headless harness, started by `aw-kodelet`, which points it at the gateway | `internal/session`, `internal/manifest`, `images/kodelet` | Accepted · built |
 
 Upcoming:
 
