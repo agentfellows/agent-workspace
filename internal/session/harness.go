@@ -16,16 +16,16 @@ const (
 )
 
 // headlessHarnesses are the harnesses that can run with no terminal.
-var headlessHarnesses = []string{"claude-code", "opencode", "pi", TalkHarness}
+var headlessHarnesses = []string{"claude-code", "opencode", "pi", "kodelet", TalkHarness}
 
 // needsModel lists harnesses that reach the gateway through a provider of
 // their own configuration, which must name its model (RFC 0012).
-var needsModel = map[string]bool{"opencode": true, "pi": true, TalkHarness: true}
+var needsModel = map[string]bool{"opencode": true, "pi": true, "kodelet": true, TalkHarness: true}
 
 // neverAsks lists harnesses with no permission prompts of their own: they act
 // without asking whatever the manifest says, so they run only in a sandbox
 // that isolates the filesystem.
-var neverAsks = map[string]bool{"pi": true}
+var neverAsks = map[string]bool{"pi": true, "kodelet": true}
 
 // harnessCommand returns the argv that launches a harness. In headless mode the
 // harness reads its prompt from stdin, prints its result and exits.
@@ -100,6 +100,18 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		}
 		// pi has no permission settings: it never asks.
 		return argv, !p.IsSet(), nil
+
+	case "kodelet":
+		// aw-kodelet runs `kodelet run`, which reads the prompt from stdin
+		// and never asks. Kodelet prints only text, so for json and
+		// stream-json aw-kodelet gives its answer as one JSON line.
+		if headless && format != FormatText {
+			argv = append(argv, "--json")
+		}
+		// It acts without asking, which is what full permissions ask for;
+		// its tool restrictions are not mapped yet.
+		full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
+		return argv, !p.IsSet() || full, nil
 	}
 	if headless {
 		return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet", name)
@@ -190,6 +202,14 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			"AW_SMALL_MODEL": small,
 			// No update checks, package checks or install telemetry.
 			"PI_OFFLINE": "1",
+		}
+
+	case "kodelet":
+		// aw-kodelet writes the profile from these and ANTHROPIC_BASE_URL;
+		// the session token stays in ANTHROPIC_API_KEY, out of the file.
+		return map[string]string{
+			"AW_MODEL":       a.Model,
+			"AW_SMALL_MODEL": small,
 		}
 	}
 	return nil

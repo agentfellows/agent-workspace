@@ -254,6 +254,13 @@ func TestHarnessCommand(t *testing.T) {
 		{name: "pi has no permission settings", harness: "pi", headless: true, format: FormatText, perms: full, model: "m",
 			want: []string{"aw-pi", "-p"}, applied: false},
 		{name: "pi needs a model", harness: "pi", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
+		{name: "kodelet headless stream-json", harness: "kodelet", headless: true, format: FormatStreamJSON, perms: full, model: "m",
+			want: []string{"aw-kodelet", "--json"}, applied: true},
+		{name: "kodelet tool patterns are not mapped", harness: "kodelet", headless: true, format: FormatText, perms: narrow, model: "m",
+			want: []string{"aw-kodelet"}, applied: false},
+		{name: "kodelet text", harness: "kodelet", headless: true, format: FormatText, perms: none, model: "m",
+			want: []string{"aw-kodelet"}, applied: true},
+		{name: "kodelet needs a model", harness: "kodelet", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

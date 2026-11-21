@@ -247,6 +247,10 @@ var KnownHarnesses = map[string]string{
 	// pi is started through aw-pi, in its image, which writes pi's model
 	// configuration for the session first (RFC 0012).
 	"pi": "aw-pi",
+	// kodelet is started through aw-kodelet, in its image, which writes
+	// Kodelet's model profile for the session and gives its answer as one
+	// JSON line (RFC 0021).
+	"kodelet": "aw-kodelet",
 	// talk has no command: agent-workspace holds the conversation itself,
 	// with no sandbox (RFC 0019).
 	"talk": "",
@@ -257,6 +261,7 @@ var DefaultImages = map[string]string{
 	"claude-code": "agent-workspace/claude-code:latest",
 	"opencode":    "agent-workspace/opencode:latest",
 	"pi":          "agent-workspace/pi:latest",
+	"kodelet":     "agent-workspace/kodelet:latest",
 }
 
 // Load reads, parses, defaults and validates a manifest file.
