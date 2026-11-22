@@ -36,6 +36,9 @@ func (None) Create(_ context.Context, spec Spec) (Instance, error) {
 		// whose files are read-only.
 		n.env = append(n.env, "AW_INPUTS="+spec.InputsDir)
 	}
+	if spec.SkillsDir != "" {
+		n.env = append(n.env, "AW_SKILLS="+spec.SkillsDir)
+	}
 	n.env = append(n.env, "ANTHROPIC_BASE_URL="+n.gatewayURL)
 	return n, nil
 }

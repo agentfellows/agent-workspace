@@ -20,6 +20,9 @@ type Spec struct {
 	// InputsDir, when set, holds the session's inputs (RFC 0018), mounted
 	// read-only at /inputs; $AW_INPUTS names where the harness finds them.
 	InputsDir string
+	// SkillsDir, when set, holds the session's skills (RFC 0023), mounted
+	// read-only at /skills; $AW_SKILLS names where the harness finds them.
+	SkillsDir string
 	// Env is the complete harness environment added on top of the image's.
 	Env map[string]string
 	// GatewayHostPort is the host:port the gateway listens on; the provider
@@ -36,6 +39,10 @@ type Spec struct {
 // InputsMount is where a sandbox that isolates the filesystem mounts the
 // session's inputs.
 const InputsMount = "/inputs"
+
+// SkillsMount is where a sandbox that isolates the filesystem mounts the
+// session's skills.
+const SkillsMount = "/skills"
 
 // Network is what the sandbox may reach.
 type Network struct {
