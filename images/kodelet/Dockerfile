@@ -10,7 +10,7 @@ RUN apt-get update \
 # checksums. The package carries the ripgrep and fd Kodelet's search tools
 # use, in /usr/libexec/kodelet; without them Kodelet fetches its own from
 # GitHub at start, a call the edge refuses.
-ARG KODELET_VERSION=0.8.32-beta
+ARG KODELET_VERSION=0.8.33-beta
 ARG TARGETARCH
 RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
  && deb="kodelet_${KODELET_VERSION}_linux_${arch}.deb" \
