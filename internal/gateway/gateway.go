@@ -250,14 +250,21 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &req)
 		info.model = req.Model
 		event := map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)}
+		setBody := func(b []byte) {
+			body = b
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
+			r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+		}
+		// A body that is not a JSON object goes on as it is, and the
+		// provider answers it.
+		if sorted, changed, err := stableTools(body); err == nil && changed {
+			setBody(sorted)
+			event["tools_sorted"] = true
+		}
 		if effort := EffortFor(req.Model, g.cfg.Effort); effort != "" {
-			// A body that is not a JSON object goes on as it is, and the
-			// provider answers it.
 			if changed, err := withEffort(body, effort); err == nil {
-				body = changed
-				r.Body = io.NopCloser(bytes.NewReader(body))
-				r.ContentLength = int64(len(body))
-				r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+				setBody(changed)
 				event["effort"] = effort
 			}
 		}
