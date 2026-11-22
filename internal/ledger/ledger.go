@@ -24,6 +24,8 @@ const (
 	WorkspaceReleased = "workspace.released"
 	InputsFetched     = "inputs.fetched"
 	InputsFailed      = "inputs.failed"
+	SkillsFetched     = "skills.fetched"
+	SkillsFailed      = "skills.failed"
 	SandboxReady      = "sandbox.ready"
 	SandboxRemoved    = "sandbox.removed"
 	PolicyUnenforced  = "policy.unenforced"

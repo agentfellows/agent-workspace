@@ -38,6 +38,16 @@ metrics:
 YAML
 export KODELET_CONFIG_FILE="$dir/config.yaml" KODELET_CONFIG_FILE_MODE=isolated
 
+# The session's skills (RFC 0023), read-only at /skills, are where Kodelet
+# looks for the user's shared skills. Only in a container, whose home is the
+# sandbox's own: in the "none" sandbox it would be the host user's.
+if [ "${AW_SKILLS:-}" = /skills ]; then
+  mkdir -p "$HOME/.agents"
+  ln -sfn /skills "$HOME/.agents/skills"
+elif [ -n "${AW_SKILLS:-}" ]; then
+  echo "aw-kodelet: skills are given to Kodelet only in a container sandbox" >&2
+fi
+
 if [ "$json" = 0 ]; then
   exec kodelet run --result-only "$@"
 fi

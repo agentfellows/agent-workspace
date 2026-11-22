@@ -291,6 +291,27 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		emit(ledger.InputsFetched, InputsFetched{Files: fetched})
 	}
 
+	// The session's skills (RFC 0023), fetched the same way and at the
+	// same moment as its inputs, and removed with them.
+	skillsDir := ""
+	if len(m.Skills.Files) > 0 {
+		skillsDir = SkillsDir(o.Home, id)
+		defer func() {
+			if !o.Keep {
+				_ = removeSkills(skillsDir)
+			}
+		}()
+		fetched, err := fetchSkills(ctx, m.Skills, skillsDir)
+		if err != nil {
+			var ie *inputError
+			if errors.As(err, &ie) {
+				emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+			}
+			return fail(err)
+		}
+		emit(ledger.SkillsFetched, fetched)
+	}
+
 	ln, err := net.Listen("tcp", o.GatewayAddr)
 	if err != nil {
 		return fail(fmt.Errorf("gateway listen: %w", err))
@@ -309,6 +330,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			Image:           m.Workspace.Image,
 			HostDir:         ws,
 			InputsDir:       inputsDir,
+			SkillsDir:       skillsDir,
 			Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
 			GatewayHostPort: ln.Addr().String(),
 			Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},

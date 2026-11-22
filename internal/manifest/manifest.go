@@ -36,6 +36,7 @@ type Manifest struct {
 	Network    Network    `yaml:"network"`
 	Tools      Tools      `yaml:"tools"`
 	Inputs     Inputs     `yaml:"inputs"`
+	Skills     Skills     `yaml:"skills"`
 	Git        Git        `yaml:"git"`
 	Observers  Observers  `yaml:"observers"`
 }
@@ -356,6 +357,7 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	m.Inputs.validate(add)
+	m.Skills.validate(add)
 	if e := m.Agent.Effort; e != "" && !slices.Contains(EffortLevels, e) {
 		add("agent.effort: %q must be one of %s", e, strings.Join(EffortLevels, ", "))
 	}

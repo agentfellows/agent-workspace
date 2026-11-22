@@ -58,7 +58,7 @@ func fetchInputs(ctx context.Context, in manifest.Inputs, dir string) ([]InputFe
 	}
 	out := make([]InputFetched, 0, len(in.Files))
 	for _, f := range in.Files {
-		if err := fetchInput(ctx, in.Token, f, filepath.Join(dir, f.Name)); err != nil {
+		if err := fetchFile(ctx, in.Token, f.Name, f.URL, f.Bytes, f.SHA256, filepath.Join(dir, f.Name)); err != nil {
 			return out, err
 		}
 		out = append(out, InputFetched{Name: f.Name, Bytes: f.Bytes, SHA256: f.SHA256})
@@ -66,11 +66,14 @@ func fetchInputs(ctx context.Context, in manifest.Inputs, dir string) ([]InputFe
 	return out, os.Chmod(dir, 0o555)
 }
 
-func fetchInput(ctx context.Context, token string, f manifest.InputFile, path string) error {
+// fetchFile fetches one file into path, checked against its size and
+// digest and left read-only; name is how an error names it. Inputs and
+// skills (RFC 0023) are both fetched with it.
+func fetchFile(ctx context.Context, token, name, url string, bytes int64, sum, path string) error {
 	fail := func(format string, a ...any) error {
-		return &inputError{name: f.Name, reason: fmt.Sprintf(format, a...)}
+		return &inputError{name: name, reason: fmt.Sprintf(format, a...)}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -93,16 +96,16 @@ func fetchInput(ctx context.Context, token string, f manifest.InputFile, path st
 	}
 	h := sha256.New()
 	// One byte more than promised, to tell a longer body from an exact one.
-	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(resp.Body, f.Bytes+1))
+	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(resp.Body, bytes+1))
 	if cerr := w.Close(); err == nil {
 		err = cerr
 	}
 	switch {
 	case err != nil:
 		err = fail("reading it: %v", err)
-	case n != f.Bytes:
-		err = fail("it is %s bytes, not the %d the manifest names", sizeOf(n, f.Bytes), f.Bytes)
-	case hex.EncodeToString(h.Sum(nil)) != f.SHA256:
+	case n != bytes:
+		err = fail("it is %s bytes, not the %d the manifest names", sizeOf(n, bytes), bytes)
+	case hex.EncodeToString(h.Sum(nil)) != sum:
 		err = fail("its sha256 is not the one the manifest names")
 	}
 	if err != nil {

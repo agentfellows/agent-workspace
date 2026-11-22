@@ -151,6 +151,10 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "-v", spec.InputsDir+":"+InputsMount+":ro")
 		env["AW_INPUTS"] = InputsMount
 	}
+	if spec.SkillsDir != "" {
+		args = append(args, "-v", spec.SkillsDir+":"+SkillsMount+":ro")
+		env["AW_SKILLS"] = SkillsMount
+	}
 	for _, k := range sortedKeys(env) {
 		args = append(args, "-e", k+"="+env[k])
 	}
