@@ -538,7 +538,7 @@ func prepareWorkspace(ctx context.Context, w manifest.Workspace, dst string, log
 		return os.MkdirAll(dst, 0o755)
 	}
 	logf(log, "cloning %s", w.Repository)
-	if err := git(ctx, log, "clone", "--quiet", w.Repository, dst); err != nil {
+	if err := git(ctx, log, "clone", "--quiet", "--", w.Repository, dst); err != nil {
 		return err
 	}
 	if w.Commit != "" {
