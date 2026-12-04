@@ -336,6 +336,13 @@ func (m *Manifest) Validate() error {
 	if n := m.Workspace.Name; n != "" && (!workspaceName.MatchString(n) || strings.Contains(n, "..")) {
 		add("workspace.name: %q must be 1 to 63 of a-z, 0-9, '.', '_' and '-', starting with a letter or digit, without \"..\"", n)
 	}
+	// Each is an argument of git or of the sandbox's command, which would read
+	// one that starts with a dash as an option.
+	for field, v := range map[string]string{"repository": m.Workspace.Repository, "commit": m.Workspace.Commit, "image": m.Workspace.Image} {
+		if strings.HasPrefix(v, "-") {
+			add("workspace.%s: %q must not start with a dash", field, v)
+		}
+	}
 	for _, h := range m.Agent.Harnesses {
 		if _, ok := KnownHarnesses[h]; !ok {
 			add("agent.harnesses: unknown harness %q", h)

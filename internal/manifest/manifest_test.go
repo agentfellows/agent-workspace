@@ -269,3 +269,13 @@ func TestInputsValidation(t *testing.T) {
 		}
 	}
 }
+
+// git and the sandbox's command would read these as options.
+func TestWorkspaceValuesAreNotOptions(t *testing.T) {
+	for _, field := range []string{"repository", "commit", "image"} {
+		_, err := Parse([]byte("version: 1\nname: demo\nduration: 5m\nworkspace:\n  " + field + ": --upload-pack=x\n"))
+		if err == nil || !strings.Contains(err.Error(), "workspace."+field) {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+}
