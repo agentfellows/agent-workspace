@@ -47,7 +47,12 @@ func (p Apple) edgeImage() string { return Docker(p).edgeImage() }
 
 // appleCLI runs Apple's container tool and returns what it printed.
 func appleCLI(ctx context.Context, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "container", args...).CombinedOutput()
+	return appleCLIWith(ctx, nil, args...)
+}
+
+// appleCLIWith is the same, with secrets in the command's environment.
+func appleCLIWith(ctx context.Context, secrets []string, args ...string) (string, error) {
+	out, err := command(ctx, secrets, "container", args...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("container %s: %v: %s", args[0], err, bytes.TrimSpace(out))
 	}
@@ -100,7 +105,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if egress == "" {
 		egress = "deny"
 	}
-	if _, err := appleCLI(ctx, "run", "-d",
+	if _, err := appleCLIWith(ctx, []string{"AW_EDGE_SECRET=" + spec.EdgeSecret}, "run", "-d",
 		"--name", a.edge,
 		"--label", label, "--label", "agent-workspace.role=edge",
 		"--network", "default",
@@ -109,7 +114,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--read-only",
 		"--memory", "256M",
 		"-e", "AW_EDGE_GATEWAY=http://"+net.JoinHostPort(defaultNet.Gateway, a.relay.port()),
-		"-e", "AW_EDGE_SECRET="+spec.EdgeSecret,
+		"-e", "AW_EDGE_SECRET",
 		"-e", "AW_EDGE_EGRESS="+egress,
 		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
 		p.edgeImage(),
@@ -161,11 +166,9 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "--mount", "type=bind,source="+spec.SkillsDir+",target="+SkillsMount+",readonly")
 		env["AW_SKILLS"] = SkillsMount
 	}
-	for _, k := range sortedKeys(env) {
-		args = append(args, "-e", k+"="+env[k])
-	}
-	args = append(args, spec.Image, "sleep", "infinity")
-	if _, err := appleCLI(ctx, args...); err != nil {
+	envs, secrets := envArgs(env)
+	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
+	if _, err := appleCLIWith(ctx, secrets, args...); err != nil {
 		return nil, missingImage(err, spec.Image)
 	}
 

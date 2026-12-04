@@ -43,7 +43,12 @@ func (p Docker) edgeImage() string {
 }
 
 func docker(ctx context.Context, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	return dockerWith(ctx, nil, args...)
+}
+
+// dockerWith is the same, with secrets in the command's environment.
+func dockerWith(ctx context.Context, secrets []string, args ...string) (string, error) {
+	out, err := command(ctx, secrets, "docker", args...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("docker %s: %v: %s", args[0], err, bytes.TrimSpace(out))
 	}
@@ -95,7 +100,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if egress == "" {
 		egress = "deny"
 	}
-	if _, err := docker(ctx, "run", "-d",
+	if _, err := dockerWith(ctx, []string{"AW_EDGE_SECRET=" + spec.EdgeSecret}, "run", "-d",
 		"--name", d.edge,
 		"--label", label, "--label", "agent-workspace.role=edge",
 		"--network", outNetwork,
@@ -106,7 +111,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--pids-limit", "256",
 		"--memory", "256m",
 		"-e", "AW_EDGE_GATEWAY=http://host.docker.internal:"+port,
-		"-e", "AW_EDGE_SECRET="+spec.EdgeSecret,
+		"-e", "AW_EDGE_SECRET",
 		"-e", "AW_EDGE_EGRESS="+egress,
 		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
 		p.edgeImage(),
@@ -155,11 +160,9 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "-v", spec.SkillsDir+":"+SkillsMount+":ro")
 		env["AW_SKILLS"] = SkillsMount
 	}
-	for _, k := range sortedKeys(env) {
-		args = append(args, "-e", k+"="+env[k])
-	}
-	args = append(args, spec.Image, "sleep", "infinity")
-	if _, err := docker(ctx, args...); err != nil {
+	envs, secrets := envArgs(env)
+	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
+	if _, err := dockerWith(ctx, secrets, args...); err != nil {
 		return nil, err
 	}
 	ok = true
