@@ -41,7 +41,7 @@ if printf '%s\n' "$msg" | grep -Eiq '^co-authored-by:|generated with \[?claude|n
 	fail "attribution lines are not allowed"
 fi
 
-names="$(git rev-parse --git-dir)/forbidden-names"
+names="$(git rev-parse --git-common-dir)/forbidden-names"
 if [ -f "$names" ]; then
 	while IFS= read -r name; do
 		[ -n "$name" ] || continue
