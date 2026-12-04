@@ -33,7 +33,7 @@ harness ──(x-api-key: pw-sess-…)──► gateway ──(x-api-key: sk-own
 
 - The session token is accepted from `x-api-key` or `Authorization: Bearer`. The upstream
   request always carries only the owner's `x-api-key`.
-- Other paths (e.g. `/v1/messages/count_tokens`) are authenticated and forwarded but not metered.
+- `/v1/messages/count_tokens` and `/v1/models` are authenticated and forwarded but not metered. Every other path is refused: it would use the owner's key with no budget and any model.
 - Rejections use the Messages API error shape, so the harness shows the message to the participant:
   `{"type":"error","error":{"type":"permission_error","message":"agent-workspace gateway: token budget exhausted (…)"}}`.
   We use 403 rather than 429 because 429 tells clients to retry.

@@ -229,6 +229,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveTool(w, r, name, "/"+rest)
 		return
 	}
+	if !modelPath(r) {
+		reason := "only /v1/messages, /v1/messages/count_tokens and /v1/models are forwarded"
+		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+		return
+	}
 	if reason := g.blocked(); reason != "" {
 		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
 		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
@@ -244,10 +250,16 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var req struct {
-			Model  string `json:"model"`
-			Stream bool   `json:"stream"`
+			Model  string
+			Stream bool
 		}
-		_ = json.Unmarshal(body, &req)
+		// Through a map, whose keys are exact: a struct's fields also match
+		// "MODEL", which the provider ignores, so a request could show one
+		// model here and use another.
+		var fields map[string]json.RawMessage
+		_ = json.Unmarshal(body, &fields)
+		_ = json.Unmarshal(fields["model"], &req.Model)
+		_ = json.Unmarshal(fields["stream"], &req.Stream)
 		info.model = req.Model
 		event := map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)}
 		setBody := func(b []byte) {
@@ -277,6 +289,19 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
+}
+
+// modelPath reports whether a request is one a session may make of the model
+// service. Any other path would be answered with the owner's key, unmetered
+// and for any model.
+func modelPath(r *http.Request) bool {
+	switch r.URL.Path {
+	case "/v1/messages", "/v1/messages/count_tokens":
+		return r.Method == http.MethodPost
+	case "/v1/models":
+		return r.Method == http.MethodGet
+	}
+	return false
 }
 
 // edgeEvents records the network activity an edge reports. Only the edge can
