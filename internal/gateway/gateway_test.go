@@ -274,6 +274,37 @@ func TestAllowedModels(t *testing.T) {
 	}
 }
 
+func TestOnlyTheModelsPathsAreForwarded(t *testing.T) {
+	gw, _, seen := setup(t, Config{AllowedModels: []string{"claude-sonnet-5"}})
+	call := func(method, path, body string) int {
+		req, _ := http.NewRequest(method, gw.URL+path, strings.NewReader(body))
+		req.Header.Set("x-api-key", "aw-session")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, path := range []string{"/v1/chat/completions", "/v1/messages/", "/v1/messages/batches", "/v1/../api/delete", "/v1//messages"} {
+		if got := call("POST", path, `{"model":"other"}`); got != http.StatusForbidden {
+			t.Errorf("POST %s: %d, want 403", path, got)
+		}
+	}
+	if got := call("POST", "/v1/messages", `{"model":"other","MODEL":"claude-sonnet-5"}`); got != http.StatusForbidden {
+		t.Errorf("a second MODEL hides the first: %d, want 403", got)
+	}
+	if len(*seen) != 0 {
+		t.Errorf("%d refused requests reached the provider", len(*seen))
+	}
+	if got := call("POST", "/v1/messages/count_tokens", `{"model":"claude-sonnet-5"}`); got != http.StatusOK {
+		t.Errorf("count_tokens: %d, want 200", got)
+	}
+	if got := call("GET", "/v1/models", ""); got != http.StatusOK {
+		t.Errorf("models: %d, want 200", got)
+	}
+}
+
 func TestUSD(t *testing.T) {
 	for v, want := range map[float64]string{0: "$0.00", 5: "$5.00", 0.25: "$0.25", 0.002568: "$0.002568", 0.001: "$0.001", 0.0000004: "<$0.000001"} {
 		if got := usd(v); got != want {
