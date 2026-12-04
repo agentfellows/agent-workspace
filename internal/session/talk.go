@@ -209,7 +209,7 @@ func (t *talk) rpc(ctx context.Context, service, mcpSession string, msg map[stri
 	if mcpSession != "" {
 		h["Mcp-Session-Id"] = mcpSession
 	}
-	resp, err := t.post(ctx, "/tools/"+service+"/", msg, h)
+	resp, err := t.post(ctx, "/tools/"+service+"/mcp", msg, h)
 	if err != nil {
 		return nil, "", err
 	}

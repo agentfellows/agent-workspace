@@ -59,6 +59,11 @@ func TestTalkSessionAsksTheModelAndCallsTools(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer tool-token" {
 			t.Errorf("the tool service got %q", r.Header.Get("Authorization"))
 		}
+		// A tool service is an MCP server at <url>/mcp (RFC 0014).
+		if r.URL.Path != "/mcp" {
+			http.NotFound(w, r)
+			return
+		}
 		var msg struct {
 			ID     any    `json:"id"`
 			Method string `json:"method"`
@@ -99,7 +104,7 @@ func TestTalkSessionAsksTheModelAndCallsTools(t *testing.T) {
 	var out strings.Builder
 	doc := "version: 1\nname: talk\nduration: 1m\nbudget: {cost_usd: 1}\n" +
 		"agent: {harnesses: [talk], model: claude-haiku-4-5}\n" +
-		"tools: {services: [{name: board, url: '" + tools.URL + "/mcp', token: tool-token}]}\n"
+		"tools: {services: [{name: board, url: '" + tools.URL + "', token: tool-token}]}\n"
 	res, err := Run(context.Background(), Options{
 		Manifest:    mustParse(t, doc),
 		Home:        home,
