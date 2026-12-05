@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/manifest"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 )
 
 // A stand-in for a headless Claude Code: it must be started in print mode,

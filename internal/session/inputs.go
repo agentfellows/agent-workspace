@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 // InputsDir is where a session's inputs are kept on the host (RFC 0018).

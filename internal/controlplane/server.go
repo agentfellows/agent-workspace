@@ -23,15 +23,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/manifest"
-	"github.com/kannandreams/agent-workspace/internal/replay"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
-	"github.com/kannandreams/agent-workspace/internal/session"
-	"github.com/kannandreams/agent-workspace/internal/upstream"
-	"github.com/kannandreams/agent-workspace/internal/workspace"
-	aw "github.com/kannandreams/agent-workspace/sdk/go"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/replay"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/session"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
+	"github.com/agentfellows/agent-workspace/internal/workspace"
+	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
 // Config is everything the service needs. The upstream credential is the

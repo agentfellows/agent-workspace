@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/manifest"
-	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/session"
 )
 
 func TestWatchRendersLedger(t *testing.T) {

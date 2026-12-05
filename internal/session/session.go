@@ -22,11 +22,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/manifest"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
-	"github.com/kannandreams/agent-workspace/internal/workspace"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/workspace"
 )
 
 const source = "control-plane"

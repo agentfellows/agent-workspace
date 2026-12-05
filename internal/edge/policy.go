@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 // Reasons a connection is refused. They are recorded in network.blocked events.

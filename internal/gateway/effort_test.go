@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kannandreams/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
 )
 
 func TestEffortFor(t *testing.T) {

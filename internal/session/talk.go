@@ -19,9 +19,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
-	"github.com/kannandreams/agent-workspace/internal/manifest"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 )
 
 // TalkHarness is the harness name of a talk session.

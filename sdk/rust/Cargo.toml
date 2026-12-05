@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "Rust client for Agent Workspace's service API: run headless agent sessions under a manifest's rules"
-repository = "https://github.com/kannandreams/agent-workspace"
+repository = "https://github.com/agentfellows/agent-workspace"
 publish = false # until the API is stable
 
 [dependencies]

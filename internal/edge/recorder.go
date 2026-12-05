@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
 )
 
 // The edge's side of the protocol the gateway defines.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 // SkillsDir is where a session's skills are kept on the host (RFC 0023).

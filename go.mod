@@ -1,4 +1,4 @@
-module github.com/kannandreams/agent-workspace
+module github.com/agentfellows/agent-workspace
 
 go 1.26.0
 

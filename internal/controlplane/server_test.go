@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/controlplane"
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
-	"github.com/kannandreams/agent-workspace/internal/session"
-	"github.com/kannandreams/agent-workspace/internal/upstream"
-	aw "github.com/kannandreams/agent-workspace/sdk/go"
+	"github.com/agentfellows/agent-workspace/internal/controlplane"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/session"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
+	aw "github.com/agentfellows/agent-workspace/sdk/go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

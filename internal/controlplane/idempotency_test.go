@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/controlplane"
-	"github.com/kannandreams/agent-workspace/internal/session"
-	aw "github.com/kannandreams/agent-workspace/sdk/go"
+	"github.com/agentfellows/agent-workspace/internal/controlplane"
+	"github.com/agentfellows/agent-workspace/internal/session"
+	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
 func TestARepeatedKeyReturnsTheSameSession(t *testing.T) {
