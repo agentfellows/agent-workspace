@@ -1,0 +1,16 @@
+# A headless session on a local model, through Ollama:
+#   ollama pull qwen2.5:7b
+#   aw run -f examples/manifests/local.yaml --upstream http://127.0.0.1:11434 --prompt "..."
+version: 1
+name: local
+duration: 15m
+
+agent:
+  harnesses: [opencode]
+  # The gateway allows only this model.
+  model: qwen2.5:7b
+  permissions:
+    mode: full
+
+budget:
+  tokens: 500000

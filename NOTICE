@@ -1,0 +1,5 @@
+Agent Workspace
+Copyright 2026 The Agent Workspace Authors
+
+internal/gateway/prices.toml is a copy of agent-top's price table
+(https://github.com/kannandreams/agent-top), under the MIT License.
