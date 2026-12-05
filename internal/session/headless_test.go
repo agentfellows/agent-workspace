@@ -186,6 +186,27 @@ func TestHarnessFailureIsAnOutcomeNotAnError(t *testing.T) {
 	}
 }
 
+// Some harnesses exit 0 although no model answered them.
+func TestAHarnessThatDidNothingFailed(t *testing.T) {
+	up := fakeSetup(t, "#!/bin/sh\ncat >/dev/null\necho\n")
+	res, err := Run(context.Background(), Options{
+		Manifest:    mustParse(t, "version: 1\nname: nothing\nduration: 1m\n"),
+		Home:        t.TempDir(),
+		Sandbox:     sandbox.None{},
+		GatewayAddr: "127.0.0.1:0",
+		Upstream:    up,
+		UpstreamKey: "sk-owner",
+		Prompt:      "x",
+		Stdio:       sandbox.Stdio{Out: io.Discard, Err: io.Discard},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != OutcomeHarnessFailed || res.ExitCode != 0 {
+		t.Fatalf("result %+v; want harness_failed, exit 0", res)
+	}
+}
+
 func TestFullPermissionsNeedAnIsolatingSandbox(t *testing.T) {
 	up := fakeSetup(t, fakeHeadlessHarness)
 	home := t.TempDir()
