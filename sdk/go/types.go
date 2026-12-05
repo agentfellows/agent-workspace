@@ -27,7 +27,7 @@ const (
 // Session outcomes, set when a session has ended.
 const (
 	OutcomeCompleted       = "completed"        // the harness exited 0
-	OutcomeHarnessFailed   = "harness_failed"   // the harness exited non-zero
+	OutcomeHarnessFailed   = "harness_failed"   // the harness exited non-zero, or did nothing
 	OutcomeBudgetExhausted = "budget_exhausted" // the gateway refused a request over budget
 	OutcomeExpired         = "expired"          // the duration ran out
 	OutcomeRevoked         = "revoked"          // revoked through the API

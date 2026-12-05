@@ -93,7 +93,7 @@ type Outcome string
 
 const (
 	OutcomeCompleted       Outcome = "completed"        // the harness exited 0
-	OutcomeHarnessFailed   Outcome = "harness_failed"   // the harness exited non-zero
+	OutcomeHarnessFailed   Outcome = "harness_failed"   // the harness exited non-zero, or did nothing
 	OutcomeBudgetExhausted Outcome = "budget_exhausted" // the gateway refused a request over budget
 	OutcomeExpired         Outcome = "expired"          // the duration ran out
 	OutcomeInterrupted     Outcome = "interrupted"      // the owner cancelled
@@ -466,7 +466,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		res.Outcome = OutcomeError
 	case gw.BudgetRejections() > 0:
 		res.Outcome = OutcomeBudgetExhausted
-	case code != 0:
+	case code != 0, headless && res.Totals.Requests == 0 && emptyOutput(dir):
+		// Some harnesses exit 0 when no model answered them.
 		res.Outcome = OutcomeHarnessFailed
 	default:
 		res.Outcome = OutcomeCompleted
@@ -484,6 +485,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return res, execErr
 	}
 	return res, nil
+}
+
+// emptyOutput reports whether a headless harness printed nothing.
+func emptyOutput(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, OutputFile))
+	return err == nil && len(strings.TrimSpace(string(b))) == 0
 }
 
 // plan is what check works out before a session is created.
