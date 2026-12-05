@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 // EffortLevels are the levels a manifest may set (RFC 0020).

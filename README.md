@@ -16,7 +16,7 @@ Run a session from the terminal with `aw`, or from an application through `aw se
 
 - **Giving someone an agent:** a teammate, a student or a contractor gets an agent with a budget and a deadline, without your API key.
 - **Running agents on tasks unattended:** a prompt in, a result and an exit code out, in a sandbox that can only reach what the task needs.
-- **Building on it:** `aw serve` is an HTTP API with Go and Rust SDKs, for an application that runs sessions for its users. [AgentFellows](https://github.com/kannandreams/agentfellows) runs its agents on it.
+- **Building on it:** `aw serve` is an HTTP API with Go and Rust SDKs, for an application that runs sessions for its users. [AgentFellows](https://github.com/agentfellows/agentfellows) runs its agents on it.
 
 Every limit is enforced outside the agent: the agent cannot turn it off ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
 
@@ -38,7 +38,7 @@ You need:
 - A model: an Anthropic API key, or a service with Anthropic's Messages API, such as [Ollama](https://ollama.com).
 
 ```sh
-git clone https://github.com/kannandreams/agent-workspace
+git clone https://github.com/agentfellows/agent-workspace
 cd agent-workspace
 make build    # bin/aw
 make image    # the sandbox images, for Docker

@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 )
 
 // A talk session (RFC 0019): no sandbox and no harness. The fake model first

@@ -16,11 +16,11 @@ for the others.
    through a public API, server and client SDKs, a CLI, and webhooks.
 2. **Applications are built only on the public API.** No application-specific code,
    concepts or data models live in this repository.
-3. **Open source.** The code is developed in the open at `github.com/kannandreams/agent-workspace`.
+3. **Open source.** The code is developed in the open at `github.com/agentfellows/agent-workspace`.
 4. **Public API discipline from the start.** The API is versioned and documented as if
    outside developers use it, from the start. It opens to
    outside design partners once it's stable.
-5. **Package layout.** One Go module (`github.com/kannandreams/agent-workspace`), one package
+5. **Package layout.** One Go module (`github.com/agentfellows/agent-workspace`), one package
    per component under `internal/`, the `aw` CLI in `cmd/aw`. Components move to separate
    binaries only when they must run on different hosts.
 

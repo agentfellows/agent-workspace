@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 // Output formats a headless harness can be asked for.

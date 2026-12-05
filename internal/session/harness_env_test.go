@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kannandreams/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
 func TestHarnessEnv(t *testing.T) {

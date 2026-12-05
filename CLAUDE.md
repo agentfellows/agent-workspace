@@ -39,7 +39,7 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
   limitations in `docs/milestones/`. Update the index tables.
 - **Rust for new components** (ADR 0013). Existing Go components are replaced one at a time,
   behind the same HTTP API and store, once the Rust one passes the Go one's tests.
-- Go, while it remains: module `github.com/kannandreams/agent-workspace`, CLI `aw` (`cmd/aw`), one
+- Go, while it remains: module `github.com/agentfellows/agent-workspace`, CLI `aw` (`cmd/aw`), one
   package per component under `internal/`. Public SDK packages live under `sdk/`.
 - The Rust SDK is `sdk/rust` (crate `agent-workspace`). Its contract tests build `aw` and run
   a real `aw serve --sandbox none`; run them with `cargo test` there.

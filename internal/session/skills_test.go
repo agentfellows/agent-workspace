@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 )
 
 // A harness that reads its skill and tries to change it and add one.

@@ -5,9 +5,9 @@ package replay
 import (
 	"time"
 
-	"github.com/kannandreams/agent-workspace/internal/gateway"
-	"github.com/kannandreams/agent-workspace/internal/ledger"
-	"github.com/kannandreams/agent-workspace/internal/session"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/session"
 )
 
 // Status is the lifecycle position of a session.
