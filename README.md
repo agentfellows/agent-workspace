@@ -1,91 +1,90 @@
 # Agent Workspace
 
-Hand someone an AI coding agent, under your rules.
+Agent Workspace runs an AI coding agent, such as Claude Code, OpenCode, pi or Kodelet, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
 
-Agent Workspace is open-source infrastructure for **delegated agent sessions**. You define a
-workspace (a codebase, an agent such as Claude Code or Codex, a time limit, a budget, and
-what it can reach), hand it to a person, and get back a complete record of what happened.
-The person never sees your model API key, can't exceed the budget or the clock, and can't
-reach anything you didn't allow.
+Run a session from the terminal with `aw`, or from an application through `aw serve`, an HTTP API with Go and Rust SDKs.
 
 ```text
- your application ──API──► Agent Workspace ──► sandbox + agent ◄── participant (browser, terminal, ssh)
-                                 │
-                                 ├── gateway: your key stays here, every model call is metered and capped
-                                 └── ledger:  every step recorded, for replay and review
+ you or your application ──► aw ──► sandbox: the agent and its workspace
+                              │
+                              ├── gateway: holds your model key, meters every call, enforces the budget and the clock
+                              ├── edge:    the sandbox's only way out, to the hosts you allow
+                              └── ledger:  every step, to read back or replay
 ```
 
-## What it's for
+## What it is for
 
-Anything shaped like *"let this person use our AI agent, under our rules, and show us what
-they did"*:
+- **Giving someone an agent:** a teammate, a student or a contractor gets an agent with a budget and a deadline, without your API key.
+- **Running agents on tasks unattended:** a prompt in, a result and an exit code out, in a sandbox that can only reach what the task needs.
+- **Building on it:** `aw serve` is an HTTP API with Go and Rust SDKs, for an application that runs sessions for its users. [AgentFellows](https://github.com/kannandreams/agentfellows) runs its agents on it.
 
-- technical assessments with identical tools for every participant
-- courses and workshops where each student gets an agent with a budget
-- controlled AI rollouts inside a company, without handing out API keys
-- scoped, time-boxed access for contractors or outside experts
-- product trials where prospects try an agent on a sample repository
+Every limit is enforced outside the agent: the agent cannot turn it off ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
 
-Applications are built on the public API; nothing application-specific lives here
-([ADR 0008](docs/decisions/0008-standalone-open-source-platform.md)).
+| Limit | How |
+|---|---|
+| Model key | The gateway adds it to each call. The sandbox holds a session token, which works only through the gateway and only for this session. |
+| Budget | Each reply is priced as it arrives. A call over the budget is refused, and the session ends as `budget_exhausted`. |
+| Time | The session ends when its time is up. |
+| Network | The sandbox has no route out. Its edge lets through the model calls and the hosts in `network.allow`. |
+| Files | The agent sees only its workspace, and the inputs and skills given to it, read-only. |
+| Models | With `agent.model` set, the gateway refuses any other model. |
 
-## How it works
+## Install
 
-| Component | Job | Status |
-|---|---|---|
-| **Manifest** | Declarative description of a session: workspace, agents, budget, network, tools | Built |
-| **Sandbox** | Isolated workspace per session; only the project folder is visible | Built (Docker; Apple containers on macOS 26, [RFC 0016](docs/rfcs/0016-apple-container-sandbox.md)) |
-| **Edge** | The sandbox's only way out: forwards model calls to the gateway and lets through only the hosts the manifest allows | Built (Docker, Apple containers), [RFC 0006](docs/rfcs/0006-sandbox-network-policy.md) |
-| **Gateway** | Proxy between agent and model provider: swaps in your key, meters usage, enforces budget and expiry | Built (Anthropic) |
-| **Ledger** | Append-only record of everything that happened in a session | Built (SQLite, [ADR 0012](docs/decisions/0012-sqlite-store.md)) |
-| **`aw` CLI + TUI** | Run a session locally, watch it live | Built |
-| **Headless sessions** | Run with no terminal: a prompt in, the harness's output and an outcome out. Claude Code, OpenCode, pi or Kodelet | Built ([RFC 0008](docs/rfcs/0008-headless-sessions.md), [RFC 0012](docs/rfcs/0012-thin-harnesses.md), [RFC 0021](docs/rfcs/0021-kodelet-harness.md)) |
-| **Persistent workspaces** | A named workspace keeps its files between sessions, one session at a time | Built ([RFC 0009](docs/rfcs/0009-persistent-workspaces.md)) |
-| **Relay** | Streams the terminal to the participant and read-only observers | Planned (M1) |
-| **Service API, Go and Rust SDKs** | `aw serve`: run headless sessions, follow their events, read output, revoke them | Built, one owner, loopback ([RFC 0004](docs/rfcs/0004-platform-api-and-sdks.md) slice 1). Rust SDK in `sdk/rust` |
-| **Talk sessions** | No sandbox and no harness: agent-workspace holds the conversation through the gateway, for an agent that only talks and uses tools | Built ([RFC 0019](docs/rfcs/0019-talk-sessions.md)) |
-| **Tool services** | The application's own tools, MCP servers called through the gateway, by the harness or the `aw-tool` command | Built ([RFC 0013](docs/rfcs/0013-tool-services.md), [RFC 0014](docs/rfcs/0014-mcp-tool-services.md)) |
-| **Platform API, more SDKs, webhooks** | Templates, join tokens, usage, tenants | Planned (M1–M3) |
+You need:
 
-Every limit is enforced outside the agent, never by asking it nicely
-([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
-
-## Try it locally
-
-Requirements: Go 1.23+, Docker or, on macOS 26 with Apple silicon, Apple's container tool (neither with `--sandbox=none`), an Anthropic API key.
+- [Go](https://go.dev/dl/) 1.26 or later, `make` and `git`.
+- [Docker](https://docs.docker.com/get-started/get-docker/), running. On a Mac with Apple silicon and macOS 26, Apple's `container` tool works in its place.
+- A model: an Anthropic API key, or a service with Anthropic's Messages API, such as [Ollama](https://ollama.com).
 
 ```sh
-make build                     # → bin/aw
-make test
-make image                     # sandbox image with Claude Code, and the edge image
-
-export AW_UPSTREAM_API_KEY=sk-ant-...     # stays in the gateway; never enters the sandbox
-
-./bin/aw manifest validate examples/manifests/hello.yaml
-./bin/aw run -f examples/manifests/hello.yaml --sandbox=none   # quickest: no Docker, no isolation
-./bin/aw run -f examples/manifests/hello.yaml                  # Docker sandbox
-
-# on macOS 26 with Apple silicon, without Docker: Apple containers (RFC 0016)
-brew install container && container system start
-make image-apple                                               # the same images, in Apple's store
-./bin/aw run -f examples/manifests/hello.yaml --sandbox=apple
-./bin/aw watch <ID>            # in another terminal: timer, budget, live events
-
-# headless: no terminal, a prompt in, a result out (RFC 0008)
-./bin/aw run -f examples/manifests/headless.yaml --prompt "List the files here and describe them"
-./bin/aw sessions
-./bin/aw events <ID> | jq .
+git clone https://github.com/kannandreams/agent-workspace
+cd agent-workspace
+make build    # bin/aw
+make image    # the sandbox images, for Docker
 ```
 
-State lives in `~/.agent-workspace/sessions/<ID>/` (override with `AW_HOME`). A workspace
-named in a manifest (`workspace.name`) is kept in `~/.agent-workspace/workspaces/<name>/` and
-reused by later sessions; `aw workspaces` lists them.
+`make image` builds an image for each agent: Claude Code, OpenCode, pi and Kodelet. For Apple's containers, run `make image-apple` instead.
 
-Costs are worked out from a built-in price table. `aw prices` shows it, and rows in
-`~/.agent-workspace/prices.toml` replace or add to it, for example to price a local model at
-zero.
+## Run a session
 
-A session file:
+With an Anthropic key:
+
+```sh
+export AW_UPSTREAM_API_KEY=sk-ant-...
+bin/aw run -f examples/manifests/headless.yaml --prompt "List the files here and describe them"
+```
+
+With a local model, through Ollama:
+
+```sh
+ollama pull qwen2.5:7b
+export AW_UPSTREAM_API_KEY=ollama    # Ollama ignores the key, but aw needs one
+mkdir -p ~/.agent-workspace
+cat >> ~/.agent-workspace/prices.toml <<'EOF'
+[[model]]
+prefix = "qwen2.5"
+input = 0
+output = 0
+EOF
+bin/aw run -f examples/manifests/local.yaml --upstream http://127.0.0.1:11434 \
+  --prompt "Write hello.js, run it with node and show what it printed"
+```
+
+The price row makes the local model free. Without it, a model missing from the table is charged at the highest price in it.
+
+Without `--prompt`, the agent opens in your terminal. `bin/aw watch ID`, in a second terminal, shows a session's time, spend and events as they happen.
+
+```sh
+bin/aw sessions          # every session, with its outcome and cost
+bin/aw events ID         # a session's record, as JSON lines
+bin/aw workspaces        # workspaces kept between sessions
+bin/aw prices            # the price table in effect
+```
+
+A session's files are in `~/.agent-workspace/sessions/ID/`. `AW_HOME` moves that folder.
+
+## A session file
 
 ```yaml
 version: 1
@@ -103,50 +102,74 @@ budget:
 network:
   egress: deny
   allow: [registry.npmjs.org]
-git:
-  push: false
 ```
+
+[RFC 0001](docs/rfcs/0001-session-manifest.md) describes every field. `bin/aw manifest validate FILE` checks a file.
+
+| Field | What it sets |
+|---|---|
+| `workspace` | A repository and commit to start from, setup commands, and `name` to keep the files for the next session |
+| `agent` | The harnesses allowed, the model, its effort and its permissions |
+| `budget` | Tokens and dollars for the whole session |
+| `network` | `deny` with an allow list, or `allow` |
+| `tools` | MCP servers of your application that the agent may call |
+
+## Agents and sandboxes
+
+| Harness | Agent |
+|---|---|
+| `claude-code` | [Claude Code](https://www.anthropic.com/claude-code) |
+| `opencode` | [OpenCode](https://opencode.ai) |
+| `pi` | [pi](https://github.com/badlogic/pi-mono) |
+| `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
+| `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only. |
+
+| `--sandbox` | Where the agent runs |
+|---|---|
+| `docker` | A container per session, the default |
+| `apple` | An Apple container per session, each a small virtual machine. macOS 26 on Apple silicon |
+| `none` | Your own machine, with no isolation. For trying things out |
+
+## For applications
+
+`aw serve` runs sessions for an application over HTTP, on `127.0.0.1:7171`: create a session, follow its events, read its output and revoke it. The SDKs are in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust). [How the service API works](docs/service-api.md) has the requests and answers.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): the parts, the boundaries and what each trusts
+- [How a headless session works](docs/headless-sessions.md) and [how a sandbox reaches the network](docs/edge.md)
+- [Pricing](docs/pricing.md): how a reply becomes dollars, and pricing a model yourself
+- [Decisions](docs/decisions/), [RFCs](docs/rfcs/) and [milestones](docs/milestones/)
 
 ## Repository layout
 
 ```text
-cmd/aw/                 CLI entry point
+cmd/aw/            the aw command
+cmd/aw-tool/       the command agents use to call their application's tools
 internal/
-  manifest/             session manifest schema + validation       (RFC 0001)
-  ledger/               append-only event log                      (RFC 0002)
-  gateway/              model proxy: key swap, metering, budgets   (RFC 0003)
-  sandbox/              workspace isolation: docker, apple, none   (ADR 0005, RFC 0016)
-  edge/                 the sandbox's only way out to the network  (RFC 0006)
-  workspace/            workspaces that outlive a session          (RFC 0009)
-  session/              lifecycle orchestration (M0 control plane)
-  replay/               derive state from the ledger
-  tui/                  Bubble Tea views
-examples/manifests/     sample session files
-images/claude-code/     sandbox image
-docs/                   architecture, flows, ADRs, RFCs, milestones
+  manifest/        the session file
+  session/         a session from start to end
+  sandbox/         Docker, Apple containers and none
+  edge/            the sandbox's only way out
+  gateway/         the model proxy: key, metering, budget
+  ledger/          the record of each session
+  controlplane/    aw serve
+  workspace/       workspaces kept between sessions
+  tui/             aw watch
+images/            a sandbox image per agent, and the edge's
+sdk/               the Go and Rust SDKs
+examples/          session files, and a tool service
+docs/              how it works, decisions, RFCs, milestones
 ```
-
-## Documentation
-
-- [Architecture](docs/architecture.md): components, lifecycle, trust model
-- [Technical flows](docs/technical-flows.md): end to end, and how applications use it
-- [Decisions](docs/decisions/) · [RFCs](docs/rfcs/) · [Milestones](docs/milestones/)
-
-## Roadmap
-
-| Milestone | Delivers | Status |
-|---|---|---|
-| [M0: Local](docs/milestones/m0-local.md) | manifest → sandbox → gateway → ledger → `aw watch`, on one machine | 🟡 core done; manual Docker run pending |
-| [M1: Delegation](docs/milestones/m1-delegation.md) | remote join, live observing, revoke, egress and model/MCP enforcement, second provider | ⚪ |
-| [M2: Evidence](docs/milestones/m2-evidence.md) | timelines and summaries, sandbox activity capture, tamper-evident ledger | ⚪ |
-| [M3: Public API and SDKs](docs/milestones/m3-public-api.md) | tenants, templates, server and embed SDKs, webhooks, metering | ⚪ |
 
 ## Status
 
-Early. The local core runs and is covered by unit and end-to-end tests; it hasn't yet been
-exercised with a real agent against the live API. APIs will change before 1.0.
+Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; joining a session from elsewhere is [planned](docs/milestones/m1-delegation.md). On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says.
 
 ## License
 
-[Apache License 2.0](LICENSE), provisionally. The license will be confirmed before the
-repository is made public.
+[Apache License 2.0](LICENSE).
