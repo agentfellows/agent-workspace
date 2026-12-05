@@ -17,9 +17,9 @@ header.
 ## Motivation
 
 RFC 0013 gave a service two ways in: MCP, and a simple protocol of two plain HTTP calls
-spoken by a Node.js `aw-tool`. Building the first application on it showed the cost:
+spoken by a Node.js `aw-tool`. Building on it showed the cost:
 
-- **Two protocols to write and keep in step.** The application implemented the same
+- **Two protocols to write and keep in step.** A service implemented the same
   catalogue twice, with two sets of errors and two tests.
 - **The simple protocol was ours alone.** No SDK, no inspector, no other client spoke it.
   MCP has official SDKs in many languages, with typed tools, schema inference and

@@ -132,4 +132,4 @@ Checked in the Docker sandbox with egress denied: pi on `qwen2.5:7b` ran
 `aw-tool company time.now`, the call went through the edge and gateway to a service on the
 owner's machine, which received its own token and the session's ID, and the agent replied
 with the value the service returned. Claude Code's and OpenCode's MCP configurations are
-checked by tests; a real MCP server is checked by the first application to use one.
+checked by tests; a real MCP server is checked by hand.
