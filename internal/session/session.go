@@ -312,7 +312,13 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		emit(ledger.SkillsFetched, fetched)
 	}
 
-	ln, err := net.Listen("tcp", o.GatewayAddr)
+	gatewayAddr := o.GatewayAddr
+	if p, ok := o.Sandbox.(interface {
+		GatewayAddr(context.Context, string) string
+	}); ok && harness != TalkHarness {
+		gatewayAddr = p.GatewayAddr(ctx, gatewayAddr)
+	}
+	ln, err := net.Listen("tcp", gatewayAddr)
 	if err != nil {
 		return fail(fmt.Errorf("gateway listen: %w", err))
 	}

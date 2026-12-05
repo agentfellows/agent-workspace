@@ -152,15 +152,13 @@ shows both: the requested model on `model.request` and the served model on `budg
 
 - Network egress was not restricted in M0. It is now, for the Docker sandbox: see
   [RFC 0006](../rfcs/0006-sandbox-network-policy.md). The dry-run results above predate that.
-- Linux: pass `--gateway-addr <docker0 IP>:0` so the edge container can reach the gateway.
 - Model and MCP allow-lists are recorded, not enforced.
 - Only the Anthropic Messages API is metered. Codex/OpenCode against other providers won't work yet.
 - Owner and participant share one machine and one terminal.
 - The owner's upstream credential must be an Anthropic **API key**. A Claude subscription
   login (OAuth) can't be used through the gateway yet (RFC 0003 open question).
-- Linux + Docker: the bind-mounted workspace is owned by the host user, while the image runs
-  as `node` (uid 1000). Setup commands may fail to write if the UIDs differ. Docker Desktop on
-  macOS doesn't have this issue.
+- Linux + Docker: `aw` run as root makes a workspace the sandbox's user cannot write to. Run it
+  as an ordinary user.
 - The gateway counts overshoot from in-flight requests (bounded, see RFC 0003). Prices come
   from a table copied from agent-top (ADR 0011); a model in neither the table nor the user's
   file is charged the highest rate in it.
