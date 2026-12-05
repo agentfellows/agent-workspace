@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -53,6 +54,50 @@ func dockerWith(ctx context.Context, secrets []string, args ...string) (string, 
 		return "", fmt.Errorf("docker %s: %v: %s", args[0], err, bytes.TrimSpace(out))
 	}
 	return string(bytes.TrimSpace(out)), nil
+}
+
+// GatewayAddr is where a session's gateway must listen for its edge to reach
+// it. On Linux a container reaches the host at the default bridge's address,
+// never at the host's loopback. Docker Desktop forwards to the loopback and has
+// no bridge on the host, so there the address stays as it is.
+func (Docker) GatewayAddr(ctx context.Context, addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || runtime.GOOS != "linux" || !net.ParseIP(host).IsLoopback() {
+		return addr
+	}
+	out, err := docker(ctx, "network", "inspect", "bridge", "-f", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
+	if err != nil {
+		return addr
+	}
+	for _, ip := range strings.Fields(out) {
+		if net.ParseIP(ip).To4() == nil {
+			continue
+		}
+		if ln, err := net.Listen("tcp", net.JoinHostPort(ip, "0")); err == nil {
+			ln.Close()
+			return net.JoinHostPort(ip, port)
+		}
+	}
+	return addr
+}
+
+// imageUser is the user the sandbox images run as.
+const imageUser = 1000
+
+// asHostUser is the arguments that run a sandbox as the user who owns its
+// workspace. On Linux a mounted folder keeps its owner, so the image's own
+// user could not write to another's. Docker Desktop has no such limit, and
+// root is never passed on.
+func asHostUser(goos string, uid, gid int) []string {
+	if goos != "linux" || uid == imageUser || uid <= 0 {
+		return nil
+	}
+	return []string{
+		"--user", fmt.Sprintf("%d:%d", uid, gid),
+		// The image's home belongs to the image's user.
+		"--tmpfs", fmt.Sprintf("/home/aw:exec,mode=0700,uid=%d,gid=%d", uid, gid),
+		"-e", "HOME=/home/aw",
+	}
 }
 
 func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
@@ -152,6 +197,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"-v", spec.HostDir + ":/workspace",
 		"-w", "/workspace",
 	}
+	args = append(args, asHostUser(runtime.GOOS, os.Getuid(), os.Getgid())...)
 	if spec.InputsDir != "" {
 		args = append(args, "-v", spec.InputsDir+":"+InputsMount+":ro")
 		env["AW_INPUTS"] = InputsMount
