@@ -36,6 +36,38 @@ impl Client {
         }
     }
 
+    /// A client that trusts the certificate authority in `pem` as well as
+    /// the public ones: for a service whose certificate was made inside a
+    /// cluster, which no public authority signs (RFC 0025). Refuses `pem`
+    /// when it holds no certificate.
+    pub fn with_root_certificate(
+        base_url: &str,
+        api_key: &str,
+        pem: &[u8],
+    ) -> Result<Client, Error> {
+        // reqwest takes text with no certificate in it without a word, so
+        // the PEM header is looked for first.
+        let has_certificate = pem
+            .windows(b"-----BEGIN CERTIFICATE-----".len())
+            .any(|w| w == b"-----BEGIN CERTIFICATE-----");
+        if !has_certificate {
+            return Err(Error::Invalid(
+                "the root certificate holds no PEM certificate".into(),
+            ));
+        }
+        let root = reqwest::Certificate::from_pem(pem)
+            .map_err(|e| Error::Invalid(format!("the root certificate: {e}")))?;
+        let http = reqwest::Client::builder()
+            .add_root_certificate(root)
+            .build()
+            .map_err(Error::Http)?;
+        Ok(Client {
+            http,
+            base_url: base_url.trim_end_matches('/').to_string(),
+            api_key: api_key.to_string(),
+        })
+    }
+
     /// Checks a manifest, listing every problem at once.
     pub async fn validate_manifest(&self, manifest: &str) -> Result<ValidateResult, Error> {
         let body = serde_json::json!({ "manifest": manifest });
