@@ -87,6 +87,31 @@ let out = c.output(&s.id).await?;                  // what the agent printed
 
 Its tests (`cargo test` in `sdk/rust`) build `aw` and run them against a real `aw serve --sandbox none`.
 
+### Serving over TLS
+
+With a certificate and its key, both PEM, `aw serve` listens on any address over HTTPS ([RFC 0025](rfcs/0025-serving-over-tls.md)):
+
+```sh
+aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem
+```
+
+- TLS 1.2 or later. `/v1/health` is served over HTTPS too, and still needs no key.
+- A renewed certificate takes effect at the next connection, with no restart: `aw serve` reads the files again when they change. A renewal written halfway keeps the certificate before until both files load.
+- Without both flags, `aw serve` listens on loopback only, over plain HTTP.
+
+A certificate from a public authority is trusted by every client. One made inside a cluster, such as with Helm's `genCA` and `genSignedCert` or with cert-manager, is signed by an authority of the cluster's own, which the client must trust:
+
+```go
+opt, err := aw.WithRootCertificate(authorityPEM)
+c := aw.New("https://sandboxes.default.svc:7171", key, opt)
+```
+
+```rust
+let c = Client::with_root_certificate("https://sandboxes.default.svc:7171", &key, &authority_pem)?;
+```
+
+Trust the authority that signs the certificate: the Rust client refuses an authority's own certificate used as a server's.
+
 ### The same with curl
 
 ```sh
@@ -174,7 +199,7 @@ Stopping the service itself (Ctrl-C) interrupts every session it is running. The
 | An output format other than text, json or stream-json | `400` |
 | A harness the manifest does not allow | `400` |
 | A named workspace another session is using | `409 conflict` |
-| Listening beyond this machine (`--addr 0.0.0.0:7171`) | `aw serve` will not start: no TLS yet |
+| Listening beyond this machine (`--addr 0.0.0.0:7171`) without `--tls-cert` and `--tls-key` | `aw serve` will not start: the key would cross the network in clear |
 
 A refused request leaves no session behind.
 
