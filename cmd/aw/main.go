@@ -492,6 +492,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
 	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
+	dockerRuntime := fs.String("docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
 	fs.Parse(args)
 
 	if err := checkListen(*addr, *tlsCert, *tlsKey); err != nil {
@@ -520,6 +521,19 @@ func serveCmd(ctx context.Context, args []string) error {
 	provider, err := sandbox.New(*sb)
 	if err != nil {
 		return err
+	}
+	if *dockerRuntime != "" {
+		d, ok := provider.(sandbox.Docker)
+		if !ok {
+			return fmt.Errorf("--docker-runtime %s: only the docker sandbox has a runtime, not %s", *dockerRuntime, *sb)
+		}
+		// Checked now, so a missing runtime stops the service here and is
+		// never replaced by runc in silence.
+		d.Runtime = *dockerRuntime
+		if err := d.CheckRuntime(ctx); err != nil {
+			return fmt.Errorf("--docker-runtime: %w", err)
+		}
+		provider = d
 	}
 	if *sb == "none" {
 		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs every harness on this machine with no isolation")
