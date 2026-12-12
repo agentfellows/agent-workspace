@@ -16,7 +16,8 @@ import (
 )
 
 // TestCompareProviders times the same steps in each sandbox provider named
-// in AW_BENCH (for example "docker,apple"), through the same code sessions
+// in AW_BENCH (for example "docker,apple", or "docker,docker:runsc,docker:kata"
+// for Docker under each runtime, RFC 0026), through the same code sessions
 // use, and prints a table of medians. Providers take turns each round, so
 // drift on the machine falls on both. It needs the providers' images:
 // make image for Docker, make image-apple for Apple.
@@ -56,7 +57,7 @@ func TestCompareProviders(t *testing.T) {
 		for i := range providers {
 			// Turns: docker first in one round, apple first in the next.
 			name := providers[(i+r)%len(providers)]
-			p, err := New(name)
+			p, err := benchProvider(name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -251,4 +252,14 @@ func summary(xs []float64) string {
 	s := append([]float64(nil), xs...)
 	sort.Float64s(s)
 	return fmt.Sprintf("%.2f (%.2f to %.2f)", median(s), s[0], s[len(s)-1])
+}
+
+// benchProvider is the provider AW_BENCH names: one of New's, or
+// "docker:RUNTIME" for Docker under a runtime.
+func benchProvider(name string) (Provider, error) {
+	if runtime, ok := strings.CutPrefix(name, "docker:"); ok {
+		p := Docker{Runtime: runtime}
+		return p, p.CheckRuntime(context.Background())
+	}
+	return New(name)
 }

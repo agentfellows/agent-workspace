@@ -43,7 +43,7 @@ const (
 	edgeProxyPort = "3128"
 )
 
-func (p Apple) edgeImage() string { return Docker(p).edgeImage() }
+func (p Apple) edgeImage() string { return Docker{EdgeImage: p.EdgeImage}.edgeImage() }
 
 // appleCLI runs Apple's container tool and returns what it printed.
 func appleCLI(ctx context.Context, args ...string) (string, error) {

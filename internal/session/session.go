@@ -116,7 +116,11 @@ type Created struct {
 	Budget   manifest.Budget `json:"budget"`
 	Harness  string          `json:"harness"`
 	Sandbox  string          `json:"sandbox"`
-	Mode     string          `json:"mode,omitempty"`
+	// SandboxRuntime is the runtime the sandbox's container runs under,
+	// such as runc, kata or runsc (RFC 0026); empty for a provider with
+	// none, such as Apple's containers.
+	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
+	Mode           string `json:"mode,omitempty"`
 	// Workspace is the persistent workspace the session uses, if it names one.
 	Workspace string `json:"workspace,omitempty"`
 	// Upstream is the upstream profile its model calls go to (RFC 0010):
@@ -225,12 +229,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return res, err
 	}
 
-	sandboxName := o.Sandbox.Name()
+	sandboxName, sandboxRuntime := o.Sandbox.Name(), sandbox.RuntimeOf(o.Sandbox)
 	if harness == TalkHarness {
-		sandboxName = "none: a talk session"
+		sandboxName, sandboxRuntime = "none: a talk session", ""
 	}
 	emit(ledger.SessionCreated, Created{
-		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: sandboxName, Mode: mode,
+		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: sandboxName, SandboxRuntime: sandboxRuntime, Mode: mode,
 		Workspace: m.Workspace.Name, Upstream: o.UpstreamName,
 	})
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)

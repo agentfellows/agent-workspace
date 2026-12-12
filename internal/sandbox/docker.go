@@ -29,6 +29,27 @@ const outNetwork = "aw-out"
 type Docker struct {
 	// EdgeImage overrides DefaultEdgeImage. $AW_EDGE_IMAGE overrides both.
 	EdgeImage string
+	// Runtime is the Docker runtime each session's container runs under,
+	// such as "kata" or "runsc" for a kernel of its own (RFC 0026); empty is
+	// Docker's default, runc. The edge always runs under the default: it
+	// runs only our code.
+	Runtime string
+}
+
+// RuntimeName is the runtime sessions run under, "runc" when none is set.
+func (p Docker) RuntimeName() string {
+	if p.Runtime == "" {
+		return "runc"
+	}
+	return p.Runtime
+}
+
+// runtimeArgs are the `docker run` arguments that choose the runtime.
+func (p Docker) runtimeArgs() []string {
+	if p.Runtime == "" {
+		return nil
+	}
+	return []string{"--runtime", p.Runtime}
 }
 
 func (Docker) Name() string { return "docker" }
@@ -197,6 +218,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"-v", spec.HostDir + ":/workspace",
 		"-w", "/workspace",
 	}
+	args = append(args, p.runtimeArgs()...)
 	args = append(args, asHostUser(runtime.GOOS, os.Getuid(), os.Getgid())...)
 	if spec.InputsDir != "" {
 		args = append(args, "-v", spec.InputsDir+":"+InputsMount+":ro")
