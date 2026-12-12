@@ -1,6 +1,6 @@
 # RFC 0025: Serving over TLS
 
-- **Status:** Accepted
+- **Status:** Accepted · built
 - **Created:** 2026-12-12
 - **Component:** `cmd/aw`, `internal/controlplane`, `sdk/rust`, `sdk/go`
 - **Related:** [RFC 0004](0004-platform-api-and-sdks.md) (the platform API), [RFC 0017](0017-virtual-machine-sandbox.md)
@@ -59,4 +59,4 @@ Accepted on 2026-12-12, each question as recommended:
 
 ## Implementation status
 
-Not started.
+Built on 2026-12-12: `--tls-cert` and `--tls-key` in `cmd/aw/tls.go`, with the certificate read again when its files change; `WithRootCertificate` in the Go SDK and `Client::with_root_certificate` in the Rust SDK, whose `reqwest` now has rustls. Tested: the listen rules, a renewed certificate taken at the next connection, and the Rust client against a real `aw serve` over HTTPS with a certificate an authority of the test's own signed.
