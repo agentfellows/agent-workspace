@@ -10,6 +10,16 @@ The Docker sandbox gives each session its own filesystem and network, and shares
 
 Choose `kata` where the machine has KVM, such as bare metal or a cloud machine that allows nested virtualisation. Choose `runsc` where it does not.
 
+What each costs, measured on a cloud virtual machine with 2 processors ([RFC 0026](rfcs/0026-a-kernel-of-their-own-on-linux.md#measured) has the whole table):
+
+| | runc | runsc | kata |
+|---|---|---|---|
+| Start a sandbox | 0.4 s | 0.3 s | 4.9 s |
+| A call through the edge | 6 ms | 14 ms | 40 ms |
+| Memory of a session, idle | 5 MB | 18 MB | 342 MB |
+
+On a cloud virtual machine gVisor costs little and Kata a whole virtual machine a session; on a machine with KVM of its own, Kata starts and writes faster than this.
+
 ## Install and choose one
 
 Install the runtime and register it in Docker's `daemon.json`, as its own guide says. For gVisor:
