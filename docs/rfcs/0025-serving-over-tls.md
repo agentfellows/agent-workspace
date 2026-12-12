@@ -1,6 +1,6 @@
 # RFC 0025: Serving over TLS
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Created:** 2026-12-12
 - **Component:** `cmd/aw`, `internal/controlplane`, `sdk/rust`, `sdk/go`
 - **Related:** [RFC 0004](0004-platform-api-and-sdks.md) (the platform API), [RFC 0017](0017-virtual-machine-sandbox.md)
@@ -50,10 +50,12 @@ The README and `docs/` say how to serve over TLS: with a certificate from a publ
 - **A certificate authority the caller trusts** is the caller's choice, passed in; the SDKs add it to the system's and never replace them.
 - **Mutual TLS,** where the caller proves who it is with a certificate too, is not in this RFC (question 1).
 
-## Open questions
+## Decided
 
-1. **Mutual TLS.** Should `aw serve` also accept a list of certificate authorities whose client certificates it requires? It would keep anyone without one from reaching the API at all, even with a stolen key. Recommended: not now; the key and a firewall do that, and it can be added without changing this design.
-2. **TLS 1.3 only.** Recommended: 1.2 or later, Go's default, so older proxies and clients still connect.
+Accepted on 2026-12-12, each question as recommended:
+
+1. **No mutual TLS now.** The API key and a firewall keep callers out; client certificates can be added later without changing this design.
+2. **TLS 1.2 or later,** Go's default, so older proxies and clients still connect.
 
 ## Implementation status
 
