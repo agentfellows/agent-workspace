@@ -1,6 +1,6 @@
 # RFC 0026: Sandboxes with a kernel of their own on Linux
 
-- **Status:** Accepted · step 1 built
+- **Status:** Accepted · steps 1 and 2 built
 - **Created:** 2026-12-12
 - **Component:** `internal/sandbox`, `cmd/aw`
 - **Related:** [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [RFC 0016](0016-apple-container-sandbox.md), [RFC 0017](0017-virtual-machine-sandbox.md), [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md)
@@ -65,6 +65,32 @@ Accepted on 2026-12-12, each question as recommended:
 2. **Measured.** `TestCompareProviders` runs `runc`, `runsc` and `kata`. Exit: a table of starting time and memory for each session, as RFC 0016 has.
 3. **Documented.** The README and `docs/` say how to install each runtime and choose it.
 
+## Measured
+
+Step 2, on 2026-12-12: `TestCompareProviders` with `AW_BENCH=docker,docker:runsc,docker:kata`, 3 rounds, the `pi` image, run by CI's `measure-runtimes` job (`gh workflow run ci -f measure=true`). The machine is a CI runner: a cloud virtual machine with 2 processors, Ubuntu, gVisor from its package repository, Kata Containers 4.4.0 (its Rust runtime) with KVM through nested virtualisation. Kata pays for that nesting, so its numbers are worse here than on a machine with KVM of its own. Medians:
+
+| Step | runc | runsc (gVisor) | kata |
+|---|---|---|---|
+| Start a sandbox: network, edge, sandbox (s) | 0.38 | 0.30 | 4.90 |
+| Run a command in it (ms) | 35 | 28 | 44 |
+| A call through the edge to the gateway (ms) | 6.0 | 14.3 | 39.6 |
+| Write 200 MB to the workspace (s) | 0.16 | 0.20 | 1.78 |
+| Write 200 MB inside the sandbox (s) | 0.16 | 0.06 | 1.80 |
+| Create 5,000 small files in the workspace (s) | 0.06 | 0.22 | 2.35 |
+| CPU work in Node (s) | 0.32 | 0.34 | 0.50 |
+| Remove the sandbox (s) | 0.39 | 0.34 | 0.62 |
+| Memory of the session, idle (MB) | 5 | 18 | 342 |
+| Memory of the session, after the work (MB) | 27 | 49 | 1,316 |
+
+Memory is what Docker counts for the session's two containers, and for Kata also the resident memory of the hypervisor it started; after the work it includes the files the guest kernel keeps in memory.
+
+What it says:
+
+- **gVisor costs little.** It starts as fast as runc, runs code at the same speed, and costs about 12 MB more a session idle. It is slower where the sandbox talks to the outside: a call through the edge takes about twice as long, and many small files in the workspace about four times. For agents, which wait on the model far longer than either, that is small.
+- **Kata costs a virtual machine.** On this machine, nearly 5 seconds to start, about 340 MB a session idle, and file writes about ten times slower. It is the strongest separation, and it is for machines with KVM of their own, where it starts faster and writes faster than here.
+- **The edge stays under runc** (question 1): under Kata it would be a second virtual machine for each session, another 340 MB or so idle.
+- **On a cloud virtual machine, choose runsc;** on bare metal, or a machine with KVM of its own, choose kata where the strongest separation is worth its memory.
+
 ## Implementation status
 
-Step 1 built on 2026-12-12: `aw serve --docker-runtime` and `AW_DOCKER_RUNTIME`; the check at start (`internal/sandbox/runtime.go`); `sandbox_runtime` on `session.created`; the edge under Docker's default. Tested by unit tests of the check, and by `TestASessionUnderARuntime`, which CI's `sandbox-runtime` job runs under gVisor: the kernel is not the host's, the workspace is written, the gateway is reached through the edge, and another host is refused. Kata is not run in CI, which may have no KVM. `TestCompareProviders` takes `docker:RUNTIME` for step 2.
+Step 1 built on 2026-12-12: `aw serve --docker-runtime` and `AW_DOCKER_RUNTIME`; the check at start (`internal/sandbox/runtime.go`); `sandbox_runtime` on `session.created`; the edge under Docker's default. Tested by unit tests of the check, and by `TestASessionUnderARuntime`, which CI's `sandbox-runtime` job runs under gVisor: the kernel is not the host's, the workspace is written, the gateway is reached through the edge, and another host is refused. Kata is not run in CI, which may have no KVM. `TestCompareProviders` takes `docker:RUNTIME`. Step 2 built the same day: on Linux the comparison counts Kata's hypervisor memory, and CI's `measure-runtimes` job, started by hand, installs gVisor, and Kata where the runner has KVM, and writes the table to its summary; the table is above.
