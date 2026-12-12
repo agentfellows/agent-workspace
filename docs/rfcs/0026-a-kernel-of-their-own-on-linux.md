@@ -1,0 +1,68 @@
+# RFC 0026: Sandboxes with a kernel of their own on Linux
+
+- **Status:** Draft
+- **Created:** 2026-12-12
+- **Component:** `internal/sandbox`, `cmd/aw`
+- **Related:** [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [RFC 0016](0016-apple-container-sandbox.md), [RFC 0017](0017-virtual-machine-sandbox.md), [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md)
+
+## Summary
+
+On Linux, the Docker provider can run each session's container under another runtime: Kata Containers, which gives each one a small virtual machine with a kernel of its own, or gVisor, which gives each one a kernel in user space. `aw serve --docker-runtime kata` or `--docker-runtime runsc` chooses it. Everything else about the provider stays as it is: the images, the edge, the network, the workspace and the commands. A session records which runtime it ran under.
+
+## Motivation
+
+The Docker provider gives a session its own filesystem and network, and the host's kernel. An agent runs code it wrote or read, and a flaw in the kernel is a way out of every container on the host. On a Mac, RFC 0016 and RFC 0017 give each session a kernel of its own. On Linux, where most servers are, there is none yet.
+
+Docker already runs a container under another runtime when asked, with `docker run --runtime`. Kata and gVisor both install as such runtimes, and keep Docker's commands, images and networks. So a kernel of its own on Linux needs little more than choosing the runtime, checking it is there, and recording it.
+
+## Design
+
+### 1. Choosing the runtime
+
+- **`aw serve --docker-runtime NAME`,** and `AW_DOCKER_RUNTIME`. Empty is Docker's default, `runc`, as now.
+- **`kata`** names Kata Containers' runtime as Docker registers it. It needs hardware virtualisation (KVM): a bare-metal machine has it, and a cloud's virtual machine has it only where the cloud allows nested virtualisation.
+- **`runsc`** names gVisor's runtime. It needs no KVM.
+- **Any other name** Docker knows is passed as it is, for a runtime registered under a name of the operator's own.
+
+### 2. Checked when the service starts
+
+`aw serve` asks Docker which runtimes it has (`docker info`) and refuses to start when the one named is not among them, saying how to install it. For `kata`, it also checks that `/dev/kvm` can be opened, and refuses with that reason when it cannot.
+
+### 3. What runs under it
+
+- **The session's container** runs under the runtime chosen.
+- **The edge container** runs under Docker's default runtime. It runs agent-workspace's own code, reaches the outside network for the session, and holds no key but the session's own (question 1).
+- **Mounts** stay as they are: the workspace read-write, the inputs and skills read-only. Kata shares them into its virtual machine with virtio-fs; gVisor through its own file server.
+- **The network** stays as RFC 0006 has it: the session's container on an internal network whose only way out is the edge. Both runtimes take part in Docker's networks.
+
+### 4. Recorded
+
+The ledger's `session.started` event records `sandbox.runtime`: `runc`, `kata`, `runsc`, or the name given. An application can then show, and check, which sessions ran with a kernel of their own.
+
+## Alternatives considered
+
+- **Firecracker, called directly,** as the `vm` provider of RFC 0017 on Linux. It starts faster than Kata and is what hosted sandbox services use. But it needs its own images, network and file sharing, which Docker gives here for free. It stays the way to go when starting time needs it.
+- **gVisor first.** It runs anywhere, with no KVM. Its kernel in user space is shared by no other session, but it is less apart than a virtual machine. Here it is the choice where KVM is missing.
+- **A Kubernetes provider, a Pod per session under a RuntimeClass.** It is how a cluster runs sandboxes without the privileged Docker an application's chart needs today. It is a provider of its own, with its own RFC; this one is its first half, the runtime.
+
+## Security considerations
+
+- **Escaping a session** needs a flaw in the runtime: Kata's hypervisor and its virtual devices, or gVisor's kernel in user space. Both are smaller than the host's kernel.
+- **The edge stays under the default runtime,** sharing the host's kernel. It runs only agent-workspace's code, and nothing in the session can run code in it.
+- **A runtime named but missing** refuses the service; it never falls back to `runc` without saying so.
+- **The model key** never enters the sandbox, under any runtime, as [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md) requires.
+
+## Open questions
+
+1. **The edge under the runtime too?** It would keep the edge apart from the host as well, at the cost of a second virtual machine for each session under Kata. Recommended: not now; measure the cost in step 2 first.
+2. **A default.** Should `aw serve` choose `kata` on its own when KVM and the runtime are there? Recommended: no; an operator chooses, and the session records it.
+
+## Steps
+
+1. **The runtime.** `--docker-runtime`, the check at start, and `sandbox.runtime` in the ledger. Exit: a headless session runs under `runsc` on a CI runner and under `kata` on a machine with KVM, writes a file in its workspace, reaches the gateway and no other host, and records its runtime.
+2. **Measured.** `TestCompareProviders` runs `runc`, `runsc` and `kata`. Exit: a table of starting time and memory for each session, as RFC 0016 has.
+3. **Documented.** The README and `docs/` say how to install each runtime and choose it.
+
+## Implementation status
+
+Not started.
