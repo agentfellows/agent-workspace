@@ -1,6 +1,6 @@
 # RFC 0026: Sandboxes with a kernel of their own on Linux
 
-- **Status:** Accepted
+- **Status:** Accepted · step 1 built
 - **Created:** 2026-12-12
 - **Component:** `internal/sandbox`, `cmd/aw`
 - **Related:** [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [RFC 0016](0016-apple-container-sandbox.md), [RFC 0017](0017-virtual-machine-sandbox.md), [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md)
@@ -37,7 +37,7 @@ Docker already runs a container under another runtime when asked, with `docker r
 
 ### 4. Recorded
 
-The ledger's `session.started` event records `sandbox.runtime`: `runc`, `kata`, `runsc`, or the name given. An application can then show, and check, which sessions ran with a kernel of their own.
+The ledger's `session.created` event, which already names the sandbox, records `sandbox_runtime`: `runc`, `kata`, `runsc`, or the name given. An application can then show, and check, which sessions ran with a kernel of their own.
 
 ## Alternatives considered
 
@@ -61,10 +61,10 @@ Accepted on 2026-12-12, each question as recommended:
 
 ## Steps
 
-1. **The runtime.** `--docker-runtime`, the check at start, and `sandbox.runtime` in the ledger. Exit: a headless session runs under `runsc` on a CI runner and under `kata` on a machine with KVM, writes a file in its workspace, reaches the gateway and no other host, and records its runtime.
+1. **The runtime.** `--docker-runtime`, the check at start, and `sandbox_runtime` in the ledger. Exit: a headless session runs under `runsc` on a CI runner and under `kata` on a machine with KVM, writes a file in its workspace, reaches the gateway and no other host, and records its runtime.
 2. **Measured.** `TestCompareProviders` runs `runc`, `runsc` and `kata`. Exit: a table of starting time and memory for each session, as RFC 0016 has.
 3. **Documented.** The README and `docs/` say how to install each runtime and choose it.
 
 ## Implementation status
 
-Not started.
+Step 1 built on 2026-12-12: `aw serve --docker-runtime` and `AW_DOCKER_RUNTIME`; the check at start (`internal/sandbox/runtime.go`); `sandbox_runtime` on `session.created`; the edge under Docker's default. Tested by unit tests of the check, and by `TestASessionUnderARuntime`, which CI's `sandbox-runtime` job runs under gVisor: the kernel is not the host's, the workspace is written, the gateway is reached through the edge, and another host is refused. Kata is not run in CI, which may have no KVM. `TestCompareProviders` takes `docker:RUNTIME` for step 2.

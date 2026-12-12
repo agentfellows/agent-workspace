@@ -126,7 +126,7 @@ network:
 
 | `--sandbox` | Where the agent runs |
 |---|---|
-| `docker` | A container per session, the default |
+| `docker` | A container per session, the default. On Linux, `aw serve --docker-runtime kata` or `runsc` gives each one a kernel of its own: see [sandbox runtimes](docs/sandbox-runtimes.md) |
 | `apple` | An Apple container per session, each a small virtual machine. macOS 26 on Apple silicon |
 | `none` | Your own machine, with no isolation. For trying things out |
 
