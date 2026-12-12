@@ -8,7 +8,9 @@ repository = "https://github.com/agentfellows/agent-workspace"
 publish = false # until the API is stable
 
 [dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
+# rustls for a service served over TLS (RFC 0025), with the public
+# authorities' roots built in.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }

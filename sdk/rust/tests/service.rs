@@ -269,3 +269,148 @@ async fn errors_carry_the_services_code() {
     assert!(!check.ok && !check.errors.is_empty(), "{check:?}");
     assert!(svc.client.validate_manifest(MANIFEST).await.unwrap().ok);
 }
+
+/// Runs `openssl` with `args` in `dir`.
+fn openssl(dir: &Path, args: &[&str]) {
+    let status = Command::new("openssl")
+        .args(args)
+        .current_dir(dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("openssl must be installed to make certificates");
+    assert!(status.success(), "openssl {args:?} failed");
+}
+
+/// A certificate authority, and a certificate for 127.0.0.1 it signs with
+/// its key, made with `openssl` in `dir`, as a cluster makes them. Answers
+/// the authority's certificate, the server's and its key.
+fn certificates(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let ec = [
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+    ];
+    openssl(
+        dir,
+        &[
+            &["req", "-x509"][..],
+            &ec,
+            &[
+                "-days",
+                "1",
+                "-subj",
+                "/CN=test authority",
+                "-keyout",
+                "ca.key",
+                "-out",
+                "ca.pem",
+            ],
+        ]
+        .concat(),
+    );
+    openssl(
+        dir,
+        &[
+            &["req"][..],
+            &ec,
+            &[
+                "-subj",
+                "/CN=127.0.0.1",
+                "-keyout",
+                "key.pem",
+                "-out",
+                "server.csr",
+            ],
+        ]
+        .concat(),
+    );
+    std::fs::write(
+        dir.join("server.ext"),
+        "subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n",
+    )
+    .unwrap();
+    openssl(
+        dir,
+        &[
+            "x509",
+            "-req",
+            "-in",
+            "server.csr",
+            "-CA",
+            "ca.pem",
+            "-CAkey",
+            "ca.key",
+            "-CAcreateserial",
+            "-days",
+            "1",
+            "-extfile",
+            "server.ext",
+            "-out",
+            "cert.pem",
+        ],
+    );
+    (
+        dir.join("ca.pem"),
+        dir.join("cert.pem"),
+        dir.join("key.pem"),
+    )
+}
+
+/// RFC 0025: `aw serve` with a certificate serves over HTTPS, and a client
+/// reaches it once it trusts the authority that signed it, and not before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_over_tls_is_reached_with_its_root_certificate() {
+    let dir = TempDir(std::env::temp_dir().join(format!(
+        "aw-rust-sdk-tls-{}-{}",
+        std::process::id(),
+        free_port()
+    )));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let (authority, cert, key) = certificates(&dir.0);
+    let port = free_port();
+    let mut child = Command::new(aw_binary())
+        .args([
+            "serve",
+            "--sandbox",
+            "none",
+            "--addr",
+            &format!("127.0.0.1:{port}"),
+        ])
+        .arg("--tls-cert")
+        .arg(&cert)
+        .arg("--tls-key")
+        .arg(&key)
+        .arg("--upstream")
+        .arg(format!("http://127.0.0.1:{}", fake_upstream()))
+        .env("AW_HOME", dir.0.join("home"))
+        .env("AW_API_KEY", "test-key")
+        .env("AW_UPSTREAM_API_KEY", "sk-test")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start aw serve");
+    let url = format!("https://127.0.0.1:{port}");
+    let pem = std::fs::read(&authority).unwrap();
+    let trusted = Client::with_root_certificate(&url, "test-key", &pem).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while trusted.sessions().await.is_err() {
+        assert!(
+            Instant::now() < deadline,
+            "aw serve over TLS did not answer"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Without its authority, the certificate is refused.
+    let err = Client::new(&url, "test-key").sessions().await.unwrap_err();
+    assert!(matches!(err, Error::Http(_)), "{err:?}");
+    // Something that is no certificate is refused before any request.
+    assert!(matches!(
+        Client::with_root_certificate(&url, "test-key", b"not a certificate"),
+        Err(Error::Invalid(_))
+    ));
+    let _ = child.kill();
+    let _ = child.wait();
+}
