@@ -27,6 +27,8 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0022](0022-stable-tools.md) | Tools the provider can cache: the gateway writes every request's tool definitions with their keys in sorted order | `internal/gateway` | Accepted · built |
 | [0023](0023-a-sessions-skills.md) | A session's skills: fetched before the sandbox starts, checked, and mounted read-only at `/skills`; Kodelet reads them from `~/.agents/skills` | `internal/manifest`, `internal/session`, `internal/sandbox` | Accepted · built |
 | [0024](0024-sandbox-images.md) | Sandbox images: published for each release, or your own with the kit `aw` mounts read-only | `images/`, `internal/sandbox`, `internal/manifest` | Draft |
+| [0025](0025-serving-over-tls.md) | Serving over TLS: `aw serve` with a certificate listens on any address, and the SDKs can trust a certificate authority of the caller's own | `cmd/aw`, `internal/controlplane`, `sdk/rust`, `sdk/go` | Draft |
+| [0026](0026-a-kernel-of-their-own-on-linux.md) | Sandboxes with a kernel of their own on Linux: the Docker provider runs each session's container under Kata or gVisor, checked at start and recorded | `internal/sandbox`, `cmd/aw` | Draft |
 
 Upcoming:
 
