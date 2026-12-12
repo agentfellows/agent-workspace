@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,7 +96,7 @@ func TestCompareProviders(t *testing.T) {
 			fmt.Fprintf(&b, " %s |", summary(results[n][row.key]))
 		}
 	}
-	if strings.Contains(names, "docker") {
+	if strings.Contains(names, "docker") && runtime.GOOS == "darwin" {
 		var largest float64
 		for _, rss := range vmProcesses() {
 			largest = max(largest, rss)
@@ -177,9 +178,11 @@ func benchRound(t *testing.T, p Provider, image, gateway, secret string, out map
 	add("remove", time.Since(start).Seconds())
 }
 
-// vmProcesses maps each virtual machine process on the Mac to its resident
-// memory in MB. Docker Desktop's one VM and Apple's one per container both
-// run as com.apple.Virtualization.VirtualMachine.
+// vmProcesses maps each virtual machine process to its resident memory in
+// MB. On a Mac, Docker Desktop's one VM and Apple's one per container both
+// run as com.apple.Virtualization.VirtualMachine. On Linux, Kata runs each
+// session's VM in a hypervisor process of its own, which Docker's own
+// count of the container leaves out (RFC 0026).
 func vmProcesses() map[string]float64 {
 	out, err := exec.Command("ps", "-axo", "pid=,rss=,comm=").Output()
 	if err != nil {
@@ -188,7 +191,7 @@ func vmProcesses() map[string]float64 {
 	vms := map[string]float64{}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
-		if len(f) >= 3 && strings.Contains(line, "Virtualization.VirtualMachine") {
+		if len(f) >= 3 && isVMProcess(f[2]) {
 			kb, _ := strconv.ParseFloat(f[1], 64)
 			vms[f[0]] = kb / 1024
 		}
@@ -216,6 +219,15 @@ func sessionMemoryMB(inst Instance, before map[string]float64) float64 {
 			return 0
 		}
 		var mb float64
+		// A VM the runtime started for this session, as Kata does on Linux,
+		// is outside what Docker counts.
+		if runtime.GOOS == "linux" {
+			for pid, rss := range vmProcesses() {
+				if _, old := before[pid]; !old {
+					mb += rss
+				}
+			}
+		}
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			used, _, _ := strings.Cut(line, " / ")
 			mb += megabytes(strings.TrimSpace(used))
@@ -262,4 +274,17 @@ func benchProvider(name string) (Provider, error) {
 		return p, p.CheckRuntime(context.Background())
 	}
 	return New(name)
+}
+
+// isVMProcess says whether a process, by the name ps gives it, runs a
+// virtual machine: Apple's, or the hypervisor Kata starts on Linux. Linux
+// cuts a process's name to 15 characters, so prefixes are matched. Kata's
+// shim is left out: cut, its name is every runtime's shim's.
+func isVMProcess(comm string) bool {
+	for _, name := range []string{"Virtualization.VirtualMachine", "com.apple.Virtualization", "qemu-system", "cloud-hyperviso", "firecracker"} {
+		if strings.Contains(comm, name) {
+			return true
+		}
+	}
+	return false
 }
