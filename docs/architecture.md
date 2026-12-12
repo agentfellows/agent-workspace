@@ -158,7 +158,7 @@ from it; nothing keeps a second copy of state.
 
 | Concern | M0 (now) | Later |
 |---|---|---|
-| Control plane | In-process in `aw run`, or the `aw serve` service for headless sessions ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1) | Tenants, joining and TLS (M1 to M3) |
+| Control plane | In-process in `aw run`, or the `aw serve` service for headless sessions ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1), over HTTPS with a certificate ([RFC 0025](rfcs/0025-serving-over-tls.md)) | Tenants and joining (M1 to M3) |
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
 | Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |

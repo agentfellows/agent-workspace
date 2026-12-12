@@ -134,6 +134,8 @@ network:
 
 `aw serve` runs sessions for an application over HTTP, on `127.0.0.1:7171`: create a session, follow its events, read its output and revoke it. The SDKs are in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust). [How the service API works](docs/service-api.md) has the requests and answers.
 
+To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls).
+
 ## Documentation
 
 - [Architecture](docs/architecture.md): the parts, the boundaries and what each trusts
