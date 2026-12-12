@@ -84,8 +84,10 @@ jobs:
         run: |
           if [ ! -e /dev/kvm ]; then echo "no /dev/kvm: Kata is not measured"; exit 0; fi
           sudo chmod 666 /dev/kvm
-          gh release download -R kata-containers/kata-containers --pattern 'kata-static-*-amd64.tar.*' -D "$RUNNER_TEMP"
-          sudo tar -C / -xaf "$RUNNER_TEMP"/kata-static-*-amd64.tar.*
+          # The release's main archive; it has others beside it, such as
+          # kata-static-substrate-*.
+          gh release download -R kata-containers/kata-containers --pattern 'kata-static-[0-9]*-amd64.tar.*' -D "$RUNNER_TEMP"
+          sudo tar -C / -xaf "$RUNNER_TEMP"/kata-static-[0-9]*-amd64.tar.*
           sudo ln -sf /opt/kata/bin/containerd-shim-kata-v2 /usr/local/bin/containerd-shim-kata-v2
           # Kata beside runsc in Docker's daemon.json.
           sudo jq '.runtimes.kata = {"runtimeType": "io.containerd.kata.v2"}' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
