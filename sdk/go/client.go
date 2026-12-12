@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,24 @@ type Option func(*Client)
 // because following a session's events is a long-lived request; use contexts
 // to bound calls.
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
+
+// WithRootCertificate trusts the certificate authority in pem, as well as
+// the system's: for a service whose certificate was made inside a cluster,
+// which no public authority signs (RFC 0025). It answers an error when pem
+// holds no certificate.
+func WithRootCertificate(pem []byte) (Option, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		// No system pool on this platform: the authority given alone.
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, errors.New("aw: the root certificate holds no PEM certificate")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	return func(c *Client) { c.http = &http.Client{Transport: transport} }, nil
+}
 
 // New returns a client for the service at baseURL, such as
 // "http://127.0.0.1:7171", authenticating with apiKey.
