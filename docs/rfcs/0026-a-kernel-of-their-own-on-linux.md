@@ -1,6 +1,6 @@
 # RFC 0026: Sandboxes with a kernel of their own on Linux
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Created:** 2026-12-12
 - **Component:** `internal/sandbox`, `cmd/aw`
 - **Related:** [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [RFC 0016](0016-apple-container-sandbox.md), [RFC 0017](0017-virtual-machine-sandbox.md), [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md)
@@ -52,10 +52,12 @@ The ledger's `session.started` event records `sandbox.runtime`: `runc`, `kata`, 
 - **A runtime named but missing** refuses the service; it never falls back to `runc` without saying so.
 - **The model key** never enters the sandbox, under any runtime, as [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md) requires.
 
-## Open questions
+## Decided
 
-1. **The edge under the runtime too?** It would keep the edge apart from the host as well, at the cost of a second virtual machine for each session under Kata. Recommended: not now; measure the cost in step 2 first.
-2. **A default.** Should `aw serve` choose `kata` on its own when KVM and the runtime are there? Recommended: no; an operator chooses, and the session records it.
+Accepted on 2026-12-12, each question as recommended:
+
+1. **The edge stays under Docker's default runtime** for now; step 2 measures what running it under the session's runtime would cost.
+2. **No default runtime.** The operator chooses one with `--docker-runtime`, and each session records it.
 
 ## Steps
 
