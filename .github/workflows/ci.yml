@@ -28,6 +28,31 @@ jobs:
       - name: go test
         run: go test ./...
 
+  # A real Docker sandbox under gVisor's runsc, a kernel of its own with no
+  # KVM needed (RFC 0026). Kata needs KVM, which a CI runner may not have.
+  sandbox-runtime:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install gVisor and register it with Docker
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list > /dev/null
+          sudo apt-get update -q && sudo apt-get install -yq runsc
+          sudo runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}'
+      - run: make edge-image
+      - run: docker pull -q alpine:3
+      - name: A sandbox under runsc
+        env:
+          AW_TEST_DOCKER_RUNTIME: runsc
+        run: go test ./internal/sandbox -run TestASessionUnderARuntime -v
+
   vulnerabilities:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
