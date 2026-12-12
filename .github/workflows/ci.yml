@@ -9,6 +9,11 @@ on:
     - cron: "0 6 * * 1"
   # By hand too, from the Actions tab or `gh workflow run`.
   workflow_dispatch:
+    inputs:
+      measure:
+        description: Also time the sandbox runtimes (RFC 0026, step 2)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,6 +57,52 @@ jobs:
         env:
           AW_TEST_DOCKER_RUNTIME: runsc
         run: go test ./internal/sandbox -run TestASessionUnderARuntime -v
+
+  # Step 2 of RFC 0026, by hand only (gh workflow run ci -f measure=true):
+  # the same steps timed under Docker's default runtime, gVisor, and Kata
+  # where the runner has KVM. The table is in the job's summary.
+  measure-runtimes:
+    if: github.event_name == 'workflow_dispatch' && inputs.measure
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install gVisor
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list > /dev/null
+          sudo apt-get update -q && sudo apt-get install -yq runsc zstd
+          sudo runsc install
+      - name: Install Kata, where the runner has KVM
+        id: kata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -e /dev/kvm ]; then echo "no /dev/kvm: Kata is not measured"; exit 0; fi
+          sudo chmod 666 /dev/kvm
+          gh release download -R kata-containers/kata-containers --pattern 'kata-static-*-amd64.tar.*' -D "$RUNNER_TEMP"
+          sudo tar -C / -xaf "$RUNNER_TEMP"/kata-static-*-amd64.tar.*
+          sudo ln -sf /opt/kata/bin/containerd-shim-kata-v2 /usr/local/bin/containerd-shim-kata-v2
+          # Kata beside runsc in Docker's daemon.json.
+          sudo jq '.runtimes.kata = {"runtimeType": "io.containerd.kata.v2"}' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json
+          echo "providers=,docker:kata" >> "$GITHUB_OUTPUT"
+      - run: sudo systemctl restart docker && docker info --format '{{json .Runtimes}}'
+      - name: The edge and the pi image
+        run: |
+          make edge-image aw-tool
+          docker build -q -t agent-workspace/pi:latest -f images/pi/Dockerfile images
+      - name: Measure
+        env:
+          AW_BENCH: docker,docker:runsc${{ steps.kata.outputs.providers }}
+          AW_BENCH_ROUNDS: "3"
+        run: |
+          go test ./internal/sandbox -run TestCompareProviders -v -timeout 50m | tee "$RUNNER_TEMP/bench.txt"
+          { echo "## Sandbox runtimes, measured"; echo; sed -n '/rounds, image/,/^--- /p' "$RUNNER_TEMP/bench.txt" | sed 's/^ *bench_test.go:[0-9]*: //' | grep -v '^--- '; } >> "$GITHUB_STEP_SUMMARY"
 
   vulnerabilities:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
