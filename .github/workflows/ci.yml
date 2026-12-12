@@ -88,9 +88,13 @@ jobs:
           # kata-static-substrate-*.
           gh release download -R kata-containers/kata-containers --pattern 'kata-static-[0-9]*-amd64.tar.*' -D "$RUNNER_TEMP"
           sudo tar -C / -xaf "$RUNNER_TEMP"/kata-static-[0-9]*-amd64.tar.*
-          sudo ln -sf /opt/kata/bin/containerd-shim-kata-v2 /usr/local/bin/containerd-shim-kata-v2
+          # Where the release keeps its shim differs between versions: found,
+          # and given to Docker by its full path.
+          shim=$(find /opt/kata -name containerd-shim-kata-v2 -type f | head -1)
+          test -n "$shim" || { echo "no containerd-shim-kata-v2 in the archive"; find /opt/kata -maxdepth 3; exit 1; }
+          echo "Kata's shim: $shim"
           # Kata beside runsc in Docker's daemon.json.
-          sudo jq '.runtimes.kata = {"runtimeType": "io.containerd.kata.v2"}' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
+          sudo jq --arg shim "$shim" '.runtimes.kata = {"runtimeType": $shim}' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
           sudo cp "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json
           echo "providers=,docker:kata" >> "$GITHUB_OUTPUT"
       - run: sudo systemctl restart docker && docker info --format '{{json .Runtimes}}'
