@@ -219,6 +219,17 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"-w", "/workspace",
 	}
 	args = append(args, p.runtimeArgs()...)
+	if p.Runtime != "" {
+		// Under another runtime the sandbox may have a network stack of its
+		// own, as gVisor does, which Docker's name server does not answer:
+		// it finds its edge by the address written in /etc/hosts instead.
+		ip, err := docker(ctx, "inspect", "-f",
+			`{{(index .NetworkSettings.Networks "`+d.network+`").IPAddress}}`, d.edge)
+		if err != nil || net.ParseIP(ip) == nil {
+			return nil, fmt.Errorf("the edge's address on the session's network: %q, %v", ip, err)
+		}
+		args = append(args, "--add-host", "edge:"+ip)
+	}
 	args = append(args, asHostUser(runtime.GOOS, os.Getuid(), os.Getgid())...)
 	if spec.InputsDir != "" {
 		args = append(args, "-v", spec.InputsDir+":"+InputsMount+":ro")
