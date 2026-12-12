@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -484,15 +485,25 @@ func loadUpstreams(path, flagURL string) (*upstream.Set, error) {
 // docs/rfcs/0004-platform-api-and-sdks.md, slice 1.
 func serveCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
+	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on: loopback only, unless --tls-cert and --tls-key are given")
+	tlsCert := fs.String("tls-cert", "", "the certificate to serve HTTPS with, PEM (RFC 0025); with --tls-key, any address may be used")
+	tlsKey := fs.String("tls-key", "", "the certificate's private key, PEM")
 	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
 	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
 	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
 	fs.Parse(args)
 
-	if err := requireLoopback(*addr); err != nil {
+	if err := checkListen(*addr, *tlsCert, *tlsKey); err != nil {
 		return err
+	}
+	// Read before anything starts, so a wrong file stops the service here.
+	var certs *certReloader
+	if *tlsCert != "" {
+		var err error
+		if certs, err = newCertReloader(*tlsCert, *tlsKey); err != nil {
+			return err
+		}
 	}
 	apiKey, keyFrom, err := serviceKey(home())
 	if err != nil {
@@ -527,8 +538,13 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	scheme := "http"
+	if certs != nil {
+		ln = tls.NewListener(ln, tlsConfig(certs))
+		scheme = "https"
+	}
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	fmt.Fprintf(os.Stderr, "aw: serving on http://%s  (API key: %s)\n", ln.Addr(), keyFrom)
+	fmt.Fprintf(os.Stderr, "aw: serving on %s://%s  (API key: %s)\n", scheme, ln.Addr(), keyFrom)
 
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
@@ -544,8 +560,8 @@ func serveCmd(ctx context.Context, args []string) error {
 	return srv.Shutdown(sctx)
 }
 
-// requireLoopback refuses to listen beyond this machine: the service has no
-// TLS yet, and its key would cross the network in clear.
+// requireLoopback refuses to listen beyond this machine without TLS: the
+// service's key would cross the network in clear (RFC 0025).
 func requireLoopback(addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -557,7 +573,7 @@ func requireLoopback(addr string) error {
 	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 		return nil
 	}
-	return fmt.Errorf("--addr %s: the service listens on loopback only until it has TLS", addr)
+	return fmt.Errorf("--addr %s: the service listens on loopback only without TLS: give --tls-cert and --tls-key to listen there", addr)
 }
 
 // serviceKey returns the API key the service requires, and where it came
