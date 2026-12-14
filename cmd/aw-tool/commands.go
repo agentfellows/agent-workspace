@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -29,6 +31,22 @@ const (
 
 // The most of a command's output sent to the service.
 const maxOutput = 16 << 10
+
+// The workspace: only files in it are sent as scripts.
+const workspaceDir = "/workspace"
+
+// The most of the scripts' text sent with a check, in all, and the most
+// scripts: a judge reads at most this much (AgentFellows' RFC 0066).
+const (
+	maxScripts     = 64 << 10
+	maxScriptFiles = 8
+)
+
+// script is a file a command names, sent for the service's judge.
+type script struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
+}
 
 // How long a check may take: a service may hold a command for a person for
 // up to 10 minutes. The hook's own limit in the settings is a minute more.
@@ -63,6 +81,9 @@ func checkCommand(base, token, service string, stdin io.Reader, out io.Writer) (
 		Reason   string `json:"reason"`
 	}
 	params := map[string]any{"command": in.ToolInput.Command, "cwd": in.Cwd}
+	if scripts := scriptsOf(in.ToolInput.Command, in.Cwd, workspaceDir); len(scripts) > 0 {
+		params["scripts"] = scripts
+	}
 	if err := rpc(ctx, base, token, service, checkMethod, params, &answer); err != nil {
 		return decide(false, "the command could not be checked, so it did not run: "+err.Error())
 	}
@@ -74,6 +95,79 @@ func checkCommand(base, token, service string, stdin io.Reader, out io.Writer) (
 		reason = "the command was not allowed to run"
 	}
 	return decide(false, reason)
+}
+
+// scriptsOf reads the files in root that command names, such as run.py in
+// `python3 run.py`, so a service's judge can read what the command would
+// run. A word names a file when, taken from cwd, it is a regular text file
+// in root, after following links: nothing outside the workspace is read.
+// It reads at most maxScriptFiles files and maxScripts bytes in all; a
+// file past the limit is left out, and the judge is told it saw none.
+func scriptsOf(command, cwd, root string) []script {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil
+	}
+	var out []script
+	seen := map[string]bool{}
+	left := maxScripts
+	for _, word := range words(command) {
+		if len(out) == maxScriptFiles {
+			break
+		}
+		path := word
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		real, err := filepath.EvalSymlinks(path)
+		if err != nil || seen[real] || !strings.HasPrefix(real, root+string(filepath.Separator)) {
+			continue
+		}
+		info, err := os.Stat(real)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(left) {
+			continue
+		}
+		b, err := os.ReadFile(real)
+		// A file with a NUL byte is not text a judge can read.
+		if err != nil || bytes.IndexByte(b, 0) >= 0 || len(b) > left {
+			continue
+		}
+		seen[real] = true
+		left -= len(b)
+		out = append(out, script{Path: filepath.Clean(path), Text: string(b)})
+	}
+	return out
+}
+
+// words splits a command line into its words as a shell would, roughly:
+// at spaces and the operators between commands, with quotes taken off. It
+// only finds file names to read; it decides nothing.
+func words(command string) []string {
+	var out []string
+	var cur strings.Builder
+	var quote rune
+	flush := func() {
+		if cur.Len() > 0 {
+			out = append(out, cur.String())
+			cur.Reset()
+		}
+	}
+	for _, r := range command {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote != 0:
+			cur.WriteRune(r)
+		case r == '\'' || r == '"':
+			quote = r
+		case strings.ContainsRune(" \t\n;&|()<>", r):
+			flush()
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	flush()
+	return out
 }
 
 // hookDecision prints Claude Code's answer to a PreToolUse hook and exits
