@@ -52,9 +52,13 @@ func TestCommandsValidation(t *testing.T) {
 	if m.Agent.Commands.Check != "desk" {
 		t.Errorf("parsed %+v", m.Agent.Commands)
 	}
+	// OpenCode and Kodelet are given a checked shell (RFC 0028).
+	if _, err := Parse([]byte(base + "agent:\n  harnesses: [opencode, kodelet]\n  model: m\n  commands:\n    check: desk\n")); err != nil {
+		t.Errorf("opencode and kodelet: %v", err)
+	}
 	for name, bad := range map[string]string{
 		"not a service":      base + "agent:\n  harnesses: [claude-code]\n  commands:\n    check: other\n",
-		"harness without":    base + "agent:\n  harnesses: [claude-code, opencode]\n  commands:\n    check: desk\n",
+		"harness without":    base + "agent:\n  harnesses: [claude-code, pi]\n  commands:\n    check: desk\n",
 		"no services at all": "version: 1\nname: m\nduration: 1m\nagent:\n  harnesses: [claude-code]\n  commands:\n    check: desk\n",
 	} {
 		if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), "agent.commands.check") {

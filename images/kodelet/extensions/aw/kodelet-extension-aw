@@ -1,0 +1,5 @@
+#!/bin/sh
+# agent-workspace's checked shell for Kodelet (RFC 0028): the one extension
+# a session that checks its commands allows. It gives Kodelet the tool
+# shell, whose bash tool is turned off in the same session.
+exec aw-tool kodelet-extension "${AW_COMMANDS_CHECK:-}"

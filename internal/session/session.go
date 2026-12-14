@@ -388,11 +388,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		})
 	}
 	defer removeSandbox()
-	if commandsDir != "" && !inst.Enforced().FilesystemIsolation {
+	checked := m.Agent.Commands.Check != ""
+	if checked && !inst.Enforced().FilesystemIsolation {
 		return fail(fmt.Errorf("agent.commands.check needs a sandbox that isolates the filesystem, to keep the check's settings out of the agent's reach; %q does not",
 			o.Sandbox.Name()))
 	}
-	if commandsDir != "" {
+	if checked {
 		emit(ledger.CommandsChecked, CommandsChecked{Service: m.Agent.Commands.Check})
 	}
 	if perms.Mode == manifest.PermissionsFull && !inst.Enforced().FilesystemIsolation {

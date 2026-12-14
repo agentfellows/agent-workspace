@@ -80,8 +80,10 @@ type Agent struct {
 }
 
 // CommandHarnesses are the harnesses that can have their shell's commands
-// checked by a tool service (RFC 0027).
-var CommandHarnesses = []string{"claude-code"}
+// checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode
+// and Kodelet by a shell of agent-workspace's in place of their own (RFC
+// 0028).
+var CommandHarnesses = []string{"claude-code", "opencode", "kodelet"}
 
 // Commands configures checking the harness's shell commands (RFC 0027).
 type Commands struct {
