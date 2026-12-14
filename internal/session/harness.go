@@ -74,6 +74,15 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		if cfg := claudeMCPConfig(tools); cfg != "" {
 			argv = append(argv, "--mcp-config", cfg)
 		}
+		if a.Builtins != "" {
+			// Only the session's MCP services, and no settings file of a
+			// user's, the project's or the workspace's: the managed
+			// settings, which check commands, still apply (RFC 0029).
+			argv = append(argv, "--strict-mcp-config", "--setting-sources", "")
+			if t, ok := claudeTools[a.Builtins]; ok {
+				argv = append(argv, "--tools", t)
+			}
+		}
 		return argv, true, nil
 
 	case "opencode":
@@ -185,11 +194,24 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			cfg["mcp"] = mcp
 		}
 		checked := a.Commands.Check != ""
+		if denied := openCodeDenied[a.Builtins]; len(denied) > 0 {
+			// What the level leaves out, denied to every agent (RFC 0029).
+			perm := map[string]any{}
+			for _, p := range denied {
+				perm[p] = "deny"
+			}
+			cfg["permission"] = perm
+		}
 		if checked {
 			// Its own shell denied to every agent, and agent-workspace's in
 			// its place, which asks the service first (RFC 0028).
 			cfg["plugin"] = []string{"file://" + OpenCodeShellPlugin}
-			cfg["permission"] = map[string]any{"bash": "deny"}
+			perm, _ := cfg["permission"].(map[string]any)
+			if perm == nil {
+				perm = map[string]any{}
+			}
+			perm["bash"] = "deny"
+			cfg["permission"] = perm
 		}
 		b, _ := json.Marshal(cfg)
 		env := map[string]string{
@@ -204,9 +226,11 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 		}
 		if checked {
 			env["AW_COMMANDS_CHECK"] = a.Commands.Check
+		}
+		if checked || a.Builtins != "" {
 			// No opencode.json or .opencode folder from the workspace: a
-			// plugin or tool there would run the agent's own code in
-			// OpenCode, unchecked.
+			// plugin, tool or MCP server there would run the agent's own
+			// code in OpenCode, past these settings.
 			env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
 		}
 		return env
@@ -231,9 +255,28 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			// agent-workspace's, which asks this service (RFC 0028).
 			env["AW_COMMANDS_CHECK"] = a.Commands.Check
 		}
+		if a.Builtins != "" {
+			// aw-kodelet allows only the level's tools (RFC 0029).
+			env["AW_BUILTINS"] = a.Builtins
+		}
 		return env
 	}
 	return nil
+}
+
+// claudeTools are Claude Code's built-in tools at each level (RFC 0029),
+// for --tools; shell keeps its defaults. Its Skill tool reads the skills
+// the session gives, so every level keeps it.
+var claudeTools = map[string]string{
+	manifest.BuiltinsNone:  "Skill",
+	manifest.BuiltinsFiles: "Read,Write,Edit,Glob,Grep,NotebookEdit,TodoWrite,Skill",
+}
+
+// openCodeDenied are OpenCode's permissions each level denies (RFC 0029).
+// Its skill tool reads the skills the session gives, so it stays.
+var openCodeDenied = map[string][]string{
+	manifest.BuiltinsNone:  {"read", "edit", "glob", "grep", "list", "bash", "task", "webfetch", "websearch", "lsp"},
+	manifest.BuiltinsFiles: {"bash", "webfetch", "websearch"},
 }
 
 // OpenCodeShellPlugin is where the OpenCode image keeps agent-workspace's

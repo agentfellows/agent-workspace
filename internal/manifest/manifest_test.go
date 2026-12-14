@@ -279,3 +279,20 @@ func TestWorkspaceValuesAreNotOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentBuiltins(t *testing.T) {
+	base := "version: 1\nname: m\nduration: 1m\n"
+	m, err := Parse([]byte(base + "agent: {harnesses: [claude-code], builtins: files}\n"))
+	if err != nil || m.Agent.Builtins != BuiltinsFiles {
+		t.Fatalf("builtins %q, %v", m.Agent.Builtins, err)
+	}
+	for _, tc := range []struct{ agent, want string }{
+		{"{builtins: some}", "must be one of none, files, shell"},
+		{"{harnesses: [pi], builtins: files}", "pi needs its shell"},
+		{"{builtins: none, commands: {check: desk}}", "no shell for agent.commands.check"},
+	} {
+		if _, err := Parse([]byte(base + "agent: " + tc.agent + "\n")); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.agent, err, tc.want)
+		}
+	}
+}

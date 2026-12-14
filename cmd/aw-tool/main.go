@@ -10,7 +10,8 @@
 //	aw-tool check-command <service>  a hook: ask the service if a command may run
 //	aw-tool command-ran <service>    a hook: tell the service what it printed
 //	aw-tool run-command <service>    a checked shell: run one command read as JSON
-//	aw-tool kodelet-extension <s>    a checked shell as Kodelet's extension
+//	aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
+//	aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
 //
 // It prints results as JSON. Exit 2 means the service answered with an
 // error or refused; exit 1 means the call never reached it.
@@ -30,7 +31,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,7 +45,8 @@ const usage = `aw-tool: call this session's tool services
   aw-tool check-command <service>  a hook: ask the service if a command may run
   aw-tool command-ran <service>    a hook: tell the service what it printed
   aw-tool run-command <service>    a checked shell: run one command read as JSON
-  aw-tool kodelet-extension <s>    a checked shell as Kodelet's extension
+  aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
+  aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
 `
 
 func main() {
@@ -93,22 +94,39 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 	}
 	// The checked shell of OpenCode and Kodelet (RFC 0028). Outside a
 	// session, or with a service the session lacks, it refuses every
-	// command rather than failing, so the harness says why.
-	if len(args) == 2 && (args[0] == "run-command" || args[0] == "kodelet-extension") {
-		s := session{base: base, token: token, service: args[1], ok: true}
+	// command rather than failing, so the harness says why. Kodelet's
+	// extension serves the session's tools too (RFC 0029), and the shell
+	// only when it is given a service that checks commands.
+	checkedShell := func(service string) session {
+		s := session{base: base, token: token, service: service, ok: true}
 		switch {
 		case base == "" || token == "":
 			s.ok, s.reason = false, "this is not an Agent Workspace session, so the command could not be checked"
-		case !slices.Contains(services, args[1]):
-			s.ok, s.reason = false, fmt.Sprintf("no tool service %q in this session checks commands", args[1])
+		case !slices.Contains(services, service):
+			s.ok, s.reason = false, fmt.Sprintf("no tool service %q in this session checks commands", service)
 		}
-		// SIGTERM, as from a harness stopping a call, stops the command.
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-		defer stop()
-		if args[0] == "run-command" {
-			return runCommand(ctx, s, stdin, out)
+		return s
+	}
+	// SIGTERM, as from a harness stopping a call, stops the command.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	if len(args) == 2 && args[0] == "run-command" {
+		return runCommand(ctx, checkedShell(args[1]), stdin, out)
+	}
+	if len(args) >= 1 && len(args) <= 2 && args[0] == "kodelet-extension" {
+		k := &kodeletSetup{base: base, token: token, services: services}
+		if base == "" || token == "" {
+			k.services = nil
 		}
-		return 0, kodeletShell(ctx, s, stdin, out)
+		if len(args) == 2 && args[1] != "" {
+			s := checkedShell(args[1])
+			k.shell = &s
+		}
+		return 0, kodeletShell(ctx, k, stdin, out)
+	}
+	// Kodelet's allowed_tools for this session (RFC 0029), for aw-kodelet.
+	if len(args) == 1 && args[0] == "kodelet-tools" {
+		return kodeletTools(ctx, base, token, services, os.Getenv("AW_BUILTINS"), os.Getenv("AW_COMMANDS_CHECK"), out)
 	}
 	if base == "" || token == "" {
 		return 1, errors.New("this is not an Agent Workspace session (ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY are not set)")
@@ -136,17 +154,11 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	client := mcp.NewClient(&mcp.Implementation{Name: "aw-tool", Version: "1"}, nil)
-	transport := &mcp.StreamableClientTransport{
-		Endpoint:   base + "/tools/" + service + "/mcp",
-		HTTPClient: &http.Client{Transport: bearer{token: token}},
-		MaxRetries: -1,
-	}
-	cs, err := client.Connect(ctx, transport, nil)
+	cs, err := connect(ctx, base, token, service)
 	if err != nil {
-		return 1, fmt.Errorf("connecting to %q: %v", service, err)
+		return 1, err
 	}
 	defer cs.Close()
 
