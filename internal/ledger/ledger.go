@@ -25,6 +25,7 @@ const (
 	InputsFetched     = "inputs.fetched"
 	InputsFailed      = "inputs.failed"
 	SkillsFetched     = "skills.fetched"
+	CommandsChecked   = "commands.checked"
 	SkillsFailed      = "skills.failed"
 	SandboxReady      = "sandbox.ready"
 	SandboxRemoved    = "sandbox.removed"

@@ -162,6 +162,9 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "--mount", "type=bind,source="+spec.InputsDir+",target="+InputsMount+",readonly")
 		env["AW_INPUTS"] = InputsMount
 	}
+	if spec.CommandsDir != "" {
+		args = append(args, "--mount", "type=bind,source="+spec.CommandsDir+",target="+CommandsMount+",readonly")
+	}
 	if spec.SkillsDir != "" {
 		args = append(args, "--mount", "type=bind,source="+spec.SkillsDir+",target="+SkillsMount+",readonly")
 		env["AW_SKILLS"] = SkillsMount

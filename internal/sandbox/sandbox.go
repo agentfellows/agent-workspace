@@ -23,6 +23,9 @@ type Spec struct {
 	// SkillsDir, when set, holds the session's skills (RFC 0023), mounted
 	// read-only at /skills; $AW_SKILLS names where the harness finds them.
 	SkillsDir string
+	// CommandsDir, when set, holds Claude Code's managed settings that check
+	// the shell's commands (RFC 0027), mounted read-only at /etc/claude-code.
+	CommandsDir string
 	// Env is the complete harness environment added on top of the image's.
 	Env map[string]string
 	// GatewayHostPort is the host:port the gateway listens on; the provider
@@ -43,6 +46,10 @@ const InputsMount = "/inputs"
 // SkillsMount is where a sandbox that isolates the filesystem mounts the
 // session's skills.
 const SkillsMount = "/skills"
+
+// CommandsMount is where Claude Code reads its managed settings on Linux, and
+// where a sandbox that isolates the filesystem mounts a session's (RFC 0027).
+const CommandsMount = "/etc/claude-code"
 
 // Network is what the sandbox may reach.
 type Network struct {

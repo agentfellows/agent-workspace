@@ -83,4 +83,4 @@ The gateway already records each tool request (`tool.request`), so each check an
 
 ## Implementation status
 
-Not built.
+Built: `agent.commands.check` in `internal/manifest`; the managed settings written per session in `internal/session/commands.go` and mounted read-only at `/etc/claude-code` by the Docker and Apple providers; `aw-tool check-command` and `aw-tool command-ran` in `cmd/aw-tool/commands.go`, which deny a command whenever the check cannot be made; `commands.checked` in the ledger. Tested with a fake service and the `none` sandbox's refusal. Not yet tried with a real Claude Code in a container.
