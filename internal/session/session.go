@@ -621,6 +621,9 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 	}
 }
 
+// SessionTokenEnv holds the session token as ANTHROPIC_API_KEY does.
+const SessionTokenEnv = "AW_SESSION_TOKEN"
+
 // sessionEnv is the harness's environment: its session token in place of a
 // model key, and the harness settings from the manifest.
 func sessionEnv(token, harness string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
@@ -628,7 +631,10 @@ func sessionEnv(token, harness string, a manifest.Agent, tools []manifest.ToolSe
 	if env == nil {
 		env = map[string]string{}
 	}
-	env["ANTHROPIC_API_KEY"] = token // last, so nothing can replace it
+	// Last, so nothing can replace them. The second name is for a
+	// harness that will not read the first into its own settings.
+	env["ANTHROPIC_API_KEY"] = token
+	env[SessionTokenEnv] = token
 	return env
 }
 

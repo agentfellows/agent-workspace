@@ -252,13 +252,16 @@ func models(ids ...string) map[string]any {
 // MCP servers (RFC 0014).
 // Claude Code expands ${VAR} in it, so the address and the session token
 // come from the sandbox's environment and the recorded argv holds neither.
+// The token is read from AW_SESSION_TOKEN: Claude Code 2.1.346 expands
+// ${ANTHROPIC_API_KEY} to nothing there, and the gateway then refuses
+// every call.
 func claudeMCPConfig(tools []manifest.ToolService) string {
 	servers := map[string]any{}
 	for _, t := range tools {
 		servers[t.Name] = map[string]any{
 			"type":    "http",
 			"url":     "${ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
-			"headers": map[string]string{"Authorization": "Bearer ${ANTHROPIC_API_KEY}"},
+			"headers": map[string]string{"Authorization": "Bearer ${" + SessionTokenEnv + "}"},
 		}
 	}
 	if len(servers) == 0 {
