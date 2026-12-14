@@ -1,6 +1,6 @@
 # RFC 0027: Commands checked by a tool service
 
-- **Status:** Proposed
+- **Status:** Accepted · built
 - **Created:** 2026-12-14
 - **Component:** `internal/manifest`, `internal/session`, `internal/sandbox`, `cmd/aw-tool`, `images/claude-code`
 - **Related:** [RFC 0013](0013-tool-services.md) (tool services), [RFC 0014](0014-mcp-tool-services.md) (MCP tool services, `aw-tool`), [RFC 0023](0023-a-sessions-skills.md) (read-only mounts), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
@@ -76,10 +76,12 @@ The gateway already records each tool request (`tool.request`), so each check an
 - **The decision is made outside the sandbox,** by the service, which sees every command before it runs and can refuse it; the agent cannot change the managed settings, the hook or `aw-tool`, all read-only.
 - **A check that fails refuses the command.**
 
-## Open questions
+## Decided
 
-1. **Report output to the service?** Recommended: yes, at most 16 KB, so an application keeps what a command printed with its decision. The other way is the decision alone.
-2. **Refuse other harnesses, or record `policy.unenforced`?** Recommended: refuse, since a check that silently does nothing is worse than none.
+Accepted on 2026-12-14, each question as recommended:
+
+1. **Output is reported** to the service, at most 16 KB.
+2. **Other harnesses are refused** the setting, as a check that silently does nothing is worse than none.
 
 ## Implementation status
 
