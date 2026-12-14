@@ -125,7 +125,7 @@ func TestCommandRan(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "aw-sess-test")
 	t.Setenv("AW_TOOLS", "desk")
 	ran := `{"hook_event_name":"PostToolUse","cwd":"/workspace","tool_input":{"command":"ls"},` +
-		`"tool_response":{"stdout":"a.txt\n","stderr":""}}`
+		`"tool_response":{"stdout":"a.txt\n","stderr":"ls: warning\n","interrupted":false}}`
 	failed := `{"hook_event_name":"PostToolUseFailure","cwd":"/workspace","tool_input":{"command":"false"},` +
 		`"error":"Exit code 1"}`
 	for _, in := range []string{ran, failed, "not json"} {
@@ -138,7 +138,8 @@ func TestCommandRan(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("reports %v", got)
 	}
-	if got[0]["command"] != "ls" || got[0]["failed"] != false || !strings.Contains(got[0]["output"].(string), "a.txt") {
+	// What Claude Code's Bash printed, as text: stdout, then stderr.
+	if got[0]["command"] != "ls" || got[0]["failed"] != false || got[0]["output"] != "a.txt\nls: warning\n" {
 		t.Errorf("first %v", got[0])
 	}
 	if got[1]["command"] != "false" || got[1]["failed"] != true || got[1]["output"] != "Exit code 1" {

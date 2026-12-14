@@ -204,10 +204,25 @@ func commandRan(base, token, service string, stdin io.Reader) (int, error) {
 	if in.Event == "PostToolUseFailure" {
 		output, failed = in.Error, true
 	}
-	// A JSON string is sent as its text; an object as its JSON.
+	// A JSON string is sent as its text. Claude Code's Bash answers an
+	// object with what the command printed in stdout and stderr: their
+	// text, stderr after stdout. Any other object is sent as its JSON.
 	var s string
-	if json.Unmarshal([]byte(output), &s) == nil {
+	var printed struct {
+		Stdout *string `json:"stdout"`
+		Stderr string  `json:"stderr"`
+	}
+	switch {
+	case json.Unmarshal([]byte(output), &s) == nil:
 		output = s
+	case json.Unmarshal([]byte(output), &printed) == nil && printed.Stdout != nil:
+		output = *printed.Stdout
+		if printed.Stderr != "" {
+			if output != "" && !strings.HasSuffix(output, "\n") {
+				output += "\n"
+			}
+			output += printed.Stderr
+		}
 	}
 	report(base, token, service, in.ToolInput.Command, in.Cwd, output, failed)
 	return 0, nil
