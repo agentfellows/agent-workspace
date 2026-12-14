@@ -77,7 +77,21 @@ type Agent struct {
 	// Commands names a tool service that checks each command the harness's
 	// shell is about to run (RFC 0027).
 	Commands Commands `yaml:"commands"`
+	// Builtins is what the harness's own tools may do (RFC 0029): none,
+	// files or shell. Set, the harness also takes only the session's MCP
+	// services and no settings of its own. Empty leaves its defaults.
+	Builtins string `yaml:"builtins"`
 }
+
+// The levels of a harness's own tools (RFC 0029).
+const (
+	BuiltinsNone  = "none"  // the session's tools only
+	BuiltinsFiles = "files" // also read and write files
+	BuiltinsShell = "shell" // also run commands
+)
+
+// BuiltinsLevels are the values agent.builtins takes.
+var BuiltinsLevels = []string{BuiltinsNone, BuiltinsFiles, BuiltinsShell}
 
 // CommandHarnesses are the harnesses that can have their shell's commands
 // checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode
@@ -390,6 +404,18 @@ func (m *Manifest) Validate() error {
 				add("agent.commands.check: harness %q cannot have its commands checked (only %s)",
 					h, strings.Join(CommandHarnesses, ", "))
 			}
+		}
+	}
+	if b := m.Agent.Builtins; b != "" {
+		if !slices.Contains(BuiltinsLevels, b) {
+			add("agent.builtins: %q must be one of %s", b, strings.Join(BuiltinsLevels, ", "))
+		}
+		// pi reaches the session's tools through its shell.
+		if b != BuiltinsShell && slices.Contains(m.Agent.Harnesses, "pi") {
+			add("agent.builtins: pi needs its shell to reach tools, so it takes only %s", BuiltinsShell)
+		}
+		if b != BuiltinsShell && m.Agent.Commands.Check != "" {
+			add("agent.builtins: %q has no shell for agent.commands.check to check", b)
 		}
 	}
 	if e := m.Agent.Effort; e != "" && !slices.Contains(EffortLevels, e) {

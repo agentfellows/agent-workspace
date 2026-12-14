@@ -37,14 +37,18 @@ metrics:
   enabled: false
 YAML
 
-# A session that checks its commands (RFC 0028): Kodelet's own bash and
-# code_execute are off, and its one shell is agent-workspace's extension,
-# which asks the session's service before each command. A workspace's
-# kodelet-config.yaml may narrow these lists, never widen them.
-if [ -n "${AW_COMMANDS_CHECK:-}" ]; then
+# A session that sets its built-in tools (RFC 0029) or checks its commands
+# (RFC 0028): Kodelet is allowed only the level's own tools, and
+# agent-workspace's extension gives it the session's tools by name and,
+# when commands are checked, its one shell, which asks the session's
+# service before each command; Kodelet's bash and code_execute are then
+# off. aw-tool kodelet-tools writes the list; a workspace's
+# kodelet-config.yaml may narrow it, never widen it.
+if [ -n "${AW_BUILTINS:-}" ] || [ -n "${AW_COMMANDS_CHECK:-}" ]; then
   ext=/usr/local/lib/agent-workspace/kodelet-extensions
+  allowed=$(aw-tool kodelet-tools)
   cat >>"$dir/config.yaml" <<YAML
-allowed_tools: [shell, file_read, file_write, file_edit, apply_patch, grep_tool, glob_tool, web_fetch, view_image, skill]
+allowed_tools: ${allowed}
 extensions:
   enabled: true
   global_dir: "$ext"

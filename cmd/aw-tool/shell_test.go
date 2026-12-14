@@ -130,11 +130,16 @@ type kodelet struct {
 
 func startKodeletShell(t *testing.T, s session) *kodelet {
 	t.Helper()
+	return startKodelet(t, &kodeletSetup{shell: &s})
+}
+
+func startKodelet(t *testing.T, setup *kodeletSetup) *kodelet {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- kodeletShell(context.Background(), s, inR, outW)
+		done <- kodeletShell(context.Background(), setup, inR, outW)
 		outW.Close()
 	}()
 	t.Cleanup(func() {
