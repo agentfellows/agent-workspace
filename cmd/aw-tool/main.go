@@ -7,6 +7,8 @@
 //	aw-tool <service>                list a service's tools
 //	aw-tool <service> <tool> [json]  call a tool with JSON arguments
 //	aw-tool <service> <tool> -       read the JSON arguments from stdin
+//	aw-tool check-command <service>  a hook: ask the service if a command may run
+//	aw-tool command-ran <service>    a hook: tell the service what it printed
 //
 // It prints results as JSON. Exit 2 means the service answered with an
 // error or refused; exit 1 means the call never reached it.
@@ -36,6 +38,8 @@ const usage = `aw-tool: call this session's tool services
   aw-tool <service>                list a service's tools
   aw-tool <service> <tool> [json]  call a tool with JSON arguments
   aw-tool <service> <tool> -       read the JSON arguments from stdin
+  aw-tool check-command <service>  a hook: ask the service if a command may run
+  aw-tool command-ran <service>    a hook: tell the service what it printed
 `
 
 func main() {
@@ -63,6 +67,23 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		fmt.Fprint(out, usage)
 		return 0, nil
+	}
+	// Claude Code's hooks around its shell (RFC 0027). A check that cannot
+	// be made denies the command, so none runs unchecked.
+	if len(args) == 2 && args[0] == "check-command" {
+		switch {
+		case base == "" || token == "":
+			return hookDecision(out, false, "this is not an Agent Workspace session, so the command could not be checked")
+		case !slices.Contains(services, args[1]):
+			return hookDecision(out, false, fmt.Sprintf("no tool service %q in this session checks commands", args[1]))
+		}
+		return checkCommand(base, token, args[1], stdin, out)
+	}
+	if len(args) == 2 && args[0] == "command-ran" {
+		if base == "" || token == "" || !slices.Contains(services, args[1]) {
+			return 0, nil
+		}
+		return commandRan(base, token, args[1], stdin)
 	}
 	if base == "" || token == "" {
 		return 1, errors.New("this is not an Agent Workspace session (ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY are not set)")
