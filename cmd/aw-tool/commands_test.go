@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -147,4 +149,48 @@ func TestCommandRan(t *testing.T) {
 func mustJSON(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// The scripts sent with a check are the text files a command names in the
+// workspace: nothing outside it, through a link or a path, and no binary or
+// oversized file.
+func TestScriptsOf(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	write := func(path string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "run.py"), []byte("print('sum')\n"))
+	write(filepath.Join(root, "my notes.txt"), []byte("notes\n"))
+	write(filepath.Join(root, "blob.bin"), []byte{0x7f, 'E', 'L', 'F', 0})
+	write(filepath.Join(root, "big.txt"), bytes.Repeat([]byte("a"), maxScripts+1))
+	write(filepath.Join(outside, "secret.txt"), []byte("not the workspace's\n"))
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "link.py")); err != nil {
+		t.Fatal(err)
+	}
+	command := `python3 run.py && cat "my notes.txt" ` + filepath.Join(outside, "secret.txt") +
+		` link.py blob.bin big.txt run.py; ls missing.py`
+	got := scriptsOf(command, root, root)
+	var paths []string
+	for _, s := range got {
+		paths = append(paths, filepath.Base(s.Path))
+	}
+	if strings.Join(paths, ",") != "run.py,my notes.txt" {
+		t.Fatalf("scripts %v", paths)
+	}
+	if got[0].Text != "print('sum')\n" {
+		t.Errorf("text %q", got[0].Text)
+	}
+	if scriptsOf("python3 run.py", root, filepath.Join(root, "nowhere")) != nil {
+		t.Error("a missing workspace gives no scripts")
+	}
+}
+
+func TestWords(t *testing.T) {
+	got := strings.Join(words(`python3 'a b.py'|tee "out.txt";echo x>y`), ",")
+	if got != "python3,a b.py,tee,out.txt,echo,x,y" {
+		t.Errorf("words %q", got)
+	}
 }

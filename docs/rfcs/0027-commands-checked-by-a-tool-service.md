@@ -30,7 +30,7 @@ agent:
 
 The service is asked with two JSON-RPC methods, sent to its MCP address through the gateway as a tool call is, with the session's token. Neither is a tool: the service does not list them, and the harness's model is never offered them.
 
-- **`agent-workspace/check_command`,** params `{command, cwd}`: the command line as the shell will read it, and the folder it runs in. The result is `{decision, reason}`. `decision` is `run` for a command that may run; any other value refuses it, and `reason` is what the agent reads. A service that holds a command for a person answers when the person has decided.
+- **`agent-workspace/check_command`,** params `{command, cwd, scripts}`: the command line as the shell will read it, the folder it runs in, and the files it names. `scripts`, added on 2026-12-14 and left out when there are none, lists `{path, text}` for each word of the command that is a regular text file in `/workspace`, after following links: at most 8 files and 64 KB in all, binary and oversized files left out. A service's judge reads them, as `run.py` in `python3 run.py`; the text is what the file held when the hook read it. The result is `{decision, reason}`. `decision` is `run` for a command that may run; any other value refuses it, and `reason` is what the agent reads. A service that holds a command for a person answers when the person has decided.
 - **`agent-workspace/command_ran`,** params `{command, cwd, output, failed}`: after a checked command ran, its output, at most 16 KB, and whether it failed. The result is ignored.
 
 A check that fails, because the service cannot be reached, answers an error or takes longer than the hook's time limit, refuses the command, with the reason.
