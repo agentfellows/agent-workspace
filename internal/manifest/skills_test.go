@@ -41,3 +41,24 @@ func TestSkillsValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsValidation(t *testing.T) {
+	base := "version: 1\nname: m\nduration: 1m\ntools:\n  services:\n    - {name: desk, url: 'https://app.example/tools'}\n"
+	ok := base + "agent:\n  harnesses: [claude-code]\n  commands:\n    check: desk\n"
+	m, err := Parse([]byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Agent.Commands.Check != "desk" {
+		t.Errorf("parsed %+v", m.Agent.Commands)
+	}
+	for name, bad := range map[string]string{
+		"not a service":      base + "agent:\n  harnesses: [claude-code]\n  commands:\n    check: other\n",
+		"harness without":    base + "agent:\n  harnesses: [claude-code, opencode]\n  commands:\n    check: desk\n",
+		"no services at all": "version: 1\nname: m\nduration: 1m\nagent:\n  harnesses: [claude-code]\n  commands:\n    check: desk\n",
+	} {
+		if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), "agent.commands.check") {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+}

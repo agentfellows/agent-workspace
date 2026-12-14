@@ -74,6 +74,20 @@ type Agent struct {
 	Effort string `yaml:"effort"`
 	// Permissions sets what the harness may do inside the sandbox without asking.
 	Permissions Permissions `yaml:"permissions"`
+	// Commands names a tool service that checks each command the harness's
+	// shell is about to run (RFC 0027).
+	Commands Commands `yaml:"commands"`
+}
+
+// CommandHarnesses are the harnesses that can have their shell's commands
+// checked by a tool service (RFC 0027).
+var CommandHarnesses = []string{"claude-code"}
+
+// Commands configures checking the harness's shell commands (RFC 0027).
+type Commands struct {
+	// Check names a tool service in tools.services, asked before each
+	// command runs and told what it printed. Empty checks nothing.
+	Check string `yaml:"check"`
 }
 
 // Permission modes.
@@ -365,6 +379,17 @@ func (m *Manifest) Validate() error {
 	}
 	m.Inputs.validate(add)
 	m.Skills.validate(add)
+	if c := m.Agent.Commands.Check; c != "" {
+		if !seen[c] {
+			add("agent.commands.check: %q is not a service in tools.services", c)
+		}
+		for _, h := range m.Agent.Harnesses {
+			if !slices.Contains(CommandHarnesses, h) {
+				add("agent.commands.check: harness %q cannot have its commands checked (only %s)",
+					h, strings.Join(CommandHarnesses, ", "))
+			}
+		}
+	}
 	if e := m.Agent.Effort; e != "" && !slices.Contains(EffortLevels, e) {
 		add("agent.effort: %q must be one of %s", e, strings.Join(EffortLevels, ", "))
 	}

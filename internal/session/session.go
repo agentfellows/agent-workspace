@@ -316,6 +316,21 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		emit(ledger.SkillsFetched, fetched)
 	}
 
+	// Claude Code's managed settings, so its shell's commands are checked
+	// by a tool service (RFC 0027), removed with the session.
+	commandsDir := ""
+	if m.Agent.Commands.Check != "" && harness == "claude-code" {
+		commandsDir = CommandsDir(o.Home, id)
+		defer func() {
+			if !o.Keep {
+				_ = removeSkills(commandsDir)
+			}
+		}()
+		if err := writeCommandSettings(m.Agent.Commands, commandsDir); err != nil {
+			return fail(fmt.Errorf("writing the settings that check commands: %w", err))
+		}
+	}
+
 	gatewayAddr := o.GatewayAddr
 	if p, ok := o.Sandbox.(interface {
 		GatewayAddr(context.Context, string) string
@@ -341,6 +356,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			HostDir:         ws,
 			InputsDir:       inputsDir,
 			SkillsDir:       skillsDir,
+			CommandsDir:     commandsDir,
 			Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
 			GatewayHostPort: ln.Addr().String(),
 			Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
@@ -372,6 +388,13 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		})
 	}
 	defer removeSandbox()
+	if commandsDir != "" && !inst.Enforced().FilesystemIsolation {
+		return fail(fmt.Errorf("agent.commands.check needs a sandbox that isolates the filesystem, to keep the check's settings out of the agent's reach; %q does not",
+			o.Sandbox.Name()))
+	}
+	if commandsDir != "" {
+		emit(ledger.CommandsChecked, CommandsChecked{Service: m.Agent.Commands.Check})
+	}
 	if perms.Mode == manifest.PermissionsFull && !inst.Enforced().FilesystemIsolation {
 		return fail(fmt.Errorf("agent.permissions.mode %q needs a sandbox that isolates the filesystem; %q does not",
 			manifest.PermissionsFull, o.Sandbox.Name()))
