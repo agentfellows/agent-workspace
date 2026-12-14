@@ -8,7 +8,7 @@ import (
 
 // secretEnv are the variables whose values are secrets. Their values never go
 // on a command line, which every user of the machine can list.
-var secretEnv = map[string]bool{"ANTHROPIC_API_KEY": true, "AW_EDGE_SECRET": true}
+var secretEnv = map[string]bool{"ANTHROPIC_API_KEY": true, "AW_SESSION_TOKEN": true, "AW_EDGE_SECRET": true}
 
 // envArgs is a container's environment as the command line's arguments, and
 // the secrets among it, which are named there and kept in the command's own

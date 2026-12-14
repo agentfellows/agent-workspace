@@ -52,7 +52,7 @@ func TestHarnessEnv(t *testing.T) {
 		t.Errorf("unknown harness got %v", env)
 	}
 	// The session's own token always wins over anything the harness settings hold.
-	if e := sessionEnv("aw-sess-1", "claude-code", manifest.Agent{}, nil); e["ANTHROPIC_API_KEY"] != "aw-sess-1" {
+	if e := sessionEnv("aw-sess-1", "claude-code", manifest.Agent{}, nil); e["ANTHROPIC_API_KEY"] != "aw-sess-1" || e[SessionTokenEnv] != "aw-sess-1" {
 		t.Errorf("session env: %v", e)
 	}
 }
@@ -64,7 +64,7 @@ func TestToolServiceSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(argv, " ")
-	if !strings.Contains(joined, `--mcp-config {"mcpServers":{"company":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/company/mcp"},"files":{"headers":{"Authorization":"Bearer ${ANTHROPIC_API_KEY}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/files/mcp"}}}`) {
+	if !strings.Contains(joined, `--mcp-config {"mcpServers":{"company":{"headers":{"Authorization":"Bearer ${AW_SESSION_TOKEN}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/company/mcp"},"files":{"headers":{"Authorization":"Bearer ${AW_SESSION_TOKEN}"},"type":"http","url":"${ANTHROPIC_BASE_URL}/tools/files/mcp"}}}`) {
 		t.Errorf("claude argv: %s", joined)
 	}
 	if strings.Contains(joined, "secret-token") {
