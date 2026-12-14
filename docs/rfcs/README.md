@@ -29,6 +29,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0024](0024-sandbox-images.md) | Sandbox images: published for each release, or your own with the kit `aw` mounts read-only | `images/`, `internal/sandbox`, `internal/manifest` | Draft |
 | [0025](0025-serving-over-tls.md) | Serving over TLS: `aw serve` with a certificate listens on any address, and the SDKs can trust a certificate authority of the caller's own | `cmd/aw`, `internal/controlplane`, `sdk/rust`, `sdk/go` | Accepted · built |
 | [0026](0026-a-kernel-of-their-own-on-linux.md) | Sandboxes with a kernel of their own on Linux: the Docker provider runs each session's container under Kata or gVisor, checked at start and recorded | `internal/sandbox`, `cmd/aw` | Accepted · steps 1 and 2 built |
+| [0027](0027-commands-checked-by-a-tool-service.md) | Commands checked by a tool service: `agent.commands.check` names a service asked before each shell command runs and told what it printed; Claude Code through managed hooks mounted read-only | `internal/manifest`, `internal/session`, `internal/sandbox`, `cmd/aw-tool` | Proposed |
 
 Upcoming:
 
