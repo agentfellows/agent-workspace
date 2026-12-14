@@ -6,7 +6,8 @@ package main
 //	aw-tool check-command <service>   before a command: may it run?
 //	aw-tool command-ran <service>     after it: what it printed
 //
-// Each reads the hook's input as JSON on stdin.
+// Each reads the hook's input as JSON on stdin. OpenCode and Kodelet are
+// given a shell that checks each command itself (RFC 0028, shell.go).
 
 import (
 	"bufio"
@@ -76,25 +77,31 @@ func checkCommand(base, token, service string, stdin io.Reader, out io.Writer) (
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
+	return decide(check(ctx, base, token, service, in.ToolInput.Command, in.Cwd))
+}
+
+// check asks the service whether command may run in cwd, with the scripts
+// it names. It answers false with the reason when the service refuses, and
+// when the service cannot be asked: a command never runs unchecked.
+func check(ctx context.Context, base, token, service, command, cwd string) (bool, string) {
 	var answer struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 	}
-	params := map[string]any{"command": in.ToolInput.Command, "cwd": in.Cwd}
-	if scripts := scriptsOf(in.ToolInput.Command, in.Cwd, workspaceDir); len(scripts) > 0 {
+	params := map[string]any{"command": command, "cwd": cwd}
+	if scripts := scriptsOf(command, cwd, workspaceDir); len(scripts) > 0 {
 		params["scripts"] = scripts
 	}
 	if err := rpc(ctx, base, token, service, checkMethod, params, &answer); err != nil {
-		return decide(false, "the command could not be checked, so it did not run: "+err.Error())
+		return false, "the command could not be checked, so it did not run: " + err.Error()
 	}
 	if answer.Decision == "run" {
-		return decide(true, "")
+		return true, ""
 	}
-	reason := answer.Reason
-	if reason == "" {
-		reason = "the command was not allowed to run"
+	if answer.Reason == "" {
+		return false, "the command was not allowed to run"
 	}
-	return decide(false, reason)
+	return false, answer.Reason
 }
 
 // scriptsOf reads the files in root that command names, such as run.py in
@@ -202,14 +209,20 @@ func commandRan(base, token, service string, stdin io.Reader) (int, error) {
 	if json.Unmarshal([]byte(output), &s) == nil {
 		output = s
 	}
+	report(base, token, service, in.ToolInput.Command, in.Cwd, output, failed)
+	return 0, nil
+}
+
+// report tells the service what a checked command printed, at most
+// maxOutput bytes of it. A report that fails is dropped: the command ran.
+func report(base, token, service, command, cwd, output string, failed bool) {
 	if len(output) > maxOutput {
 		output = output[:maxOutput]
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	params := map[string]any{"command": in.ToolInput.Command, "cwd": in.Cwd, "output": output, "failed": failed}
+	params := map[string]any{"command": command, "cwd": cwd, "output": output, "failed": failed}
 	_ = rpc(ctx, base, token, service, ranMethod, params, nil)
-	return 0, nil
 }
 
 // rpc sends one JSON-RPC request to the service through the gateway and

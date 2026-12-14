@@ -9,6 +9,8 @@
 //	aw-tool <service> <tool> -       read the JSON arguments from stdin
 //	aw-tool check-command <service>  a hook: ask the service if a command may run
 //	aw-tool command-ran <service>    a hook: tell the service what it printed
+//	aw-tool run-command <service>    a checked shell: run one command read as JSON
+//	aw-tool kodelet-extension <s>    a checked shell as Kodelet's extension
 //
 // It prints results as JSON. Exit 2 means the service answered with an
 // error or refused; exit 1 means the call never reached it.
@@ -24,8 +26,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -40,6 +44,8 @@ const usage = `aw-tool: call this session's tool services
   aw-tool <service> <tool> -       read the JSON arguments from stdin
   aw-tool check-command <service>  a hook: ask the service if a command may run
   aw-tool command-ran <service>    a hook: tell the service what it printed
+  aw-tool run-command <service>    a checked shell: run one command read as JSON
+  aw-tool kodelet-extension <s>    a checked shell as Kodelet's extension
 `
 
 func main() {
@@ -84,6 +90,25 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 			return 0, nil
 		}
 		return commandRan(base, token, args[1], stdin)
+	}
+	// The checked shell of OpenCode and Kodelet (RFC 0028). Outside a
+	// session, or with a service the session lacks, it refuses every
+	// command rather than failing, so the harness says why.
+	if len(args) == 2 && (args[0] == "run-command" || args[0] == "kodelet-extension") {
+		s := session{base: base, token: token, service: args[1], ok: true}
+		switch {
+		case base == "" || token == "":
+			s.ok, s.reason = false, "this is not an Agent Workspace session, so the command could not be checked"
+		case !slices.Contains(services, args[1]):
+			s.ok, s.reason = false, fmt.Sprintf("no tool service %q in this session checks commands", args[1])
+		}
+		// SIGTERM, as from a harness stopping a call, stops the command.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+		defer stop()
+		if args[0] == "run-command" {
+			return runCommand(ctx, s, stdin, out)
+		}
+		return 0, kodeletShell(ctx, s, stdin, out)
 	}
 	if base == "" || token == "" {
 		return 1, errors.New("this is not an Agent Workspace session (ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY are not set)")

@@ -41,6 +41,9 @@ func TestHarnessEnv(t *testing.T) {
 	if strings.Contains(env["OPENCODE_CONFIG_CONTENT"], "aw-sess") {
 		t.Error("the opencode config holds a token")
 	}
+	if strings.Contains(env["OPENCODE_CONFIG_CONTENT"], "plugin") || env["OPENCODE_DISABLE_PROJECT_CONFIG"] != "" || env["AW_COMMANDS_CHECK"] != "" {
+		t.Errorf("an unchecked session got the checked shell: %v", env)
+	}
 	env = harnessEnv("pi", manifest.Agent{Model: "qwen2.5:7b"})
 	if env["AW_MODEL"] != "qwen2.5:7b" || env["AW_SMALL_MODEL"] != "qwen2.5:7b" || env["PI_OFFLINE"] != "1" {
 		t.Errorf("pi env: %v", env)
@@ -85,5 +88,31 @@ func TestKodeletEnvHoldsNoToken(t *testing.T) {
 	}
 	if _, ok := env["ANTHROPIC_API_KEY"]; ok {
 		t.Error("the kodelet env sets the key; the session sets it last")
+	}
+}
+
+// A session that checks its commands gives OpenCode and Kodelet
+// agent-workspace's shell in place of their own (RFC 0028).
+func TestCheckedShellEnv(t *testing.T) {
+	a := manifest.Agent{Model: "m", Commands: manifest.Commands{Check: "desk"}}
+	env := harnessEnv("opencode", a)
+	var cfg struct {
+		Plugin     []string          `json:"plugin"`
+		Permission map[string]string `json:"permission"`
+	}
+	if err := json.Unmarshal([]byte(env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Plugin) != 1 || cfg.Plugin[0] != "file://"+OpenCodeShellPlugin || cfg.Permission["bash"] != "deny" {
+		t.Errorf("opencode config: %s", env["OPENCODE_CONFIG_CONTENT"])
+	}
+	if env["AW_COMMANDS_CHECK"] != "desk" || env["OPENCODE_DISABLE_PROJECT_CONFIG"] != "1" {
+		t.Errorf("opencode env: %v", env)
+	}
+	if env := harnessEnv("kodelet", a); env["AW_COMMANDS_CHECK"] != "desk" {
+		t.Errorf("kodelet env: %v", env)
+	}
+	if env := harnessEnv("kodelet", manifest.Agent{Model: "m"}); env["AW_COMMANDS_CHECK"] != "" {
+		t.Errorf("unchecked kodelet env: %v", env)
 	}
 }

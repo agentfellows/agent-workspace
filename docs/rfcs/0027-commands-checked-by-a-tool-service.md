@@ -58,7 +58,7 @@ When `agent.commands.check` is set, the session writes Claude Code's managed set
 
 ### 4. Other harnesses and sandboxes
 
-- **OpenCode, pi and Kodelet** have no hook checked here yet. A manifest naming one with `agent.commands.check` is refused at validation, saying so. Each is added when its own way to stop a tool is checked.
+- **OpenCode and Kodelet** are given a shell of agent-workspace's in place of their own, which asks the service before each command ([RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md)). **pi** has no way to do this checked here yet: a manifest naming it with `agent.commands.check` is refused at validation, saying so.
 - **A sandbox that does not isolate the filesystem** (`--sandbox none`) cannot keep the managed settings out of the agent's reach: the session is refused, as `permissions.mode: full` is.
 
 ### 5. The record

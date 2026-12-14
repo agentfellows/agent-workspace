@@ -184,8 +184,15 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 		if mcp := openCodeMCP(tools); len(mcp) > 0 {
 			cfg["mcp"] = mcp
 		}
+		checked := a.Commands.Check != ""
+		if checked {
+			// Its own shell denied to every agent, and agent-workspace's in
+			// its place, which asks the service first (RFC 0028).
+			cfg["plugin"] = []string{"file://" + OpenCodeShellPlugin}
+			cfg["permission"] = map[string]any{"bash": "deny"}
+		}
 		b, _ := json.Marshal(cfg)
-		return map[string]string{
+		env := map[string]string{
 			"OPENCODE_CONFIG_CONTENT": string(b),
 			// No model catalogue, plugin installs, update checks or language
 			// server downloads: each is a call the edge would refuse.
@@ -195,6 +202,14 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			"OPENCODE_DISABLE_LSP_DOWNLOAD":    "1",
 			"OPENCODE_DISABLE_SHARE":           "1",
 		}
+		if checked {
+			env["AW_COMMANDS_CHECK"] = a.Commands.Check
+			// No opencode.json or .opencode folder from the workspace: a
+			// plugin or tool there would run the agent's own code in
+			// OpenCode, unchecked.
+			env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
+		}
+		return env
 
 	case "pi":
 		return map[string]string{
@@ -207,13 +222,23 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 	case "kodelet":
 		// aw-kodelet writes the profile from these and ANTHROPIC_BASE_URL;
 		// the session token stays in ANTHROPIC_API_KEY, out of the file.
-		return map[string]string{
+		env := map[string]string{
 			"AW_MODEL":       a.Model,
 			"AW_SMALL_MODEL": small,
 		}
+		if a.Commands.Check != "" {
+			// aw-kodelet then turns Kodelet's shell off and allows only
+			// agent-workspace's, which asks this service (RFC 0028).
+			env["AW_COMMANDS_CHECK"] = a.Commands.Check
+		}
+		return env
 	}
 	return nil
 }
+
+// OpenCodeShellPlugin is where the OpenCode image keeps agent-workspace's
+// checked shell (RFC 0028).
+const OpenCodeShellPlugin = "/usr/local/lib/agent-workspace/opencode-shell.js"
 
 func models(ids ...string) map[string]any {
 	out := map[string]any{}

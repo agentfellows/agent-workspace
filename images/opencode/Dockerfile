@@ -12,6 +12,10 @@ RUN npm install -g opencode-ai@1.18.34
 COPY shared/aw-tool /usr/local/bin/aw-tool
 RUN chmod 755 /usr/local/bin/aw-tool
 
+# The checked shell, loaded when a session checks its commands (RFC 0028).
+COPY opencode/opencode-shell.js /usr/local/lib/agent-workspace/opencode-shell.js
+RUN chmod 644 /usr/local/lib/agent-workspace/opencode-shell.js
+
 # Run as the unprivileged node user; the workspace is mounted at /workspace.
 USER node
 WORKDIR /workspace
