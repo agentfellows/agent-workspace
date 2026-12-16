@@ -1,6 +1,6 @@
 # RFC 0030: goose as a headless harness
 
-- **Status:** Accepted
+- **Status:** Accepted · built (2026-12-16)
 - **Created:** 2026-12-16
 - **Component:** `internal/session`, `internal/manifest`, `cmd/aw-tool`, `images/goose`, `Makefile`
 - **Related:** [RFC 0021](0021-kodelet-harness.md) (Kodelet), [RFC 0012](0012-thin-harnesses.md) (OpenCode and pi), [RFC 0014](0014-mcp-tool-services.md) (tool services), [RFC 0023](0023-a-sessions-skills.md) (skills), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
@@ -31,7 +31,7 @@ agent:
 goose run --no-session --output-format stream-json -i -
 ```
 
-with the prompt on stdin, never in argv. `--no-session` keeps no conversation file. Its environment:
+with the prompt on stdin, never in argv. `--no-session` keeps no conversation file. Its settings: the session token and the last three in its environment, the rest in the file:
 
 | Variable | Value | Why |
 |---|---|---|
@@ -56,11 +56,13 @@ goose turns on several extensions of its own unless its configuration turns them
 | `files` | also `developer` with `available_tools: [write, edit, tree]`, and agent-workspace's `read` |
 | `shell` | also all of `developer` |
 | `shell` with `agent.commands.check` | `developer` with `[write, edit, tree]`, and agent-workspace's `read` and checked `shell` in place of goose's |
-| empty | goose's defaults, as with the other harnesses |
+| empty, commands not checked | goose's defaults, as with the other harnesses |
 
-goose's developer extension has no tool that reads a file: it reads through its shell. At `files`, and when the shell is checked, agent-workspace provides `read` (a file in `/workspace` or `/inputs`, cut to its first 256 KB) from the same program as the checked shell.
+With commands checked every extension of goose's own is off whatever the level, not only its shell: the extension manager could otherwise install a stdio extension that runs commands unchecked.
 
-The list of goose's own extensions is checked against the pinned version when the image is built: a test starts goose at each level and compares the tools it offers the model, which the gateway sees in every request, with the expected list. A new goose release that adds an extension on by default fails that test before it reaches a session.
+goose's developer extension has no tool that reads a file: it reads through its shell. At `files`, and when the shell is checked, agent-workspace provides `read` (a text file in `/workspace`, `/inputs` or `/skills`, links followed and checked, cut to its first 256 KB) from the same program as the checked shell.
+
+The list of goose's own extensions is checked against the pinned version when the image is built: a test starts the image at each level with a stand-in model that records the tools each request offers, and compares them with the expected list. A new goose release that adds an extension on by default fails that test before it reaches a session.
 
 `load_skill` is always offered: it belongs to goose's skills, not to an extension. It reads the skills the session gives (section 4) and goose's own, which are its documentation.
 
@@ -122,10 +124,21 @@ OpenCode's failure fetched the ticket and then ended with nothing said. The diff
 
 Checked the same day: goose fills `$AW_SESSION_TOKEN` in an extension's header from the environment when listed in `env_keys`, and the token is not in its configuration file.
 
-When built, as for the other harnesses: a headless session in the Docker and the Apple container sandboxes at each level, through the gateway with the session token, calls a tool service, writes a file where the level allows it, is refused a command where it does not, and raises no `network.blocked` event.
+Built on 2026-12-16 with goose 1.63.0, in the Docker sandbox, through the gateway with the session token, on qwen3.5:9b through Ollama:
+
+- At `none`, a session called the desk's tool and answered. The tools goose offered at each level were the table's in section 2: at `none` the service's tools and `load_skill`; at `files` also `write`, `edit`, `tree` and `workspace__read`; at `shell` goose's developer tools; with commands checked `workspace__shell` in place of goose's `shell`.
+- With commands checked, the service allowed `echo hello > note.txt && cat note.txt`, which printed `hello`, and refused `rm note.txt`, whose reason goose was given.
+- No session raised `network.blocked` or `policy.unenforced`.
+- `TestGooseImageTools` starts the image at each level with a stand-in model that records the tools offered, and runs in CI.
+
+Found while building it:
+
+- **The sandbox's `/tmp` is not writable,** and goose's developer extension panicked making a folder there. `aw-goose` points `TMPDIR` into goose's own folder.
+- **goose opens an MCP connection with `server/discover`,** a method from a newer draft of MCP, and when the server answers that it has no such method, lists the tools without initializing. A tool service that keeps sessions and refuses requests before `initialize` gives goose no tools. A service should answer `tools/list` without a session, as the services in agent-workspace's examples do.
+- The Apple container sandbox is not tried yet.
 
 ## Open
 
 - goose's version is pinned in the Dockerfile; each new release is checked by the extension test before it is taken.
-- goose reads project settings from the workspace in places this RFC has not found; any found when it is built are turned off as RFC 0029 turns off OpenCode's.
+- goose reads project settings from the workspace in places this RFC has not found; any found are turned off as RFC 0029 turns off OpenCode's.
 - goose's lead and worker models (a large model plans, a small one acts) could take `AW_SMALL_MODEL`. Not used yet.
