@@ -1,0 +1,302 @@
+[
+ {
+  "label": "goose-hours-0",
+  "harness": "goose",
+  "task": "hours",
+  "code": 0,
+  "secs": 50.3,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13067,
+   153
+  ],
+  "passed": true,
+  "answer": "The desk is open on Saturday from 10:00 to 14:00."
+ },
+ {
+  "label": "opencode-hours-0",
+  "harness": "opencode",
+  "task": "hours",
+  "code": 0,
+  "secs": 70.7,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   7076,
+   81
+  ],
+  "passed": true,
+  "answer": "Saturday: 10:00-14:00"
+ },
+ {
+  "label": "goose-billing-0",
+  "harness": "goose",
+  "task": "billing",
+  "code": 0,
+  "secs": 79.4,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13264,
+   235
+  ],
+  "passed": true,
+  "answer": "There are **2 open billing tickets**:\n\n1. **T-101** - Customer: Ada Lin, Subject: \"Charged twice for March\"\n2. **T-103** - Customer: Mia Torres, Subject: \"Invoice shows wrong VAT number\""
+ },
+ {
+  "label": "opencode-billing-0",
+  "harness": "opencode",
+  "task": "billing",
+  "code": 0,
+  "secs": 78.3,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   7173,
+   104
+  ],
+  "passed": true,
+  "answer": "There are 2 open billing tickets: T-101 and T-103."
+ },
+ {
+  "label": "goose-ticket-0",
+  "harness": "goose",
+  "task": "ticket",
+  "code": 0,
+  "secs": 37.4,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13146,
+   276
+  ],
+  "passed": true,
+  "answer": "The customer on ticket T-102 is **Ravi Shah**.\n\nTheir problem is: **Cannot reset password** (this is an open account-related ticket that was opened on 2026-12-09)."
+ },
+ {
+  "label": "opencode-ticket-0",
+  "harness": "opencode",
+  "task": "ticket",
+  "code": 0,
+  "secs": 94.6,
+  "calls": 2,
+  "bad_calls": 0,
+  "tokens": [
+   10827,
+   274
+  ],
+  "passed": true,
+  "answer": "**Customer:** Ravi Shah  \n**Problem:** Cannot reset password (ticket subject: \"Cannot reset password\", topic: account, status: open)"
+ },
+ {
+  "label": "goose-refund-0",
+  "harness": "goose",
+  "task": "refund",
+  "code": 0,
+  "secs": 134.6,
+  "calls": 3,
+  "bad_calls": 0,
+  "tokens": [
+   18496,
+   577
+  ],
+  "passed": true,
+  "answer": "), charges made in error are refunded in full within 5 working days to the card it was charged. The response has been sent to Ada Lin regarding her billing concern about being charged twice for March."
+ },
+ {
+  "label": "opencode-refund-0",
+  "harness": "opencode",
+  "task": "refund",
+  "code": 0,
+  "secs": 239.8,
+  "calls": 3,
+  "bad_calls": 0,
+  "tokens": [
+   11155,
+   267
+  ],
+  "passed": true,
+  "answer": "Done"
+ },
+ {
+  "label": "goose-oldest-0",
+  "harness": "goose",
+  "task": "oldest",
+  "code": 0,
+  "secs": 132.8,
+  "calls": 2,
+  "bad_calls": 0,
+  "tokens": [
+   22848,
+   662
+  ],
+  "passed": true,
+  "answer": "t: \"Invoice shows wrong VAT number\")\n\n2. **Replied to the customer** with a message confirming that we are looking into their issue about the invoice VAT number.\n\nThe reply has been sent successfully."
+ },
+ {
+  "label": "opencode-oldest-0",
+  "harness": "opencode",
+  "task": "oldest",
+  "code": 0,
+  "secs": 82.2,
+  "calls": 2,
+  "bad_calls": 0,
+  "tokens": [
+   11022,
+   195
+  ],
+  "passed": true,
+  "answer": ""
+ },
+ {
+  "label": "goose-hours-1",
+  "harness": "goose",
+  "task": "hours",
+  "code": 0,
+  "secs": 48.9,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13067,
+   166
+  ],
+  "passed": true,
+  "answer": "The desk is open on Saturday from 10:00-14:00."
+ },
+ {
+  "label": "opencode-hours-1",
+  "harness": "opencode",
+  "task": "hours",
+  "code": 0,
+  "secs": 71.1,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   7076,
+   81
+  ],
+  "passed": true,
+  "answer": "Saturday: 10:00-14:00"
+ },
+ {
+  "label": "goose-billing-1",
+  "harness": "goose",
+  "task": "billing",
+  "code": 0,
+  "secs": 29.6,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13346,
+   396
+  ],
+  "passed": true,
+  "answer": " billing tickets**:\n\n- **T-101** - Customer: Ada Lin, Subject: \"Charged twice for March\" (topic: billing)\n- **T-103** - Customer: Mia Torres, Subject: \"Invoice shows wrong VAT number\" (topic: billing)"
+ },
+ {
+  "label": "opencode-billing-1",
+  "harness": "opencode",
+  "task": "billing",
+  "code": 0,
+  "secs": 73.1,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   7173,
+   107
+  ],
+  "passed": true,
+  "answer": "There are 2 open billing tickets:\n- T-101\n- T-103"
+ },
+ {
+  "label": "goose-ticket-1",
+  "harness": "goose",
+  "task": "ticket",
+  "code": 0,
+  "secs": 61.5,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   13146,
+   331
+  ],
+  "passed": true,
+  "answer": "The customer on ticket **T-102** is **Ravi Shah**. \n\nTheir problem is: **Cannot reset password** (the subject of the ticket)."
+ },
+ {
+  "label": "opencode-ticket-1",
+  "harness": "opencode",
+  "task": "ticket",
+  "code": 0,
+  "secs": 77.5,
+  "calls": 1,
+  "bad_calls": 0,
+  "tokens": [
+   7117,
+   82
+  ],
+  "passed": false,
+  "answer": ""
+ },
+ {
+  "label": "goose-refund-1",
+  "harness": "goose",
+  "task": "refund",
+  "code": 0,
+  "secs": 77.9,
+  "calls": 3,
+  "bad_calls": 0,
+  "tokens": [
+   13606,
+   392
+  ],
+  "passed": true,
+  "answer": "in about the duplicate charge. The response includes the relevant information from help article KB-7 about refunds for charges made in error being processed within 5 working days to the original card."
+ },
+ {
+  "label": "opencode-refund-1",
+  "harness": "opencode",
+  "task": "refund",
+  "code": 0,
+  "secs": 159.3,
+  "calls": 3,
+  "bad_calls": 0,
+  "tokens": [
+   11156,
+   307
+  ],
+  "passed": true,
+  "answer": ""
+ },
+ {
+  "label": "goose-oldest-1",
+  "harness": "goose",
+  "task": "oldest",
+  "code": 0,
+  "secs": 78.2,
+  "calls": 2,
+  "bad_calls": 0,
+  "tokens": [
+   18094,
+   453
+  ],
+  "passed": true,
+  "answer": "I found the oldest open ticket (T-103 from Mia Torres, opened on 2026-11-28) and sent a reply informing them that we are looking into the issue about the wrong VAT number on the invoice."
+ },
+ {
+  "label": "opencode-oldest-1",
+  "harness": "opencode",
+  "task": "oldest",
+  "code": 0,
+  "secs": 99.2,
+  "calls": 2,
+  "bad_calls": 0,
+  "tokens": [
+   11022,
+   198
+  ],
+  "passed": true,
+  "answer": ""
+ }
+]

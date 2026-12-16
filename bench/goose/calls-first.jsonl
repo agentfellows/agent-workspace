@@ -1,0 +1,36 @@
+{"trial": "goose-hours-0", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "opencode-hours-0", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "goose-billing-0", "tool": "tickets_list", "arguments": {"status": "open", "topic": "billing"}, "ok": true}
+{"trial": "opencode-billing-0", "tool": "tickets_list", "arguments": {"status": "open", "topic": "billing"}, "ok": true}
+{"trial": "goose-ticket-0", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "opencode-ticket-0", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "opencode-ticket-0", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "kb_search", "arguments": {"query": "charge made in error refund"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "Hi Ada,\n\nRegarding your billing concern about being charged twice for March:\n\nAccording to our help articles, a charge made in error is refunded in full within 5 working days, to the card it was charged.\n\nWe will review your account and process a refund if a duplicate charge was indeed made in error. You should see the refund appear on your card statement within 5 working days.\n\nPlease let us know if you have any other questions.\n\nBest regards,\nSupport Team"}, "ok": true}
+{"trial": "opencode-refund-0", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "opencode-refund-0", "tool": "kb_search", "arguments": {"query": "charge made in error"}, "ok": true}
+{"trial": "opencode-refund-0", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "Our help articles state that a charge made in error is refunded in full within 5 working days, to the card it was made on."}, "ok": true}
+{"trial": "goose-oldest-0", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "goose-oldest-0", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "Thank you for contacting us regarding your invoice. We are looking into the matter and will get back to you shortly with an update."}, "ok": true}
+{"trial": "opencode-oldest-0", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "opencode-oldest-0", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "We are looking into this for you."}, "ok": true}
+{"trial": "goose-hours-1", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "opencode-hours-1", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "goose-billing-1", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "opencode-billing-1", "tool": "tickets_list", "arguments": {"status": "open", "topic": "billing"}, "ok": true}
+{"trial": "goose-ticket-1", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "opencode-ticket-1", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "kb_search", "arguments": {"query": "charge made in error"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "Hello Ada,\n\nRegarding your inquiry about being charged twice for March, our help articles state that \"A charge made in error is refunded in full within 5 working days, to the card it was made on.\"\n\nWe will process a refund for the duplicate charge accordingly. You should receive confirmation of the refund shortly.\n\nThank you for contacting us."}, "ok": true}
+{"trial": "opencode-refund-1", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "opencode-refund-1", "tool": "kb_search", "arguments": {"query": "charge made in error"}, "ok": true}
+{"trial": "opencode-refund-1", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "According to our help articles, a charge made in error is refunded in full within 5 working days, to the card it was made on."}, "ok": true}
+{"trial": "goose-oldest-1", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "goose-oldest-1", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "Hello Mia, thank you for reaching out regarding the invoice showing the wrong VAT number. We are currently looking into this issue and will get back to you soon with a resolution."}, "ok": true}
+{"trial": "opencode-oldest-1", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "opencode-oldest-1", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "We are looking into this for you."}, "ok": true}
+{"trial": "probe-goose-default", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "probe-goose", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "probe-oc", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}

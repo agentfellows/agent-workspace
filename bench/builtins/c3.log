@@ -1,0 +1,4 @@
+{"method": "server/discover", "auth": null}
+{"method": "initialize", "auth": null}
+{"method": "notifications/initialized", "auth": null}
+{"method": "tools/list", "auth": null}

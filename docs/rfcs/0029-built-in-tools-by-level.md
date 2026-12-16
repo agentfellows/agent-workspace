@@ -67,6 +67,8 @@ pi takes only `shell`, the level it has.
 
 ## Tried
 
+The scripts and every run's output are in [`bench/builtins`](../../bench/builtins/README.md).
+
 On 2026-12-14 in Docker, with a stand-in model that logs the tools it is offered and one service with one tool, `greet`:
 
 | Harness | `none` | `files` | `shell` | `shell` with a check |

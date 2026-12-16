@@ -1,0 +1,12 @@
+version: 1
+name: b-claude-code-shell
+duration: 10m
+agent:
+  harnesses: [claude-code]
+  model: claude-sonnet-4-6
+  permissions: {mode: full}
+
+tools:
+  services:
+    - {name: desk, url: "http://127.0.0.1:7492/tools"}
+budget: {tokens: 500000}

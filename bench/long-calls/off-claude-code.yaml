@@ -1,0 +1,18 @@
+version: 1
+workspace:
+  image: aw-slow/claude-code:test
+name: off-claude-code
+duration: 15m
+agent:
+  builtins: files
+  subagents: off
+  harnesses: [claude-code]
+  model: claude-haiku-4-5
+  permissions:
+    mode: full
+tools:
+  services:
+    - name: desk
+      url: http://127.0.0.1:18997
+budget:
+  tokens: 500000

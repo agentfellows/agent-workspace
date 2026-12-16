@@ -1,0 +1,13 @@
+version: 1
+name: b-opencode-shell
+duration: 10m
+agent:
+  harnesses: [opencode]
+  model: claude-sonnet-4-6
+  permissions: {mode: full}
+  builtins: shell
+
+tools:
+  services:
+    - {name: desk, url: "http://127.0.0.1:7492/tools"}
+budget: {tokens: 500000}

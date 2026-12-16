@@ -57,6 +57,8 @@ A subagent of the harness's own inherits its parent's tools, so `harness` gives 
 
 ## How it was checked
 
+The scripts and every run's output are in [`bench/long-calls`](../../bench/long-calls/README.md).
+
 On 2026-12-16, each harness's image in Docker, through `aw run`, with a stand-in model that calls a session tool whose service answers after a set time:
 
 | Harness | Answer after 5½ minutes | After 4¾ minutes |

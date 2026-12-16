@@ -1,0 +1,16 @@
+version: 1
+workspace:
+  image: aw-slow/opencode:test
+name: slow-opencode
+duration: 15m
+agent:
+  harnesses: [opencode]
+  model: stand-in
+  permissions:
+    mode: full
+tools:
+  services:
+    - name: desk
+      url: http://127.0.0.1:18997
+budget:
+  tokens: 500000
