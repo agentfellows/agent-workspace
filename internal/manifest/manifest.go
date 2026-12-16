@@ -94,10 +94,10 @@ const (
 var BuiltinsLevels = []string{BuiltinsNone, BuiltinsFiles, BuiltinsShell}
 
 // CommandHarnesses are the harnesses that can have their shell's commands
-// checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode
-// and Kodelet by a shell of agent-workspace's in place of their own (RFC
-// 0028).
-var CommandHarnesses = []string{"claude-code", "opencode", "kodelet"}
+// checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode,
+// Kodelet and goose by a shell of agent-workspace's in place of their own
+// (RFC 0028, RFC 0030).
+var CommandHarnesses = []string{"claude-code", "opencode", "kodelet", "goose"}
 
 // Commands configures checking the harness's shell commands (RFC 0027).
 type Commands struct {
@@ -282,6 +282,9 @@ var KnownHarnesses = map[string]string{
 	// Kodelet's model profile for the session and gives its answer as one
 	// JSON line (RFC 0021).
 	"kodelet": "aw-kodelet",
+	// goose is started through aw-goose, in its image, which writes goose's
+	// configuration for the session into an empty folder (RFC 0030).
+	"goose": "aw-goose",
 	// talk has no command: agent-workspace holds the conversation itself,
 	// with no sandbox (RFC 0019).
 	"talk": "",
@@ -293,6 +296,7 @@ var DefaultImages = map[string]string{
 	"opencode":    "agent-workspace/opencode:latest",
 	"pi":          "agent-workspace/pi:latest",
 	"kodelet":     "agent-workspace/kodelet:latest",
+	"goose":       "agent-workspace/goose:latest",
 }
 
 // Load reads, parses, defaults and validates a manifest file.

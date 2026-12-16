@@ -282,6 +282,13 @@ func TestHarnessCommand(t *testing.T) {
 		{name: "kodelet text", harness: "kodelet", headless: true, format: FormatText, perms: none, model: "m",
 			want: []string{"aw-kodelet"}, applied: true},
 		{name: "kodelet needs a model", harness: "kodelet", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
+		{name: "goose headless stream-json", harness: "goose", headless: true, format: FormatStreamJSON, perms: full, model: "m",
+			want: []string{"aw-goose", "--format", "stream-json"}, applied: true},
+		{name: "goose text", harness: "goose", headless: true, format: FormatText, perms: none, model: "m",
+			want: []string{"aw-goose", "--format", "text"}, applied: true},
+		{name: "goose tool patterns are not mapped", harness: "goose", headless: true, format: FormatText, perms: narrow, model: "m",
+			want: []string{"aw-goose", "--format", "text"}, applied: false},
+		{name: "goose needs a model", harness: "goose", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

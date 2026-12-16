@@ -116,3 +116,22 @@ func TestCheckedShellEnv(t *testing.T) {
 		t.Errorf("unchecked kodelet env: %v", env)
 	}
 }
+
+// goose's environment names the model and the level, and holds no token:
+// aw-tool goose-config writes the rest (RFC 0030).
+func TestGooseEnv(t *testing.T) {
+	a := manifest.Agent{Model: "m", Builtins: manifest.BuiltinsShell, Commands: manifest.Commands{Check: "desk"}}
+	env := harnessEnv("goose", a)
+	if env["AW_MODEL"] != "m" || env["AW_BUILTINS"] != "shell" || env["AW_COMMANDS_CHECK"] != "desk" {
+		t.Errorf("goose env: %v", env)
+	}
+	if env["GOOSE_DISABLE_KEYRING"] == "" || env["CONTEXT_FILE_NAMES"] != `["AGENTS.md"]` {
+		t.Errorf("goose env: %v", env)
+	}
+	if _, ok := env["ANTHROPIC_API_KEY"]; ok {
+		t.Error("the goose env sets the key; the session sets it last")
+	}
+	if env := harnessEnv("goose", manifest.Agent{Model: "m"}); env["AW_BUILTINS"] != "" || env["AW_COMMANDS_CHECK"] != "" {
+		t.Errorf("goose env with no level: %v", env)
+	}
+}

@@ -33,6 +33,23 @@ jobs:
       - name: go test
         run: go test ./...
 
+  # goose at each level, with a stand-in model that records the tools it is
+  # offered (RFC 0030): a goose release that turns on an extension of its
+  # own fails here.
+  goose-image:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: make aw-tool
+      - run: docker build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
+      - name: goose's tools at each level
+        env:
+          AW_TEST_GOOSE_IMAGE: agent-workspace/goose:latest
+        run: go test ./cmd/aw-tool -run TestGooseImageTools -v
+
   # A real Docker sandbox under gVisor's runsc, a kernel of its own with no
   # KVM needed (RFC 0026). Kata needs KVM, which a CI runner may not have.
   sandbox-runtime:
