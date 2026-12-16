@@ -3,6 +3,8 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/agentfellows/agent-workspace/internal/manifest"
@@ -68,8 +70,13 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		if len(p.Allow) > 0 {
 			argv = append(argv, "--allowedTools", strings.Join(p.Allow, ","))
 		}
-		if len(p.Deny) > 0 {
-			argv = append(argv, "--disallowedTools", strings.Join(p.Deny, ","))
+		deny := p.Deny
+		if a.Subagents == manifest.SubagentsOff {
+			// Its subagents, one or several at once (RFC 0031).
+			deny = append(slices.Clone(deny), claudeSubagentTools...)
+		}
+		if len(deny) > 0 {
+			argv = append(argv, "--disallowedTools", strings.Join(deny, ","))
 		}
 		if cfg := claudeMCPConfig(tools); cfg != "" {
 			argv = append(argv, "--mcp-config", cfg)
@@ -80,6 +87,11 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 			// settings, which check commands, still apply (RFC 0029).
 			argv = append(argv, "--strict-mcp-config", "--setting-sources", "")
 			if t, ok := claudeTools[a.Builtins]; ok {
+				if a.Subagents == manifest.SubagentsHarness {
+					// Its subagents have the level's tools: they inherit
+					// these (RFC 0031).
+					t += "," + claudeSubagentTools[0]
+				}
 				argv = append(argv, "--tools", t)
 			}
 		}
@@ -175,6 +187,10 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			// Claude Code otherwise reaches Anthropic directly for telemetry
 			// and update checks, which the edge refuses and records every time.
 			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+			// It gives an MCP tool call 60 seconds unless told: a service
+			// may hold one for minutes, as AgentFellows holds a subagent's
+			// (RFC 0031). The 5 minutes aw-tool gives a call.
+			"MCP_TOOL_TIMEOUT": strconv.Itoa(toolCallTimeoutMS),
 		}
 		if a.Model != "" {
 			env["ANTHROPIC_MODEL"] = a.Model
@@ -206,7 +222,18 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 			cfg["mcp"] = mcp
 		}
 		checked := a.Commands.Check != ""
-		if denied := openCodeDenied[a.Builtins]; len(denied) > 0 {
+		denied := slices.Clone(openCodeDenied[a.Builtins])
+		switch a.Subagents {
+		case manifest.SubagentsHarness:
+			// Its subagents, kept to the level's tools, as they inherit
+			// its permissions (RFC 0031).
+			denied = slices.DeleteFunc(denied, func(p string) bool { return p == openCodeSubagentTool })
+		case manifest.SubagentsOff:
+			if !slices.Contains(denied, openCodeSubagentTool) {
+				denied = append(denied, openCodeSubagentTool)
+			}
+		}
+		if len(denied) > 0 {
 			// What the level leaves out, denied to every agent (RFC 0029).
 			perm := map[string]any{}
 			for _, p := range denied {
@@ -293,6 +320,9 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 		if a.Builtins != "" {
 			env["AW_BUILTINS"] = a.Builtins
 		}
+		if a.Subagents != "" {
+			env["AW_SUBAGENTS"] = a.Subagents
+		}
 		return env
 	}
 	return nil
@@ -305,6 +335,19 @@ var claudeTools = map[string]string{
 	manifest.BuiltinsNone:  "Skill",
 	manifest.BuiltinsFiles: "Read,Write,Edit,Glob,Grep,NotebookEdit,TodoWrite,Skill",
 }
+
+// claudeSubagentTools are Claude Code's subagent tools in 2.1.346: Agent,
+// called Task before, and Workflow, which runs several (RFC 0031).
+var claudeSubagentTools = []string{"Agent", "Task", "Workflow"}
+
+// toolCallTimeoutMS is how long Claude Code and OpenCode wait for a tool
+// service's answer, in milliseconds: the 5 minutes aw-tool gives a call.
+// Both give 60 seconds unless told, and OpenCode 1.18.34 ends any call at 5
+// minutes whatever it is told (RFC 0031).
+const toolCallTimeoutMS = 5 * 60 * 1000
+
+// openCodeSubagentTool is OpenCode's subagent tool, and its permission.
+const openCodeSubagentTool = "task"
 
 // openCodeDenied are OpenCode's permissions each level denies (RFC 0029).
 // Its skill tool reads the skills the session gives, so it stays.
@@ -358,6 +401,10 @@ func openCodeMCP(tools []manifest.ToolService) map[string]any {
 			"url":     "{env:ANTHROPIC_BASE_URL}/tools/" + t.Name + "/mcp",
 			"headers": map[string]string{"Authorization": "Bearer {env:ANTHROPIC_API_KEY}"},
 			"enabled": true,
+			// OpenCode gives a call 60 seconds unless told: a service may
+			// hold one for minutes, as AgentFellows holds a subagent's
+			// (RFC 0031).
+			"timeout": toolCallTimeoutMS,
 		}
 	}
 	return out

@@ -51,6 +51,9 @@ type gooseSetup struct {
 	builtins string
 	// check names the service that checks commands; empty checks none.
 	check string
+	// subagents is agent.subagents (RFC 0031): harness turns summon on,
+	// off turns it off; empty leaves it as the level has it.
+	subagents string
 }
 
 // gooseExtensionName is the name agent-workspace's own extension has in
@@ -74,6 +77,14 @@ func gooseConfig(g gooseSetup) ([]byte, error) {
 		for _, name := range gooseOwnExtensions {
 			extensions[name] = gooseOwn(name, false, nil)
 		}
+	}
+	// summon, goose's subagents, which have its extensions as the level
+	// leaves them (RFC 0031).
+	switch g.subagents {
+	case "harness":
+		extensions["summon"] = gooseOwn("summon", true, nil)
+	case "off":
+		extensions["summon"] = gooseOwn("summon", false, nil)
 	}
 	// The developer extension at each level (RFC 0029): all of it with an
 	// unchecked shell, its file tools when files may be written or when
@@ -151,11 +162,12 @@ func writeGooseConfig(base string, services []string, out io.Writer) (int, error
 		return 1, fmt.Errorf("ANTHROPIC_BASE_URL is not set; this is not an Agent Workspace session")
 	}
 	b, err := gooseConfig(gooseSetup{
-		model:    model,
-		base:     base,
-		services: services,
-		builtins: os.Getenv("AW_BUILTINS"),
-		check:    os.Getenv("AW_COMMANDS_CHECK"),
+		model:     model,
+		base:      base,
+		services:  services,
+		builtins:  os.Getenv("AW_BUILTINS"),
+		check:     os.Getenv("AW_COMMANDS_CHECK"),
+		subagents: os.Getenv("AW_SUBAGENTS"),
 	})
 	if err != nil {
 		return 1, err
