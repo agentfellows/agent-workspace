@@ -1,0 +1,4 @@
+{"method": "server/discover", "path": "/tools/desk/mcp", "accept": "application/json, text/event-stream"}
+{"method": "initialize", "path": "/tools/desk/mcp", "accept": "application/json, text/event-stream"}
+{"method": "notifications/initialized", "path": "/tools/desk/mcp", "accept": "application/json, text/event-stream"}
+{"method": "tools/list", "path": "/tools/desk/mcp", "accept": "application/json, text/event-stream"}

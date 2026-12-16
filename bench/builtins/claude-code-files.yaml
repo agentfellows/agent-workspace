@@ -1,0 +1,13 @@
+version: 1
+name: b-claude-code-files
+duration: 10m
+agent:
+  harnesses: [claude-code]
+  model: claude-sonnet-4-6
+  permissions: {mode: full}
+  builtins: files
+
+tools:
+  services:
+    - {name: desk, url: "http://127.0.0.1:7492/tools"}
+budget: {tokens: 500000}

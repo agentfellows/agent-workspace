@@ -1,0 +1,4 @@
+{"path": "/v1/messages", "tools": ["desk__desk_hours", "desk__kb_search", "desk__tickets_get", "desk__tickets_list", "desk__tickets_reply", "edit", "load_skill", "tree", "workspace__read", "workspace__shell", "write"], "system_chars": 3018}
+{"path": "/v1/messages", "tools": ["desk__desk_hours", "desk__kb_search", "desk__tickets_get", "desk__tickets_list", "desk__tickets_reply", "edit", "load_skill", "tree", "workspace__read", "workspace__shell", "write"], "system_chars": 3018}
+{"path": "/v1/messages", "tools": ["desk__desk_hours", "desk__kb_search", "desk__tickets_get", "desk__tickets_list", "desk__tickets_reply", "edit", "load_skill", "tree", "workspace__read", "workspace__shell", "write"], "system_chars": 3018}
+{"path": "/v1/messages", "tools": ["desk__desk_hours", "desk__kb_search", "desk__tickets_get", "desk__tickets_list", "desk__tickets_reply", "edit", "load_skill", "tree", "workspace__read", "workspace__shell", "write"], "system_chars": 3018}

@@ -1,0 +1,22 @@
+{"trial": "goose-hours-0", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "goose-billing-0", "tool": "tickets_list", "arguments": {"status": "open", "topic": "billing"}, "ok": true}
+{"trial": "goose-ticket-0", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "kb_search", "arguments": {"query": "charge made in error refund policy"}, "ok": true}
+{"trial": "goose-refund-0", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "Dear Ada,\n\nThank you for your inquiry regarding the charge made in error. According to our policy (KB-7), a charge made in error is refunded in full within 5 working days, directly to the card it was made on. We will process this refund promptly and notify you once it has been completed.\n\nIf you have any further questions or need additional assistance, please don't hesitate to reach out.\n\nBest regards,\nSupport Team"}, "ok": true}
+{"trial": "goose-oldest-0", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "goose-oldest-0", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "Hello Mia, thank you for contacting us regarding your invoice. We are currently looking into the issue with the VAT number and will get back to you soon."}, "ok": true}
+{"trial": "goose-hours-1", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "goose-billing-1", "tool": "tickets_list", "arguments": {"status": "open", "topic": "billing"}, "ok": true}
+{"trial": "goose-ticket-1", "tool": "tickets_get", "arguments": {"id": "T-102"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "tickets_get", "arguments": {"id": "T-101"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "kb_search", "arguments": {"query": "charge made in error"}, "ok": true}
+{"trial": "goose-refund-1", "tool": "tickets_reply", "arguments": {"id": "T-101", "text": "Hi Ada,\n\nRegarding your inquiry about being charged twice for March: According to our help articles, a charge made in error is refunded in full within 5 working days, to the card it was made on.\n\nPlease let us know if you have any other questions.\n\nBest regards,\nThe Desk Team"}, "ok": true}
+{"trial": "goose-oldest-1", "tool": "tickets_list", "arguments": {"status": "open"}, "ok": true}
+{"trial": "goose-oldest-1", "tool": "tickets_get", "arguments": {"id": "T-103"}, "ok": true}
+{"trial": "goose-oldest-1", "tool": "tickets_reply", "arguments": {"id": "T-103", "text": "Hello Mia Torres, thank you for contacting us regarding your invoice. We are looking into this matter and will get back to you shortly. Best regards, AAIF Support"}, "ok": true}
+{"trial": "envprobe", "auth": "Bearer tok-from-env-123", "tool": "desk_hours", "arguments": {"day": "monday"}, "ok": true}
+{"trial": "", "auth": "", "tool": "desk_hours", "arguments": {"day": "saturday"}, "ok": true}
+{"trial": "check", "command": "echo hello > note.txt && cat note.txt", "cwd": "/workspace", "decision": "run"}
+{"trial": "ran", "command": "echo hello > note.txt && cat note.txt", "failed": false}
+{"trial": "check", "command": "rm note.txt", "cwd": "/workspace", "decision": "deny"}

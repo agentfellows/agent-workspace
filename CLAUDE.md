@@ -37,6 +37,8 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - **Record decisions in docs as they're made:** ADRs in `docs/decisions/` (immutable once
   accepted; supersede instead), RFCs in `docs/rfcs/`, milestone status and known
   limitations in `docs/milestones/`. Update the index tables.
+- **Measurements** behind an RFC go in `bench/`, a folder each: the scripts, every
+  trial's output, rounds set aside included, and a README indexing the rounds.
 - **Rust for new components** (ADR 0013). Existing Go components are replaced one at a time,
   behind the same HTTP API and store, once the Rust one passes the Go one's tests.
 - Go, while it remains: module `github.com/agentfellows/agent-workspace`, CLI `aw` (`cmd/aw`), one

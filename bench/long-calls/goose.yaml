@@ -1,0 +1,16 @@
+version: 1
+workspace:
+  image: aw-slow/goose:test
+name: slow-goose
+duration: 15m
+agent:
+  harnesses: [goose]
+  model: stand-in
+  permissions:
+    mode: full
+tools:
+  services:
+    - name: desk
+      url: http://127.0.0.1:18997
+budget:
+  tokens: 500000

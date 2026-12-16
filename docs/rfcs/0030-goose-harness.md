@@ -109,6 +109,8 @@ goose's `stream-json` is one JSON object a line: `message` events (an assistant'
 
 ## How it was checked
 
+The scripts and every run's output are in [`bench/goose`](../../bench/goose/README.md).
+
 The trial behind this RFC, on 2026-12-16, outside agent-workspace: each harness in a container, qwen3.5:9b through Ollama's Anthropic-compatible API, the five tools of a support desk as one MCP server, and none of the harness's own tools (OpenCode with RFC 0029's `none` denials, goose with every extension of its own off). Five tasks (opening hours, open billing tickets, one ticket's customer, a reply quoting a help article, a reply to the oldest open ticket), each run twice, checked from the server's record of calls and the answer.
 
 | | goose 1.63.0 | OpenCode 1.18.34 |

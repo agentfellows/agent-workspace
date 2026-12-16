@@ -1,0 +1,15 @@
+{"tools": ["Skill"], "shell": null, "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
+{"tools": ["Skill"], "shell": null, "results_so_far": []}
+{"tools": ["DeferredToolPlaceholder", "Skill", "mcp__desk__greet"], "shell": null, "results_so_far": []}
+{"tools": ["DeferredToolPlaceholder", "Skill"], "shell": null, "results_so_far": []}
+{"tools": ["desk_greet", "skill", "todowrite"], "shell": null, "results_so_far": []}
+{"tools": ["Skill"], "shell": null, "results_so_far": []}
+{"tools": ["DeferredToolPlaceholder", "Skill", "mcp__desk__greet"], "shell": null, "results_so_far": []}
+{"tools": ["DeferredToolPlaceholder", "Skill", "mcp__desk__greet"], "shell": null, "results_so_far": []}
+{"tools": ["Skill"], "shell": null, "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
+{"tools": ["Agent", "Bash", "DeferredToolPlaceholder", "Edit", "ListAgents", "Read", "ReportFindings", "ScheduleWakeup", "Skill", "ToolSearch", "Workflow", "Write"], "shell": "Bash", "results_so_far": []}
