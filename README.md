@@ -1,6 +1,6 @@
 # Agent Workspace
 
-Agent Workspace runs an AI coding agent, such as Claude Code, OpenCode, pi or Kodelet, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
+Agent Workspace runs an AI coding agent, such as Claude Code, OpenCode, pi, Kodelet or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
 
 Run a session from the terminal with `aw`, or from an application through `aw serve`, an HTTP API with Go and Rust SDKs.
 
@@ -44,7 +44,7 @@ make build    # bin/aw
 make image    # the sandbox images, for Docker
 ```
 
-`make image` builds an image for each agent: Claude Code, OpenCode, pi and Kodelet. For Apple's containers, run `make image-apple` instead.
+`make image` builds an image for each agent: Claude Code, OpenCode, pi, Kodelet and goose. For Apple's containers, run `make image-apple` instead.
 
 ## Run a session
 
@@ -122,6 +122,7 @@ network:
 | `opencode` | [OpenCode](https://opencode.ai) |
 | `pi` | [pi](https://github.com/badlogic/pi-mono) |
 | `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
+| `goose` | [goose](https://github.com/block/goose): speaks MCP itself, so the session's tool services are tools of its own. Headless only |
 | `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only. |
 
 | `--sandbox` | Where the agent runs |
