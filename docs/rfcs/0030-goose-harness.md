@@ -1,6 +1,6 @@
 # RFC 0030: goose as a headless harness
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Created:** 2026-12-16
 - **Component:** `internal/session`, `internal/manifest`, `cmd/aw-tool`, `images/goose`, `Makefile`
 - **Related:** [RFC 0021](0021-kodelet-harness.md) (Kodelet), [RFC 0012](0012-thin-harnesses.md) (OpenCode and pi), [RFC 0014](0014-mcp-tool-services.md) (tool services), [RFC 0023](0023-a-sessions-skills.md) (skills), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
