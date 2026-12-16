@@ -12,6 +12,8 @@
 //	aw-tool run-command <service>    a checked shell: run one command read as JSON
 //	aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
 //	aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
+//	aw-tool goose-config             goose's configuration for this session
+//	aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 //
 // It prints results as JSON. Exit 2 means the service answered with an
 // error or refused; exit 1 means the call never reached it.
@@ -47,6 +49,8 @@ const usage = `aw-tool: call this session's tool services
   aw-tool run-command <service>    a checked shell: run one command read as JSON
   aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
   aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
+  aw-tool goose-config             goose's configuration for this session
+  aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 `
 
 func main() {
@@ -127,6 +131,18 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 	// Kodelet's allowed_tools for this session (RFC 0029), for aw-kodelet.
 	if len(args) == 1 && args[0] == "kodelet-tools" {
 		return kodeletTools(ctx, base, token, services, os.Getenv("AW_BUILTINS"), os.Getenv("AW_COMMANDS_CHECK"), out)
+	}
+	// goose's configuration and extension (RFC 0030), for aw-goose.
+	if len(args) == 1 && args[0] == "goose-config" {
+		return writeGooseConfig(base, services, out)
+	}
+	if len(args) >= 1 && len(args) <= 2 && args[0] == "goose-extension" {
+		var shell *session
+		if len(args) == 2 && args[1] != "" {
+			s := checkedShell(args[1])
+			shell = &s
+		}
+		return 0, gooseExtension(ctx, shell, io.NopCloser(stdin), nopWriteCloser{out})
 	}
 	if base == "" || token == "" {
 		return 1, errors.New("this is not an Agent Workspace session (ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY are not set)")
@@ -237,3 +253,8 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.Header.Set("Authorization", "Bearer "+b.token)
 	return http.DefaultTransport.RoundTrip(r)
 }
+
+// nopWriteCloser lets the MCP server close stdout without closing it.
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
