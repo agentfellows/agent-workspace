@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/agentfellows/agent-workspace/internal/manifest"
@@ -77,4 +78,49 @@ func keys(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// agent.subagents (RFC 0031): off takes Claude Code's subagent tools away
+// at every level, harness gives Agent at the levels that list their tools.
+func TestSubagentsForClaudeCode(t *testing.T) {
+	for _, c := range []struct {
+		a    manifest.Agent
+		want string
+	}{
+		{manifest.Agent{Subagents: manifest.SubagentsOff}, "--disallowedTools Agent,Task,Workflow"},
+		{manifest.Agent{Builtins: manifest.BuiltinsShell, Subagents: manifest.SubagentsOff}, "--disallowedTools Agent,Task,Workflow"},
+		{manifest.Agent{Builtins: manifest.BuiltinsNone, Subagents: manifest.SubagentsHarness}, "--tools Skill,Agent"},
+		{manifest.Agent{Builtins: manifest.BuiltinsFiles, Subagents: manifest.SubagentsHarness}, "--tools Read,Write,Edit,Glob,Grep,NotebookEdit,TodoWrite,Skill,Agent"},
+	} {
+		got, _, err := harnessCommand("claude-code", false, "", c.a)
+		if err != nil || !strings.Contains(strings.Join(got, " "), c.want) {
+			t.Errorf("%+v: %q %v, want %q in it", c.a, got, err, c.want)
+		}
+	}
+	got, _, _ := harnessCommand("claude-code", false, "", manifest.Agent{Builtins: manifest.BuiltinsShell, Subagents: manifest.SubagentsHarness})
+	if slices.Contains(got, "--disallowedTools") || slices.Contains(got, "--tools") {
+		t.Errorf("harness at shell: %q", got)
+	}
+}
+
+func TestSubagentsForOpenCode(t *testing.T) {
+	permission := func(a manifest.Agent) map[string]any {
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(harnessEnv("opencode", a)["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := cfg["permission"].(map[string]any)
+		return p
+	}
+	for _, level := range []string{"", manifest.BuiltinsNone, manifest.BuiltinsFiles, manifest.BuiltinsShell} {
+		if p := permission(manifest.Agent{Model: "m", Builtins: level, Subagents: manifest.SubagentsOff}); p["task"] != "deny" {
+			t.Errorf("off at %q left task: %v", level, p)
+		}
+		if p := permission(manifest.Agent{Model: "m", Builtins: level, Subagents: manifest.SubagentsHarness}); p["task"] != nil {
+			t.Errorf("harness at %q denied task: %v", level, p)
+		}
+	}
+	if p := permission(manifest.Agent{Model: "m", Builtins: manifest.BuiltinsNone, Subagents: manifest.SubagentsHarness}); p["bash"] != "deny" {
+		t.Errorf("harness at none gave more than task: %v", p)
+	}
 }

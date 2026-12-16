@@ -81,6 +81,10 @@ type Agent struct {
 	// files or shell. Set, the harness also takes only the session's MCP
 	// services and no settings of its own. Empty leaves its defaults.
 	Builtins string `yaml:"builtins"`
+	// Subagents turns the harness's own subagent tool on or off at every
+	// level (RFC 0031): harness or off. Empty leaves it as the level has
+	// it.
+	Subagents string `yaml:"subagents"`
 }
 
 // The levels of a harness's own tools (RFC 0029).
@@ -92,6 +96,17 @@ const (
 
 // BuiltinsLevels are the values agent.builtins takes.
 var BuiltinsLevels = []string{BuiltinsNone, BuiltinsFiles, BuiltinsShell}
+
+// What agent.subagents takes (RFC 0031).
+const (
+	SubagentsHarness = "harness" // the harness's own subagent tool, at every level
+	SubagentsOff     = "off"     // no subagent tool of the harness's own
+)
+
+// SubagentHarnesses are the harnesses whose own subagent tool can be kept
+// to the session's level: Claude Code's Agent, OpenCode's task and goose's
+// summon (RFC 0031).
+var SubagentHarnesses = []string{"claude-code", "opencode", "goose"}
 
 // CommandHarnesses are the harnesses that can have their shell's commands
 // checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode,
@@ -421,6 +436,18 @@ func (m *Manifest) Validate() error {
 		if b != BuiltinsShell && m.Agent.Commands.Check != "" {
 			add("agent.builtins: %q has no shell for agent.commands.check to check", b)
 		}
+	}
+	switch m.Agent.Subagents {
+	case "", SubagentsOff:
+	case SubagentsHarness:
+		for _, h := range m.Agent.Harnesses {
+			if !slices.Contains(SubagentHarnesses, h) {
+				add("agent.subagents: harness %q has no subagent tool kept to its level (only %s)",
+					h, strings.Join(SubagentHarnesses, ", "))
+			}
+		}
+	default:
+		add("agent.subagents: %q must be %s or %s", m.Agent.Subagents, SubagentsHarness, SubagentsOff)
 	}
 	if e := m.Agent.Effort; e != "" && !slices.Contains(EffortLevels, e) {
 		add("agent.effort: %q must be one of %s", e, strings.Join(EffortLevels, ", "))

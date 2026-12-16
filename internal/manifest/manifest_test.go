@@ -297,3 +297,22 @@ func TestAgentBuiltins(t *testing.T) {
 		}
 	}
 }
+
+func TestSubagentsChecked(t *testing.T) {
+	base := "version: 1\nname: s\nduration: 5m\nagent:\n  harnesses: [%s]\n  model: m\n  subagents: %s\nbudget:\n  tokens: 1000\n"
+	for _, c := range []struct {
+		harness, subagents string
+		ok                 bool
+	}{
+		{"claude-code", "harness", true},
+		{"goose", "off", true},
+		{"pi", "harness", false},
+		{"kodelet", "harness", false},
+		{"opencode", "sometimes", false},
+	} {
+		_, err := Parse([]byte(fmt.Sprintf(base, c.harness, c.subagents)))
+		if (err == nil) != c.ok {
+			t.Errorf("%s/%s: %v", c.harness, c.subagents, err)
+		}
+	}
+}

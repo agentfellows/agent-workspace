@@ -232,3 +232,26 @@ func TestGooseExtensionTools(t *testing.T) {
 		t.Errorf("tools with a check: %v", got)
 	}
 }
+
+// agent.subagents (RFC 0031): harness turns summon on at any level, with
+// the level's extensions left as they are; off turns it off, at shell too.
+func TestGooseSubagents(t *testing.T) {
+	for _, c := range []struct {
+		builtins, subagents string
+		want                bool
+	}{
+		{"none", "harness", true},
+		{"files", "harness", true},
+		{"shell", "off", false},
+		{"", "off", false},
+	} {
+		g := gooseSetup{model: "m", base: "http://edge:8080", services: []string{"desk"}, builtins: c.builtins, subagents: c.subagents}
+		ext := gooseExtensions(t, g)
+		if got := ext["summon"]["enabled"] == true; got != c.want {
+			t.Errorf("%s/%s: summon enabled %v, want %v", c.builtins, c.subagents, got, c.want)
+		}
+		if c.builtins == "none" && ext["developer"]["enabled"] == true {
+			t.Errorf("harness at none turned the developer extension on")
+		}
+	}
+}

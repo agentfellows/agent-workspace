@@ -33,6 +33,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0028](0028-a-checked-shell-for-opencode-and-kodelet.md) | A checked shell for OpenCode and Kodelet: their own shell turned off and `shell` given in its place, from a plugin and an extension, which asks the `agent.commands.check` service before each command | `cmd/aw-tool`, `internal/session`, `internal/manifest`, `images/opencode`, `images/kodelet` | Accepted |
 | [0029](0029-built-in-tools-by-level.md) | Built-in tools by level: `agent.builtins` (`none`, `files`, `shell`) turned into each harness's own switches, with only the session's MCP services and no settings of the harness's own; Kodelet given the session's tools by its extension | `internal/manifest`, `internal/session`, `cmd/aw-tool`, `images/kodelet` | Accepted |
 | [0030](0030-goose-harness.md) | goose as a headless harness: `aw-goose` writes its configuration in an empty folder, its own extensions off but for what `agent.builtins` allows, each tool service an MCP extension with the token from the environment | `internal/session`, `internal/manifest`, `cmd/aw-tool`, `images/goose` | Accepted · built |
+| [0031](0031-subagents-and-long-tool-calls.md) | The harness's own subagents and long tool calls: `agent.subagents` turns Claude Code's `Agent`, OpenCode's `task` and goose's `summon` on or off at every level; Claude Code and OpenCode wait 5 minutes for a tool service | `internal/manifest`, `internal/session`, `cmd/aw-tool` | Accepted · built |
 
 Upcoming:
 
