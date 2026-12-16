@@ -16,16 +16,16 @@ const (
 )
 
 // headlessHarnesses are the harnesses that can run with no terminal.
-var headlessHarnesses = []string{"claude-code", "opencode", "pi", "kodelet", TalkHarness}
+var headlessHarnesses = []string{"claude-code", "opencode", "pi", "kodelet", "goose", TalkHarness}
 
 // needsModel lists harnesses that reach the gateway through a provider of
 // their own configuration, which must name its model (RFC 0012).
-var needsModel = map[string]bool{"opencode": true, "pi": true, "kodelet": true, TalkHarness: true}
+var needsModel = map[string]bool{"opencode": true, "pi": true, "kodelet": true, "goose": true, TalkHarness: true}
 
 // neverAsks lists harnesses with no permission prompts of their own: they act
 // without asking whatever the manifest says, so they run only in a sandbox
 // that isolates the filesystem.
-var neverAsks = map[string]bool{"pi": true, "kodelet": true}
+var neverAsks = map[string]bool{"pi": true, "kodelet": true, "goose": true}
 
 // harnessCommand returns the argv that launches a harness. In headless mode the
 // harness reads its prompt from stdin, prints its result and exits.
@@ -119,6 +119,18 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		}
 		// It acts without asking, which is what full permissions ask for;
 		// its tool restrictions are not mapped yet.
+		full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
+		return argv, !p.IsSet() || full, nil
+
+	case "goose":
+		// aw-goose runs `goose run`, which reads the prompt from stdin and
+		// never asks (RFC 0030). It prints JSON lines in its own shape for
+		// json and stream-json, and only its answer for text.
+		if headless {
+			argv = append(argv, "--format", format)
+		}
+		// Its own tool permissions are not mapped: it acts without asking,
+		// which is what full permissions ask for.
 		full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
 		return argv, !p.IsSet() || full, nil
 	}
@@ -257,6 +269,28 @@ func harnessModelEnv(name string, a manifest.Agent, tools []manifest.ToolService
 		}
 		if a.Builtins != "" {
 			// aw-kodelet allows only the level's tools (RFC 0029).
+			env["AW_BUILTINS"] = a.Builtins
+		}
+		return env
+
+	case "goose":
+		// aw-tool goose-config writes goose's configuration from these and
+		// ANTHROPIC_BASE_URL; the session token stays in ANTHROPIC_API_KEY
+		// and AW_SESSION_TOKEN, out of the file (RFC 0030).
+		env := map[string]string{
+			"AW_MODEL": a.Model,
+			// No keyring in a sandbox, and no background model call to
+			// name a session it does not keep.
+			"GOOSE_DISABLE_KEYRING":        "1",
+			"GOOSE_DISABLE_SESSION_NAMING": "true",
+			// The workspace's AGENTS.md, as OpenCode reads it; not
+			// .goosehints.
+			"CONTEXT_FILE_NAMES": `["AGENTS.md"]`,
+		}
+		if a.Commands.Check != "" {
+			env["AW_COMMANDS_CHECK"] = a.Commands.Check
+		}
+		if a.Builtins != "" {
 			env["AW_BUILTINS"] = a.Builtins
 		}
 		return env

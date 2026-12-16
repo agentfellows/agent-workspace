@@ -1,0 +1,41 @@
+#!/bin/sh
+# Starts goose for Agent Workspace (RFC 0030). It makes goose's root folder
+# a new, empty one, so no settings, sessions or extensions from before are
+# read, and writes its configuration there with aw-tool goose-config: the
+# Anthropic Messages API on the session's gateway, and only the extensions
+# the session's level allows. The session token stays in ANTHROPIC_API_KEY
+# and AW_SESSION_TOKEN, which goose reads itself, so the file holds no
+# secret. Then it runs `goose run` with the prompt on stdin.
+#
+#   aw-goose [--format text|json|stream-json]
+set -eu
+
+format=text
+if [ "${1:-}" = "--format" ]; then
+  format="${2:-text}"
+  shift 2
+fi
+
+root=$(mktemp -d "${HOME}/.goose-aw.XXXXXX")
+mkdir -p "$root/config" "$root/tmp"
+aw-tool goose-config >"$root/config/config.yaml"
+export GOOSE_PATH_ROOT="$root"
+# The sandbox's /tmp is not writable; goose's shell and file tools make
+# temporary folders, so they go here.
+export TMPDIR="$root/tmp"
+
+# The session's skills (RFC 0023), read-only at /skills, are where goose
+# looks for its user's skills. Only in a container, whose home is the
+# sandbox's own: in the "none" sandbox it would be the host user's.
+if [ "${AW_SKILLS:-}" = /skills ]; then
+  mkdir -p "$HOME/.agents"
+  ln -sfn /skills "$HOME/.agents/skills"
+elif [ -n "${AW_SKILLS:-}" ]; then
+  echo "aw-goose: skills are given to goose only in a container sandbox" >&2
+fi
+
+case "$format" in
+  text) exec goose run --no-session --quiet --output-format text -i - ;;
+  json | stream-json) exec goose run --no-session --output-format "$format" -i - ;;
+  *) echo "aw-goose: unknown format $format" >&2; exit 2 ;;
+esac
