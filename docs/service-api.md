@@ -189,7 +189,47 @@ s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
 Stopping the service itself (Ctrl-C) interrupts every session it is running. They end as
 `interrupted`, with their sandboxes removed.
 
-## 4. What is refused before anything runs
+## 4. Warm sessions
+
+A headless session whose manifest has `warm` keeps its sandbox between turns ([RFC 0032](rfcs/0032-warm-sessions.md)). An application that answers each message of a conversation with a session gives the next message to the same sandbox, and the harness finds the files the last one left.
+
+```yaml
+warm:
+  quiet: 5m    # how long it waits for a turn: 1 to 30 minutes
+  life: 1h     # how long after its first turn it takes one; 1h if left out, at most 24h
+```
+
+```text
+ application                         aw serve                          the session
+ ───────────                         ────────                          ───────────
+ POST /v1/sessions  ───────────────► runs turn 1 ────────────────────► harness exits 0
+                                                                       every process stopped,
+                                                                       session.idle, status idle
+ POST /v1/sessions/{id}/turns ─────► the manifest fits? ─────────────► turn.started, the turn's
+   {manifest, prompt}                                                  inputs and skills, the
+ ◄──────────── 201, turns: 2                                           harness started again
+                                                                       turn.ended, session.idle
+ POST /v1/sessions/{id}/end ───────► idle? cancel it ────────────────► sandbox removed
+                                                                       session.ended  outcome:
+                                                                       idle_ended, reason: end
+```
+
+- **A turn's manifest** may differ from the session's only in `name`, `duration`, `budget`, `inputs`, `skills` and each tool service's `token`. Anything else shaped the sandbox, and is refused with `422 turn_mismatch` naming the field. The session's output format and upstream apply to every turn.
+- **Between turns** nothing runs in the sandbox, and the gateway refuses the session's token. Its files, workspace and what the agent installed stay.
+- **A turn that does not complete** (it fails, runs out of time or budget, or is revoked) ends the session.
+- **A warm session ends while idle** when its quiet time or life runs out, when its owner ends it, when another session asks for its named workspace, or when the service stops. Its outcome is then `idle_ended`, and `reason` says which: `quiet`, `life`, `end`, `workspace` or `stopped`.
+- **Each turn apart:** a session's `turns` counts them; `?turn=N` on `/events` and `/output` gives one turn's, and with `follow=1` the stream ends when the session is idle after that turn. A turn's events lie between its `turn.started` and its `turn.ended`, which has its outcome and totals; the session's totals are every turn's together.
+- **Repeating a turn's request** with the same `Idempotency-Key` returns the session with the turn it started.
+
+| Request | Answer |
+|---|---|
+| A turn for an idle warm session | `201`, the session running the turn |
+| A turn for a running, ended or cold session | `409 conflict` |
+| A turn whose manifest changes the sandbox | `422 turn_mismatch` |
+| `end` for an idle session | `202`, and it ends as `idle_ended` |
+| `end` for a running session | `409 conflict`: revoke it instead |
+
+## 5. What is refused before anything runs
 
 | Request | Answer |
 |---|---|
@@ -203,7 +243,7 @@ Stopping the service itself (Ctrl-C) interrupts every session it is running. The
 
 A refused request leaves no session behind.
 
-## 5. What to trust
+## 6. What to trust
 
 | You get | Written by | Trust it? |
 |---|---|---|
@@ -211,7 +251,7 @@ A refused request leaves no session behind.
 | Totals and outcome | Folded from those events | Yes |
 | `GET /output`, and `?follow=1` live | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
 
-## 6. Where the key is
+## 7. Where the key is
 
 ```text
 AW_API_KEY set?   yes ──► that is the key
@@ -220,7 +260,7 @@ AW_API_KEY set?   yes ──► that is the key
 
 Anyone who can read that file can run sessions on the owner's model credential.
 
-## 7. What the service does not do yet
+## 8. What the service does not do yet
 
 - **One owner, one key.** No tenants, no per-application keys, no spend cap across sessions.
 - **Loopback only.** No TLS, so no remote callers.
@@ -232,7 +272,7 @@ Anyone who can read that file can run sessions on the owner's model credential.
 - **A restart forgets running sessions.** If `aw serve` is killed, its sessions' sandboxes
   may be left running and their records stay unfinished, as with a killed `aw run`.
 
-## 8. See it yourself
+## 9. See it yourself
 
 ```sh
 make build image
