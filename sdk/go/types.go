@@ -22,6 +22,7 @@ const (
 	StatusRunning = "running"
 	StatusExpired = "expired" // the clock ran out; becomes final when it has ended
 	StatusEnded   = "ended"
+	StatusIdle    = "idle" // a warm session between turns (RFC 0032)
 )
 
 // Session outcomes, set when a session has ended.
@@ -33,6 +34,7 @@ const (
 	OutcomeRevoked         = "revoked"          // revoked through the API
 	OutcomeInterrupted     = "interrupted"      // the process running it was stopped
 	OutcomeError           = "error"            // the session could not be run
+	OutcomeIdleEnded       = "idle_ended"       // a warm session ended while idle; Reason says why (RFC 0032)
 )
 
 // CreateSessionRequest starts a headless session: the prompt goes in, the
@@ -79,6 +81,13 @@ type Session struct {
 	BudgetExhausted bool       `json:"budget_exhausted,omitempty"`
 	// Unenforced lists manifest policies the sandbox could not enforce.
 	Unenforced []string `json:"unenforced,omitempty"`
+	// A warm session's turns (RFC 0032): how many have started, when it
+	// ends if no turn comes, when it can take no more, and why it ended
+	// when it ended while idle.
+	Turns      int        `json:"turns,omitempty"`
+	IdleUntil  *time.Time `json:"idle_until,omitempty"`
+	LifeEndsAt *time.Time `json:"life_ends_at,omitempty"`
+	Reason     string     `json:"reason,omitempty"`
 	// Replayed is set by CreateSession when the request repeated an earlier
 	// one with the same idempotency key, and the session returned is the one
 	// that request created.
@@ -169,7 +178,32 @@ const (
 	CodeIdempotencyKeyReused = "idempotency_key_reused"
 	CodeInternal             = "internal"
 	CodeUnimplemented        = "unimplemented"
+	// CodeTurnMismatch: a turn's manifest differs from its session's in a
+	// field a turn cannot change (RFC 0032).
+	CodeTurnMismatch = "turn_mismatch"
 )
+
+// Why a warm session ended while idle, in Session.Reason (RFC 0032).
+const (
+	ReasonQuiet     = "quiet"     // its quiet time ran out
+	ReasonLife      = "life"      // its life ran out
+	ReasonEnd       = "end"       // its owner ended it
+	ReasonWorkspace = "workspace" // another session needed its named workspace
+	ReasonStopped   = "stopped"   // the service stopped
+)
+
+// CreateTurnRequest is the body of POST /v1/sessions/{id}/turns: a warm
+// session's next turn (RFC 0032). Its manifest may differ from the
+// session's only in name, duration, budget, inputs, skills and each tool
+// service's token; the session's output format and upstream apply.
+type CreateTurnRequest struct {
+	Manifest string `json:"manifest"`
+	Prompt   string `json:"prompt"`
+	// IdempotencyKey, if set, makes the request safe to repeat: a repeat
+	// returns the session with the turn the first request started. Sent as
+	// the Idempotency-Key header.
+	IdempotencyKey string `json:"-"`
+}
 
 // Upstream is one of the service's upstream profiles, as GET /v1/upstreams
 // lists them: never its credential (RFC 0010).

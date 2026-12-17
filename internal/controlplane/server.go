@@ -80,6 +80,14 @@ type run struct {
 	done    chan struct{}
 	name    string
 	created time.Time
+
+	// A warm session's (RFC 0032): its manifest, which every turn's is
+	// checked against, and the channel its turns are handed to the session
+	// on; nil for a session that is not warm. turnMu is held while a turn
+	// or an end is accepted, so two cannot cross.
+	manifest *manifest.Manifest
+	turns    chan session.Turn
+	turnMu   sync.Mutex
 }
 
 // errShutdown is the cause sessions are cancelled with when the service stops.
@@ -114,6 +122,8 @@ func New(cfg Config) *Server {
 	api.HandleFunc("GET /v1/sessions/{id}/events", s.events)
 	api.HandleFunc("GET /v1/sessions/{id}/output", s.output)
 	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
+	api.HandleFunc("POST /v1/sessions/{id}/turns", s.createTurn)
+	api.HandleFunc("POST /v1/sessions/{id}/end", s.endSession)
 	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
 	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
 	mux.Handle("/v1/", s.authenticate(api))
@@ -249,7 +259,9 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			opts.ID = id
 		}
 	}
-	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) {
+	// An idle warm session gives way to a session that needs its named
+	// workspace (RFC 0032); a running one does not.
+	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) && !s.endIdleHolder(name) {
 		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
 		return
 	}
@@ -266,7 +278,11 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	opts.Log = logFile
 
 	ctx, cancel := context.WithCancelCause(s.base)
-	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC()}
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), manifest: m}
+	if m.IsWarm() {
+		rn.turns = make(chan session.Turn)
+		opts.Turns = rn.turns
+	}
 	s.mu.Lock()
 	s.running[id] = rn
 	s.mu.Unlock()
@@ -415,14 +431,32 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if q.Get("follow") == "1" || q.Get("follow") == "true" {
-		s.follow(w, r, id, after)
+	turn, ok := turnParam(w, r)
+	if !ok {
 		return
 	}
-	evs, err := s.cfg.Store.Events(id, after)
+	if q.Get("follow") == "1" || q.Get("follow") == "true" {
+		s.follow(w, r, id, after, turn)
+		return
+	}
+	from := after
+	if turn > 0 {
+		from = 0 // which turn an event belongs to is read from the start
+	}
+	evs, err := s.cfg.Store.Events(id, from)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
+	}
+	if turn > 0 {
+		var tr turns
+		kept := evs[:0:0]
+		for _, ev := range evs {
+			if tr.of(ev) == turn && ev.Seq > after {
+				kept = append(kept, ev)
+			}
+		}
+		evs = kept
 	}
 	if len(evs) > int(limit) {
 		evs = evs[:limit]
@@ -436,8 +470,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 // follow streams a session's events as server-sent events until the session
-// has written its last event, then closes the stream.
-func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after int64) {
+// has written its last event, then closes the stream. With a turn, only that
+// turn's events, until the session is idle after it or has ended (RFC 0032).
+func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after int64, turn int) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
@@ -454,6 +489,23 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after
 	rn := s.running[id]
 	s.mu.Unlock()
 
+	// Which turn each event belongs to is read from the session's first.
+	var tr turns
+	if turn > 0 {
+		before, err := s.cfg.Store.Events(id, 0)
+		if err != nil {
+			fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
+			flusher.Flush()
+			return
+		}
+		for _, ev := range before {
+			if ev.Seq <= after {
+				tr.of(ev)
+			}
+		}
+	}
+	turnEnd, turnIdle := false, false
+
 	poll := time.NewTicker(s.cfg.PollEvery)
 	defer poll.Stop()
 	lastWrite := time.Now()
@@ -466,16 +518,26 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after
 			return
 		}
 		for _, ev := range evs {
-			b, _ := json.Marshal(toAPIEvent(ev))
-			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, b)
 			after = ev.Seq
 			if ev.Type == ledger.SessionEnded && endedAt.IsZero() {
 				endedAt = time.Now()
 			}
+			if turn > 0 {
+				if tr.of(ev) != turn {
+					continue
+				}
+				turnEnd = turnEnd || turnEnded(ev, turn)
+				turnIdle = turnIdle || (turnEnd && ev.Type == ledger.SessionIdle)
+			}
+			b, _ := json.Marshal(toAPIEvent(ev))
+			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, b)
 		}
 		if len(evs) > 0 {
 			flusher.Flush()
 			lastWrite = time.Now()
+		}
+		if turnIdle {
+			return // the turn has ended and the session waits for the next
 		}
 		if finished(rn, endedAt) {
 			if rest, err := s.cfg.Store.Events(id, after); err == nil && len(rest) > 0 {
@@ -529,11 +591,23 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Agent-Workspace-Trust", "agent-output")
-	if q := r.URL.Query().Get("follow"); q == "1" || q == "true" {
-		s.followOutput(w, r, id)
+	turn, ok := turnParam(w, r)
+	if !ok {
 		return
 	}
-	f, err := os.Open(filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile))
+	st, _, _, _ := s.lookup(id)
+	if turn == 0 {
+		turn = max(st.Turns, 1) // the latest
+	}
+	path := filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile)
+	if turn > 1 {
+		path = filepath.Join(session.Dir(s.cfg.Home, id), "turns", strconv.Itoa(turn), session.OutputFile)
+	}
+	if q := r.URL.Query().Get("follow"); q == "1" || q == "true" {
+		s.followOutput(w, r, id, path, turn)
+		return
+	}
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		w.WriteHeader(http.StatusOK) // nothing printed yet, or not a headless session
 		return
@@ -546,9 +620,9 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, f)
 }
 
-// followOutput streams the harness's output as it is written, and ends once
-// the session will write no more.
-func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id string) {
+// followOutput streams a turn's output as it is written, and ends once the
+// session will write no more, or is idle after the turn (RFC 0032).
+func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id, path string, turn int) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
@@ -561,7 +635,6 @@ func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id string)
 	s.mu.Lock()
 	rn := s.running[id]
 	s.mu.Unlock()
-	path := filepath.Join(session.Dir(s.cfg.Home, id), session.OutputFile)
 	var f *os.File
 	defer func() {
 		if f != nil {
@@ -583,10 +656,13 @@ func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id string)
 	var endedAt time.Time
 	for {
 		copyNew()
-		if rn == nil && endedAt.IsZero() {
-			if st, _, _, err := s.lookup(id); err == nil && st.Outcome != "" {
-				endedAt = time.Now()
-			}
+		st, _, _, err := s.lookup(id)
+		if rn == nil && endedAt.IsZero() && err == nil && st.Outcome != "" {
+			endedAt = time.Now()
+		}
+		if err == nil && (st.Turns > turn || st.Turns == turn && st.Status == aw.StatusIdle) {
+			copyNew() // the turn has ended: what it wrote last
+			return
 		}
 		if finished(rn, endedAt) {
 			copyNew() // what was written while deciding
@@ -649,11 +725,13 @@ func toAPI(st replay.State) aw.Session {
 		Outcome: string(st.Outcome), HarnessExitCode: st.ExitCode, Error: st.Error,
 		Workspace: st.Created.Workspace, BudgetExhausted: st.Exhausted, Unenforced: st.Unenforced,
 		Totals: aw.Totals{Requests: st.Totals.Requests, Tokens: st.Totals.Tokens, CostUSD: st.Totals.CostUSD},
+		Turns:  st.Turns, Reason: st.Reason,
 	}
 	for _, p := range []struct {
 		dst **time.Time
 		t   time.Time
-	}{{&out.CreatedAt, st.CreatedAt}, {&out.StartedAt, st.StartedAt}, {&out.ExpiresAt, st.ExpiresAt}, {&out.EndedAt, st.EndedAt}} {
+	}{{&out.CreatedAt, st.CreatedAt}, {&out.StartedAt, st.StartedAt}, {&out.ExpiresAt, st.ExpiresAt}, {&out.EndedAt, st.EndedAt},
+		{&out.IdleUntil, st.IdleUntil}, {&out.LifeEndsAt, st.LifeEndsAt}} {
 		if !p.t.IsZero() {
 			t := p.t.UTC()
 			*p.dst = &t
