@@ -414,3 +414,82 @@ async fn a_service_over_tls_is_reached_with_its_root_certificate() {
     let _ = child.kill();
     let _ = child.wait();
 }
+
+/// RFC 0032: a warm session takes a second turn, refuses a turn that would
+/// change its sandbox, is ended by its owner while idle, and takes no turn
+/// once ended.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_warm_session_takes_turns_until_its_owner_ends_it() {
+    use agent_workspace::{CreateTurnRequest, reason, status};
+    const WARM: &str =
+        "version: 1\nname: warm\nduration: 1m\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n";
+    let svc = service().await;
+    let c = &svc.client;
+    let s = c
+        .create_session(&CreateSessionRequest {
+            manifest: WARM.into(),
+            prompt: "first".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let idle = c.wait_turn(&s.id, 1).await.unwrap();
+    assert_eq!(idle.status, status::IDLE, "{idle:?}");
+    assert_eq!(idle.turns, 1);
+    assert!(idle.idle_until.is_some() && idle.life_ends_at.is_some());
+
+    let mismatch = CreateTurnRequest {
+        manifest: WARM.replace("name: warm", "name: warm\nnetwork: {egress: allow}"),
+        prompt: "second".into(),
+        ..Default::default()
+    };
+    let err = c
+        .create_turn(&s.id, &mismatch)
+        .await
+        .expect_err("a turn changing the network");
+    assert_eq!(err.code(), Some(code::TURN_MISMATCH), "{err}");
+
+    let turn = CreateTurnRequest {
+        manifest: WARM.replace("cost_usd: 1", "cost_usd: 2"),
+        prompt: "second".into(),
+        idempotency_key: Some("run-2".into()),
+    };
+    let running = c.create_turn(&s.id, &turn).await.unwrap();
+    assert_eq!(running.turns, 2);
+    let again = c.create_turn(&s.id, &turn).await.unwrap();
+    assert!(again.replayed && again.turns == 2, "{again:?}");
+    let idle = c.wait_turn(&s.id, 2).await.unwrap();
+    assert_eq!(idle.status, status::IDLE);
+    assert_eq!(
+        String::from_utf8(c.turn_output(&s.id, 2).await.unwrap())
+            .unwrap()
+            .trim(),
+        "got: second"
+    );
+    assert_eq!(
+        String::from_utf8(c.turn_output(&s.id, 1).await.unwrap())
+            .unwrap()
+            .trim(),
+        "got: first"
+    );
+
+    c.end_session(&s.id).await.unwrap();
+    let ended = c.wait(&s.id).await.unwrap();
+    assert_eq!(ended.outcome, outcome::IDLE_ENDED);
+    assert_eq!(ended.reason, reason::END);
+    assert_eq!(ended.totals.requests, 2);
+
+    let err = c.create_turn(&s.id, &turn.clone()).await;
+    // The repeat of a turn the session started is still answered with it;
+    // a new one is refused.
+    assert!(err.is_ok_and(|s| s.replayed));
+    let fresh = CreateTurnRequest {
+        idempotency_key: None,
+        ..turn
+    };
+    let err = c
+        .create_turn(&s.id, &fresh)
+        .await
+        .expect_err("a turn on an ended session");
+    assert_eq!(err.code(), Some(code::CONFLICT), "{err}");
+}

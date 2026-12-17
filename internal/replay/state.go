@@ -18,6 +18,8 @@ const (
 	StatusRunning Status = "running"
 	StatusExpired Status = "expired"
 	StatusEnded   Status = "ended"
+	// StatusIdle is a warm session between turns (RFC 0032).
+	StatusIdle Status = "idle"
 )
 
 // State is a session as seen through its ledger.
@@ -37,6 +39,15 @@ type State struct {
 	Unenforced []string
 	LastEvent  ledger.Event
 	EventCount int
+
+	// A warm session's turns (RFC 0032): how many have started, when its
+	// idle time and life run out, and the totals of the turns before the
+	// current one, since each turn's budget.consumed counts its own.
+	Turns      int
+	Reason     string // why a warm session ended while idle
+	IdleUntil  time.Time
+	LifeEndsAt time.Time
+	earlier    gateway.Totals
 }
 
 // Apply folds one event into the state.
@@ -51,17 +62,28 @@ func (s *State) Apply(ev ledger.Event) {
 	case ledger.SessionStarted:
 		var st session.Started
 		_ = ev.Decode(&st)
-		s.Status, s.StartedAt, s.ExpiresAt = StatusRunning, ev.Time, st.ExpiresAt
+		s.Status, s.StartedAt, s.ExpiresAt, s.Turns = StatusRunning, ev.Time, st.ExpiresAt, 1
+	case ledger.TurnStarted:
+		var t session.TurnStarted
+		if ev.Decode(&t) == nil {
+			s.Status, s.ExpiresAt, s.Turns, s.IdleUntil = StatusRunning, t.ExpiresAt, t.Turn, time.Time{}
+			s.earlier = s.Totals
+		}
+	case ledger.SessionIdle:
+		var i session.Idle
+		if ev.Decode(&i) == nil {
+			s.Status, s.IdleUntil, s.LifeEndsAt = StatusIdle, i.IdleUntil, i.LifeEndsAt
+		}
 	case ledger.SessionExpired:
 		s.Status = StatusExpired
 	case ledger.SessionEnded:
 		if s.Status != StatusExpired {
 			s.Status = StatusEnded
 		}
-		s.EndedAt = ev.Time
+		s.EndedAt, s.IdleUntil = ev.Time, time.Time{}
 		var e session.Ended
 		if ev.Decode(&e) == nil {
-			s.Outcome, s.ExitCode, s.Error = e.Outcome, e.ExitCode, e.Error
+			s.Outcome, s.ExitCode, s.Error, s.Reason = e.Outcome, e.ExitCode, e.Error, e.Reason
 			if e.Requests > 0 || e.Tokens > 0 {
 				s.Totals = e.Totals // final, including requests metered after the last budget.consumed
 			}
@@ -69,7 +91,8 @@ func (s *State) Apply(ev ledger.Event) {
 	case ledger.BudgetConsumed:
 		var c gateway.Consumed
 		if ev.Decode(&c) == nil {
-			s.Totals = c.Totals
+			s.Totals = gateway.Totals{Requests: s.earlier.Requests + c.Totals.Requests,
+				Tokens: s.earlier.Tokens + c.Totals.Tokens, CostUSD: s.earlier.CostUSD + c.Totals.CostUSD}
 		}
 	case ledger.BudgetExhausted:
 		s.Exhausted = true

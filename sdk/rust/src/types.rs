@@ -12,6 +12,8 @@ pub mod status {
     /// The clock ran out; becomes final when it has ended.
     pub const EXPIRED: &str = "expired";
     pub const ENDED: &str = "ended";
+    /// A warm session between turns (RFC 0032).
+    pub const IDLE: &str = "idle";
 }
 
 /// Session outcomes, set when a session has ended.
@@ -30,6 +32,22 @@ pub mod outcome {
     pub const INTERRUPTED: &str = "interrupted";
     /// The session could not be run.
     pub const ERROR: &str = "error";
+    /// A warm session ended while idle; its `reason` says why (RFC 0032).
+    pub const IDLE_ENDED: &str = "idle_ended";
+}
+
+/// Why a warm session ended while idle, in [`Session::reason`] (RFC 0032).
+pub mod reason {
+    /// Its quiet time ran out.
+    pub const QUIET: &str = "quiet";
+    /// Its life ran out.
+    pub const LIFE: &str = "life";
+    /// Its owner ended it.
+    pub const END: &str = "end";
+    /// Another session needed its named workspace.
+    pub const WORKSPACE: &str = "workspace";
+    /// The service stopped.
+    pub const STOPPED: &str = "stopped";
 }
 
 /// Error codes in error responses.
@@ -42,6 +60,9 @@ pub mod code {
     pub const IDEMPOTENCY_KEY_REUSED: &str = "idempotency_key_reused";
     pub const INTERNAL: &str = "internal";
     pub const UNIMPLEMENTED: &str = "unimplemented";
+    /// A turn's manifest differs from its session's in a field a turn
+    /// cannot change (RFC 0032).
+    pub const TURN_MISMATCH: &str = "turn_mismatch";
 }
 
 /// Starts a headless session: the prompt goes in, the agent works alone
@@ -62,6 +83,20 @@ pub struct CreateSessionRequest {
     /// If set, makes the request safe to repeat: a later request with the
     /// same key and the same content returns the session the first one
     /// created. Sent as the Idempotency-Key header, not in the body.
+    #[serde(skip)]
+    pub idempotency_key: Option<String>,
+}
+
+/// A warm session's next turn (RFC 0032). The manifest may differ from
+/// the session's only in name, duration, budget, inputs, skills and each
+/// tool service's token; the session's output format and upstream apply.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct CreateTurnRequest {
+    pub manifest: String,
+    pub prompt: String,
+    /// If set, makes the request safe to repeat: a repeat returns the
+    /// session with the turn the first request started. Sent as the
+    /// Idempotency-Key header, not in the body.
     #[serde(skip)]
     pub idempotency_key: Option<String>,
 }
@@ -92,6 +127,17 @@ pub struct Session {
     /// Manifest policies the sandbox could not enforce.
     #[serde(default)]
     pub unenforced: Vec<String>,
+    /// A warm session's turns so far (RFC 0032); 0 for one recorded before
+    /// turns existed.
+    #[serde(default)]
+    pub turns: i64,
+    /// When an idle warm session ends if no turn comes.
+    pub idle_until: Option<String>,
+    /// When a warm session can take no more turns.
+    pub life_ends_at: Option<String>,
+    /// Why a warm session ended while idle: one of [`reason`].
+    #[serde(default)]
+    pub reason: String,
     /// Set by `create_session` when the request repeated an earlier one with
     /// the same idempotency key, and this is the session that one created.
     #[serde(skip)]

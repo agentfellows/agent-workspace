@@ -6,9 +6,10 @@ use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
 
 use crate::Error;
+use crate::types::status;
 use crate::types::{
-    CreateSessionRequest, ErrorBody, Event, EventPage, Session, SessionList, Upstream,
-    UpstreamList, ValidateResult, Workspace, WorkspaceList,
+    CreateSessionRequest, CreateTurnRequest, ErrorBody, Event, EventPage, Session, SessionList,
+    Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
 };
 
 /// The header that makes creating a session safe to repeat (RFC 0015).
@@ -181,6 +182,81 @@ impl Client {
             resp: send(req).await?,
             pending: Vec::new(),
         })
+    }
+
+    /// Gives an idle warm session its next turn (RFC 0032) and returns the
+    /// session running it. With an idempotency key, a repeated request
+    /// returns the session with the turn the first one started, `replayed`
+    /// set. [`Client::wait_turn`] to see the turn through.
+    pub async fn create_turn(&self, id: &str, req: &CreateTurnRequest) -> Result<Session, Error> {
+        let path = format!("/v1/sessions/{}/turns", escape(id));
+        let mut builder = self.request(Method::POST, &path).json(req);
+        if let Some(key) = &req.idempotency_key {
+            if !valid_idempotency_key(key) {
+                return Err(Error::Invalid(
+                    "an idempotency key must be 1 to 255 printable ASCII characters".into(),
+                ));
+            }
+            builder = builder.header(IDEMPOTENCY_KEY, key);
+        }
+        let resp = send(builder).await?;
+        let replayed = resp
+            .headers()
+            .get(IDEMPOTENT_REPLAYED)
+            .is_some_and(|v| v == "true");
+        let mut session: Session = json(resp).await?;
+        session.replayed = replayed;
+        Ok(session)
+    }
+
+    /// Ends an idle warm session (RFC 0032). It ends with outcome
+    /// `idle_ended`; [`Client::wait`] to see it end. A running session is
+    /// revoked instead.
+    pub async fn end_session(&self, id: &str) -> Result<(), Error> {
+        let path = format!("/v1/sessions/{}/end", escape(id));
+        send(self.request(Method::POST, &path)).await?;
+        Ok(())
+    }
+
+    /// What the harness printed in one turn of a warm session, the first
+    /// turn being 1 (RFC 0032). The agent's own account, as
+    /// [`Client::output`] is.
+    pub async fn turn_output(&self, id: &str, turn: i64) -> Result<Vec<u8>, Error> {
+        let path = format!("/v1/sessions/{}/output?turn={turn}", escape(id));
+        let resp = send(self.request(Method::GET, &path)).await?;
+        Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// Follows one turn's events, starting after `after`. The stream ends
+    /// when the session is idle after the turn, or has ended (RFC 0032).
+    pub async fn follow_turn(&self, id: &str, turn: i64, after: i64) -> Result<EventStream, Error> {
+        let path = format!(
+            "/v1/sessions/{}/events?follow=1&turn={turn}&after={after}",
+            escape(id)
+        );
+        let req = self
+            .request(Method::GET, &path)
+            .header("Accept", "text/event-stream");
+        Ok(EventStream {
+            resp: send(req).await?,
+            pending: Vec::new(),
+        })
+    }
+
+    /// Follows one turn until it has ended, and returns the session then:
+    /// idle and waiting for the next turn, or ended (RFC 0032).
+    pub async fn wait_turn(&self, id: &str, turn: i64) -> Result<Session, Error> {
+        let mut events = self.follow_turn(id, turn, 0).await?;
+        while let Some(event) = events.next().await {
+            event?;
+        }
+        loop {
+            let session = self.session(id).await?;
+            if session.ended() || session.status == status::IDLE && session.turns >= turn {
+                return Ok(session);
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
     }
 
     /// Follows a session until it has ended, and returns its final state.

@@ -152,6 +152,50 @@ func (c *Client) FollowOutput(ctx context.Context, id string) (io.ReadCloser, er
 	return resp.Body, nil
 }
 
+// CreateTurn gives an idle warm session its next turn (RFC 0032) and
+// returns the session running it. Follow or Wait to see it through.
+func (c *Client) CreateTurn(ctx context.Context, id string, req CreateTurnRequest) (*Session, error) {
+	b, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var h http.Header
+	if req.IdempotencyKey != "" {
+		if !validIdempotencyKey(req.IdempotencyKey) {
+			return nil, errors.New("aw: an idempotency key must be 1 to 255 printable ASCII characters")
+		}
+		h = http.Header{IdempotencyKeyHeader: {req.IdempotencyKey}}
+	}
+	resp, err := c.sendWith(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/turns", bytes.NewReader(b), "application/json", h)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var s Session
+	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
+		return nil, err
+	}
+	s.Replayed = resp.Header.Get(IdempotentReplayedHeader) == "true"
+	return &s, nil
+}
+
+// TurnOutput returns what the harness printed in one turn of a warm
+// session (RFC 0032), the first turn being 1.
+func (c *Client) TurnOutput(ctx context.Context, id string, turn int) ([]byte, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/v1/sessions/"+url.PathEscape(id)+"/output?turn="+strconv.Itoa(turn), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
+}
+
+// EndSession ends an idle warm session (RFC 0032). It ends with outcome
+// idle_ended; Wait to see it end. A running session is revoked instead.
+func (c *Client) EndSession(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/end", nil, nil)
+}
+
 // Revoke stops a session. It ends with outcome revoked; Wait to see it end.
 func (c *Client) Revoke(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/revoke", nil, nil)
