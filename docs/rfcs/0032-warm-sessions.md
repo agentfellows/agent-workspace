@@ -1,6 +1,6 @@
 # RFC 0032: Warm sessions
 
-- **Status:** Accepted
+- **Status:** Accepted · built
 - **Created:** 2026-12-17
 - **Component:** `internal/manifest`, `internal/session`, `internal/sandbox`, `internal/gateway`, `internal/controlplane`, `sdk/go`, `sdk/rust`
 - **Related:** [RFC 0018](0018-session-inputs.md) (session inputs), [RFC 0019](0019-talk-sessions.md) (talk sessions), [RFC 0023](0023-a-sessions-skills.md) (session skills)
@@ -44,12 +44,12 @@ A session's `status` takes a third value, `idle`, beside `running` and `ended`. 
 `POST /v1/sessions/{id}/turns`, with the body of `POST /v1/sessions` (`manifest`, `prompt`, `output_format`) and an `Idempotency-Key`, as for a session. It answers 201 with the session, now `running`, or:
 
 - **409 `conflict`** when the session is running or ended, or its life has run out;
-- **422 `turn_mismatch`** when the turn's manifest differs from the session's in anything but `budget`, `duration`, `inputs`, `skills` and the tool services' `headers`, naming the first field that does. The harness, agent, image, workspace, network, setup and tool services' names and addresses are the session's: they shaped its sandbox, and a turn cannot change them.
+- **422 `turn_mismatch`** when the turn's manifest differs from the session's in anything but `name`, `budget`, `duration`, `inputs`, `skills` and each tool service's `token`, naming the first field that does. The harness, agent, image, workspace, network, setup and tool services' names and addresses are the session's: they shaped its sandbox, and a turn cannot change them.
 
 A turn then, in order:
 
 1. clears the session's inputs and skills folders and fetches the turn's into them (RFC 0018, RFC 0023), so a turn has only its own;
-2. configures the gateway for the turn: its budget, its deadline counted from the harness's start, and its tool services' headers, which carry the caller's tokens for that turn;
+2. configures the gateway for the turn: its budget, its deadline counted from the harness's start, and its tool services' tokens, the caller's for that turn;
 3. starts the harness, as the first turn did, with the turn's prompt on stdin.
 
 The setup commands are not run again. The sandbox's environment is the session's, its token included; the token is good only while a turn runs (section 5).
@@ -59,7 +59,7 @@ A warm session's inputs and skills folders are made, and mounted in the sandbox,
 ### 4. The record
 
 - **Events.** A turn's events lie between its `turn.started` (its number, its prompt's size and SHA-256, its manifest's budget and deadline) and its `turn.ended` (its outcome, exit code and totals, as `session.ended` has them). The first turn's are those of the session as today. `GET /v1/sessions/{id}/events?turn=N` returns one turn's.
-- **Output.** Each turn's prompt, output and errors are kept under `turns/N/` in the session's folder; `GET /v1/sessions/{id}/output?turn=N` returns one turn's, the latest by default.
+- **Output.** The first turn's prompt, output and errors are where a session's are; each later turn's under `turns/N/` in the session's folder. `GET /v1/sessions/{id}/output?turn=N` returns one turn's, the latest by default; with `follow=1`, events and output by turn end when the session is idle after that turn.
 - **Totals.** `turn.ended` has the turn's; the session's `totals` are every turn's together.
 - **The end.** `session.ended` has the last turn's outcome when that turn ended the session. A session that ends while idle ends with the outcome `idle_ended` and a `reason`: `quiet`, `life`, `end`, `workspace` or `stopped`.
 
@@ -85,7 +85,7 @@ Ending removes the sandbox, removes the inputs and skills, and hands the named w
 
 ### 7. The SDKs
 
-The Go and Rust SDKs gain `CreateTurn` / `create_turn` and `EndSession` / `end_session`; `Session` gains `turns`, `idle_until` and `life_ends_at`; `Manifest` gains `warm`; events and output take a turn.
+The Go SDK gains `CreateTurn`, `TurnOutput` and `EndSession`; the Rust SDK `create_turn`, `turn_output`, `follow_turn`, `wait_turn` and `end_session`. `Session` gains `turns`, `idle_until`, `life_ends_at` and `reason`.
 
 ## Alternatives considered
 
@@ -98,7 +98,7 @@ The Go and Rust SDKs gain `CreateTurn` / `create_turn` and `EndSession` / `end_s
 
 - **Files carry from turn to turn.** That is the point, and also what an earlier turn read from outside: a page saved, a script downloaded. The application decides what a later turn may do knowing that; the control plane treats every turn after one that read outside content as having read it.
 - **A process left behind** by an agent could act between turns or in the next. Section 5 stops every process at a turn's end, and the gateway refuses the session's token while it is idle.
-- **The session's token** stays in the sandbox for its life; it reaches the model and the tool services only during a turn, under that turn's budget and deadline. A tool service's own token changes each turn, through the turn's headers, held by the gateway outside the sandbox.
+- **The session's token** stays in the sandbox for its life; it reaches the model and the tool services only during a turn, under that turn's budget and deadline. A tool service's own token changes each turn, through the turn's manifest, and is held by the gateway outside the sandbox.
 - **A turn cannot widen the sandbox:** its image, network, harness and agent settings are the session's (section 3).
 - **An idle sandbox holds memory and a workspace.** `quiet` and `life` bound how long; the owner can end it at any time, and a session that needs its workspace ends it.
 
@@ -108,7 +108,7 @@ On 2026-12-17: the names are `warm`, `quiet` and `life`; a turn that does not co
 
 ## Implementation status
 
-Not built. Steps:
+Built on 2026-12-17, both steps:
 
-1. **The manifest and the session:** `warm`, states, turns, stopping processes, the gateway between turns, every end. Exit: tests in `internal/session` in which a warm session's second turn reads a file the first wrote, a process the first left running is gone in the second, the gateway refuses the token while idle, and the session ends when `quiet` runs out.
-2. **The service and the SDKs:** the routes, events and output by turn, `idle_ended`, the workspace and `stopped` ends. Exit: a contract test in the Rust SDK against `aw serve --sandbox none`: a session with `warm` takes a second turn, a mismatched turn is refused, an idle session is ended by its owner, and a turn on an ended session is refused.
+1. **The manifest and the session:** `warm`, `manifest.TurnMismatch`, the turn loop in `session.Run` with a gateway for each turn behind one listener, `sandbox.Instance.Stop` (`kill -9 -1` in Docker and Apple's containers, the harness's process group with `none`), the gateway's idle state, which still takes the edge's reports. Tests in `internal/session`: a second turn reads the file the first wrote, a process the first left running is gone, the token is refused while idle, the session ends when `quiet` runs out, and a failing turn ends it.
+2. **The service and the SDKs:** the routes, `?turn=N` on events and output, `idle_ended` with its reason, the workspace given way, repeated turns answered from `turn.started`. Tests in `internal/controlplane`, and a contract test in the Rust SDK against `aw serve --sandbox none`.

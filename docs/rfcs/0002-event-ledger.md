@@ -54,6 +54,9 @@ the log, not changing every component.
 | `session.ended` | control-plane | `totals` or `{error}` | M0 |
 | `sandbox.removed` | control-plane | — | M0 |
 | `session.revoked` | control-plane | `{by}` | M1 |
+| `session.idle` | control-plane | `{turn, idle_until, life_ends_at}`: a warm session waiting for a turn (RFC 0032) | M1 |
+| `turn.started` | control-plane | `{turn, prompt_bytes, prompt_sha256, expires_at, budget, idempotency_key?, fingerprint?}` (RFC 0032) | M1 |
+| `turn.ended` | control-plane | `{turn, outcome, harness_exit_code, totals}` (RFC 0032) | M1 |
 | `participant.joined` / `participant.left` / `observer.joined` | relay | `{who}` | M1 |
 | `model.response` | gateway | content (for replay) | M2 |
 | `tool.requested` / `tool.executed` | gateway (parsed from model traffic) | `{name, input}` / `{result}` | M2 |
