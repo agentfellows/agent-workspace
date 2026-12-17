@@ -73,6 +73,10 @@ type Instance interface {
 	// Exec runs an interactive command attached to the given terminal and
 	// returns its exit code.
 	Exec(ctx context.Context, argv []string, stdio Stdio) (int, error)
+	// Stop ends every process in the sandbox but its own first one, so
+	// nothing an agent started runs on between a warm session's turns
+	// (RFC 0032). The sandbox and its files stay.
+	Stop(ctx context.Context) error
 	// Remove destroys the sandbox. Safe to call more than once.
 	Remove(ctx context.Context) error
 	// Enforced reports which manifest policies this sandbox actually enforces.

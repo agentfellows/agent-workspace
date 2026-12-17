@@ -2,10 +2,12 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -47,6 +49,9 @@ type noneInstance struct {
 	dir        string
 	env        []string
 	gatewayURL string
+	// group is the process group of the last harness Exec started, which
+	// Stop ends. Atomic, since Stop may be called while Exec returns.
+	group atomic.Int64
 }
 
 func (n *noneInstance) GatewayURL() string { return n.gatewayURL }
@@ -71,7 +76,22 @@ func (n *noneInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (in
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
-	return exitCode(cmd.Run())
+	if err := cmd.Start(); err != nil {
+		return exitCode(err)
+	}
+	n.group.Store(int64(cmd.Process.Pid))
+	return exitCode(cmd.Wait())
+}
+
+// Stop kills the last harness's process group: with no sandbox, what the
+// harness started is all that can be told apart from the host's own.
+func (n *noneInstance) Stop(context.Context) error {
+	if g := n.group.Load(); g > 0 {
+		if err := syscall.Kill(-int(g), syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (n *noneInstance) Remove(context.Context) error { return nil }

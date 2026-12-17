@@ -338,6 +338,13 @@ func (a *appleInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (i
 	return exitCode(cmd.Run())
 }
 
+// Stop kills every process in the container but its first, as Docker's
+// does.
+func (a *appleInstance) Stop(ctx context.Context) error {
+	_, err := appleCLI(ctx, "exec", a.name, "sh", "-c", "kill -9 -1 2>/dev/null; true")
+	return err
+}
+
 // Remove destroys the sandbox, lets the edge send its last network events,
 // then removes the edge, the session's network and the relay. Missing
 // pieces are not errors, so it also cleans up after a Create that failed

@@ -18,8 +18,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/gateway"
@@ -67,7 +69,40 @@ type Options struct {
 	// ID names the session. Empty means a new random one. A service sets it
 	// so it can answer with the ID before the session has started.
 	ID string
+
+	// Turns delivers a warm session's later turns (RFC 0032). Run reads it
+	// only while the session is idle, so a caller sends a turn only to an
+	// idle session, its manifest checked with manifest.TurnMismatch. Nil
+	// gives none: the session ends when its quiet time runs out.
+	Turns <-chan Turn
 }
+
+// Turn is a later turn of a warm session (RFC 0032).
+type Turn struct {
+	Manifest *manifest.Manifest
+	Prompt   string
+	// IdempotencyKey and Fingerprint are recorded in turn.started, so a
+	// repeated request can be answered with the turn it started.
+	IdempotencyKey string
+	Fingerprint    string
+}
+
+// Causes to cancel an idle warm session's context with, each recorded as
+// the reason it ended (RFC 0032). Any other cause while idle is recorded as
+// EndStopped.
+var (
+	ErrEnd             = errors.New("session ended by its owner")
+	ErrWorkspaceNeeded = errors.New("another session needs the session's workspace")
+)
+
+// Why a warm session ended while idle, in session.ended's reason.
+const (
+	EndQuiet     = "quiet"     // its quiet time ran out
+	EndLife      = "life"      // its life ran out
+	EndOwner     = "end"       // its owner ended it
+	EndWorkspace = "workspace" // another session needed its named workspace
+	EndStopped   = "stopped"   // the service stopped
+)
 
 // ErrRevoked is the cause to cancel a session's context with when its owner
 // revokes it. The session then ends as revoked rather than interrupted.
@@ -99,6 +134,7 @@ const (
 	OutcomeInterrupted     Outcome = "interrupted"      // the owner cancelled
 	OutcomeRevoked         Outcome = "revoked"          // the owner revoked it through the API
 	OutcomeError           Outcome = "error"            // the session could not be run
+	OutcomeIdleEnded       Outcome = "idle_ended"       // a warm session ended while idle (RFC 0032)
 )
 
 // Result is what Run reports about a finished session.
@@ -153,12 +189,45 @@ type HarnessStarted struct {
 	Output       string   `json:"output,omitempty"`
 }
 
-// Ended is the payload of session.ended.
+// Ended is the payload of session.ended. A warm session's totals are
+// every turn's together.
 type Ended struct {
 	gateway.Totals
 	Outcome  Outcome `json:"outcome"`
 	ExitCode *int    `json:"harness_exit_code,omitempty"`
 	Error    string  `json:"error,omitempty"`
+	// Reason says why a warm session ended while idle: EndQuiet, EndLife,
+	// EndOwner, EndWorkspace or EndStopped.
+	Reason string `json:"reason,omitempty"`
+}
+
+// TurnStarted is the payload of turn.started, which begins each turn of a
+// warm session after its first (RFC 0032).
+type TurnStarted struct {
+	Turn           int             `json:"turn"`
+	PromptBytes    int             `json:"prompt_bytes"`
+	PromptSHA256   string          `json:"prompt_sha256"`
+	ExpiresAt      time.Time       `json:"expires_at"`
+	Budget         manifest.Budget `json:"budget"`
+	IdempotencyKey string          `json:"idempotency_key,omitempty"`
+	Fingerprint    string          `json:"fingerprint,omitempty"`
+}
+
+// TurnEnded is the payload of turn.ended, which ends each turn of a warm
+// session, its first included: the turn's own outcome and totals.
+type TurnEnded struct {
+	gateway.Totals
+	Turn     int     `json:"turn"`
+	Outcome  Outcome `json:"outcome"`
+	ExitCode *int    `json:"harness_exit_code,omitempty"`
+	Error    string  `json:"error,omitempty"`
+}
+
+// Idle is the payload of session.idle: a warm session waiting for a turn.
+type Idle struct {
+	Turn       int       `json:"turn"`
+	IdleUntil  time.Time `json:"idle_until"`
+	LifeEndsAt time.Time `json:"life_ends_at"`
 }
 
 // Dir returns the state directory for a session.
@@ -276,44 +345,59 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	// exists (RFC 0018), so a file that cannot be given stops the session
 	// before the agent starts. Removed when the session ends, after the
 	// sandbox: the deferred calls run last registered first.
+	// A warm session has both folders from the start, empty if it must be,
+	// so the sandbox mounts them and a later turn can be given files
+	// (RFC 0032).
 	inputsDir := ""
-	if len(m.Inputs.Files) > 0 {
+	if len(m.Inputs.Files) > 0 || m.IsWarm() {
 		inputsDir = InputsDir(o.Home, id)
 		defer func() {
 			if !o.Keep {
 				_ = removeInputs(inputsDir)
 			}
 		}()
-		fetched, err := fetchInputs(ctx, m.Inputs, inputsDir)
-		if err != nil {
-			var ie *inputError
-			if errors.As(err, &ie) {
-				emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+		if len(m.Inputs.Files) == 0 {
+			if err := os.MkdirAll(inputsDir, 0o755); err != nil {
+				return fail(err)
 			}
-			return fail(err)
+		} else {
+			fetched, err := fetchInputs(ctx, m.Inputs, inputsDir)
+			if err != nil {
+				var ie *inputError
+				if errors.As(err, &ie) {
+					emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+				}
+				return fail(err)
+			}
+			emit(ledger.InputsFetched, InputsFetched{Files: fetched})
 		}
-		emit(ledger.InputsFetched, InputsFetched{Files: fetched})
 	}
 
 	// The session's skills (RFC 0023), fetched the same way and at the
 	// same moment as its inputs, and removed with them.
 	skillsDir := ""
-	if len(m.Skills.Files) > 0 {
+	if len(m.Skills.Files) > 0 || m.IsWarm() {
 		skillsDir = SkillsDir(o.Home, id)
 		defer func() {
 			if !o.Keep {
 				_ = removeSkills(skillsDir)
 			}
 		}()
-		fetched, err := fetchSkills(ctx, m.Skills, skillsDir)
-		if err != nil {
-			var ie *inputError
-			if errors.As(err, &ie) {
-				emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+		if len(m.Skills.Files) == 0 {
+			if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+				return fail(err)
 			}
-			return fail(err)
+		} else {
+			fetched, err := fetchSkills(ctx, m.Skills, skillsDir)
+			if err != nil {
+				var ie *inputError
+				if errors.As(err, &ie) {
+					emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+				}
+				return fail(err)
+			}
+			emit(ledger.SkillsFetched, fetched)
 		}
-		emit(ledger.SkillsFetched, fetched)
 	}
 
 	// Claude Code's managed settings, so its shell's commands are checked
@@ -414,105 +498,291 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	}
 	emit(ledger.SandboxReady, map[string]string{"gateway_url": inst.GatewayURL()})
 
-	// Where the harness reads and writes. A headless harness gets the prompt on
-	// stdin, and its output is kept beside the ledger as well as passed through.
-	stdio := o.Stdio
-	started := HarnessStarted{Harness: harness, Mode: mode, Argv: argv, Permissions: perms.Mode}
-	if headless {
-		if err := os.WriteFile(filepath.Join(dir, PromptFile), []byte(o.Prompt), 0o600); err != nil {
-			return fail(err)
+	// The gateway listens for the whole session. Each turn has its own, with
+	// its budget, deadline and tool tokens (RFC 0032); this handler hands
+	// every request to the current one.
+	var current atomic.Pointer[gateway.Gateway]
+	newGateway := func(tm *manifest.Manifest, expiresAt time.Time) *gateway.Gateway {
+		gw := gateway.New(gateway.Config{
+			Upstream:      o.Upstream,
+			UpstreamKey:   o.UpstreamKey,
+			SessionToken:  token,
+			TokenBudget:   tm.Budget.Tokens,
+			CostBudget:    tm.Budget.CostUSD,
+			ExpiresAt:     expiresAt,
+			Ledger:        led,
+			Prices:        o.Prices,
+			EdgeSecret:    edgeSecretFor(inst, edgeSecret),
+			AllowedModels: m.Agent.AllowedModels(),
+			SessionID:     id,
+			ToolServices:  toolServices(tm.Tools.Services),
+			Effort:        m.Agent.Effort,
+		})
+		current.Store(gw)
+		return gw
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current.Load().ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 10 * time.Second}
+
+	warm := m.IsWarm()
+	var (
+		sessionTotals gateway.Totals
+		lifeEndsAt    time.Time
+		served        bool
+	)
+	// finish records the session's end. A warm session still has its
+	// sandbox and gateway, which a session that is not warm has removed by
+	// the time it ends.
+	finish := func(ended Ended, err error) (Result, error) {
+		if warm {
+			removeSandbox()
+			sctx, scancel := context.WithTimeout(context.Background(), 3*time.Second)
+			_ = srv.Shutdown(sctx)
+			scancel()
 		}
-		outF, err := os.OpenFile(filepath.Join(dir, OutputFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return fail(err)
+		res.Outcome = ended.Outcome
+		if ended.Outcome == OutcomeRevoked {
+			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
 		}
-		defer outF.Close()
-		errF, err := os.OpenFile(filepath.Join(dir, ErrorFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return fail(err)
+		emit(ledger.SessionEnded, ended)
+		logf(o.Log, "session %s %s: %d requests, %d tokens, $%.4f", id, res.Outcome, res.Totals.Requests, res.Totals.Tokens, res.Totals.CostUSD)
+		if ended.Outcome == OutcomeError && err != nil {
+			return res, err
 		}
-		defer errF.Close()
-		stdio = sandbox.Stdio{In: strings.NewReader(o.Prompt), Out: tee(o.Stdio.Out, outF), Err: tee(o.Stdio.Err, errF)}
-		sum := sha256.Sum256([]byte(o.Prompt))
-		started.PromptBytes, started.PromptSHA256, started.Output = len(o.Prompt), hex.EncodeToString(sum[:]), OutputFile
+		return res, nil
 	}
 
-	// The clock starts when the harness does.
-	expiresAt := time.Now().Add(m.Duration.Duration)
-	gw := gateway.New(gateway.Config{
-		Upstream:      o.Upstream,
-		UpstreamKey:   o.UpstreamKey,
-		SessionToken:  token,
-		TokenBudget:   m.Budget.Tokens,
-		CostBudget:    m.Budget.CostUSD,
-		ExpiresAt:     expiresAt,
-		Ledger:        led,
-		Prices:        o.Prices,
-		EdgeSecret:    edgeSecretFor(inst, edgeSecret),
-		AllowedModels: m.Agent.AllowedModels(),
-		SessionID:     id,
-		ToolServices:  toolServices(m.Tools.Services),
-		Effort:        m.Agent.Effort,
+	turn, tm, prompt := 1, m, o.Prompt
+	var next Turn // the turn that started this one, after the first
+	for {
+		// Where the harness reads and writes: the session's own folder for
+		// the first turn, turns/<n> for later ones. A headless harness gets
+		// the prompt on stdin, and its output is kept beside the ledger as
+		// well as passed through.
+		tdir := dir
+		if turn > 1 {
+			tdir = filepath.Join(dir, "turns", strconv.Itoa(turn))
+			if err := os.MkdirAll(tdir, 0o700); err != nil {
+				return fail(err)
+			}
+		}
+		stdio := o.Stdio
+		started := HarnessStarted{Harness: harness, Mode: mode, Argv: argv, Permissions: perms.Mode}
+		var files []*os.File
+		if headless {
+			if err := os.WriteFile(filepath.Join(tdir, PromptFile), []byte(prompt), 0o600); err != nil {
+				return fail(err)
+			}
+			outF, err := os.OpenFile(filepath.Join(tdir, OutputFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+			if err != nil {
+				return fail(err)
+			}
+			errF, err := os.OpenFile(filepath.Join(tdir, ErrorFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+			if err != nil {
+				outF.Close()
+				return fail(err)
+			}
+			files = []*os.File{outF, errF}
+			stdio = sandbox.Stdio{In: strings.NewReader(prompt), Out: tee(o.Stdio.Out, outF), Err: tee(o.Stdio.Err, errF)}
+			sum := sha256.Sum256([]byte(prompt))
+			started.PromptBytes, started.PromptSHA256, started.Output = len(prompt), hex.EncodeToString(sum[:]), OutputFile
+		}
+
+		// The clock starts when the harness does.
+		expiresAt := time.Now().Add(tm.Duration.Duration)
+		gw := newGateway(tm, expiresAt)
+		if !served {
+			go srv.Serve(ln)
+			defer srv.Close()
+			served = true
+		}
+		if turn == 1 {
+			emit(ledger.SessionStarted, Started{ExpiresAt: expiresAt})
+			lifeEndsAt = time.Now().Add(m.WarmLife())
+		} else {
+			emit(ledger.TurnStarted, TurnStarted{Turn: turn, PromptBytes: started.PromptBytes, PromptSHA256: started.PromptSHA256,
+				ExpiresAt: expiresAt, Budget: tm.Budget, IdempotencyKey: next.IdempotencyKey, Fingerprint: next.Fingerprint})
+			if err := giveTurnFiles(ctx, tm, inputsDir, skillsDir, emit); err != nil {
+				for _, f := range files {
+					f.Close()
+				}
+				emit(ledger.TurnEnded, TurnEnded{Turn: turn, Outcome: OutcomeError, Error: err.Error()})
+				return finish(Ended{Totals: sessionTotals, Outcome: OutcomeError, Error: err.Error()}, err)
+			}
+		}
+
+		hctx, cancel := context.WithDeadline(ctx, expiresAt)
+		go func() {
+			<-hctx.Done()
+			if errors.Is(hctx.Err(), context.DeadlineExceeded) {
+				emit(ledger.SessionExpired, nil)
+				_ = inst.Remove(context.Background()) // kills the harness inside the sandbox
+			}
+		}()
+
+		emit(ledger.HarnessStarted, started)
+		code, execErr := inst.Exec(hctx, argv, stdio)
+		emit(ledger.HarnessExited, map[string]any{"code": code})
+		for _, f := range files {
+			f.Close()
+		}
+
+		if warm {
+			// Nothing more reaches the model or a tool service, nothing the
+			// turn started runs on, and what was in flight is metered.
+			gw.Idle()
+			if err := inst.Stop(context.Background()); err != nil {
+				logf(o.Log, "stopping the turn's processes: %v", err)
+			}
+			gw.Drain(3 * time.Second)
+		} else {
+			removeSandbox()
+			// Let requests still in flight finish metering, so the totals in
+			// session.ended agree with the budget.consumed events before it.
+			sctx, scancel := context.WithTimeout(context.Background(), 3*time.Second)
+			_ = srv.Shutdown(sctx)
+			scancel()
+		}
+
+		totals := gw.Totals()
+		sessionTotals = addTotals(sessionTotals, totals)
+		res.ExitCode, res.Totals = code, sessionTotals
+		var outcome Outcome
+		switch {
+		case errors.Is(hctx.Err(), context.DeadlineExceeded):
+			outcome = OutcomeExpired
+		case errors.Is(context.Cause(ctx), ErrRevoked):
+			outcome = OutcomeRevoked
+		case ctx.Err() != nil:
+			outcome = OutcomeInterrupted
+		case execErr != nil:
+			outcome = OutcomeError
+		case gw.BudgetRejections() > 0:
+			outcome = OutcomeBudgetExhausted
+		case code != 0, headless && totals.Requests == 0 && emptyOutput(tdir):
+			// Some harnesses exit 0 when no model answered them.
+			outcome = OutcomeHarnessFailed
+		default:
+			outcome = OutcomeCompleted
+		}
+		cancel()
+		ended := Ended{Totals: sessionTotals, Outcome: outcome, ExitCode: &code}
+		if outcome == OutcomeError {
+			ended.Error = execErr.Error()
+		}
+		if warm {
+			emit(ledger.TurnEnded, TurnEnded{Totals: totals, Turn: turn, Outcome: outcome, ExitCode: &code, Error: ended.Error})
+		}
+
+		// A turn that did not complete ends the session, so a sandbox in an
+		// unknown state is never used again (RFC 0032).
+		if warm && outcome == OutcomeCompleted {
+			var reason string
+			next, reason = waitForTurn(ctx, o.Turns, turn, m.Warm.Quiet.Duration, lifeEndsAt, emit)
+			if reason == "" {
+				turn, tm, prompt = turn+1, next.Manifest, next.Prompt
+				continue
+			}
+			// Ended while idle: nothing ran, so the last turn's outcome stands
+			// in its turn.ended, and the session's says why it ended.
+			outcome = OutcomeIdleEnded
+			if errors.Is(context.Cause(ctx), ErrRevoked) {
+				outcome = OutcomeRevoked
+			}
+			ended = Ended{Totals: sessionTotals, Outcome: outcome, ExitCode: &code, Reason: reason}
+		}
+		return finish(ended, execErr)
+	}
+}
+
+// waitForTurn waits while a warm session is idle (RFC 0032) and returns its
+// next turn, or why it ended: its quiet time or life ran out, or ctx was
+// cancelled, its cause saying why.
+func waitForTurn(ctx context.Context, turns <-chan Turn, turn int, quiet time.Duration, lifeEndsAt time.Time, emit func(string, any)) (Turn, string) {
+	until, reason := time.Now().Add(quiet), EndQuiet
+	if !until.Before(lifeEndsAt) {
+		until, reason = lifeEndsAt, EndLife
+	}
+	emit(ledger.SessionIdle, Idle{Turn: turn, IdleUntil: until, LifeEndsAt: lifeEndsAt})
+	timer := time.NewTimer(time.Until(until))
+	defer timer.Stop()
+	select {
+	case t := <-turns: // a nil channel never delivers
+		return t, ""
+	case <-timer.C:
+		return Turn{}, reason
+	case <-ctx.Done():
+		switch cause := context.Cause(ctx); {
+		case errors.Is(cause, ErrEnd), errors.Is(cause, ErrRevoked):
+			return Turn{}, EndOwner
+		case errors.Is(cause, ErrWorkspaceNeeded):
+			return Turn{}, EndWorkspace
+		default:
+			return Turn{}, EndStopped
+		}
+	}
+}
+
+// giveTurnFiles replaces the session's inputs and skills with a turn's own
+// (RFC 0032). The folders stay, since the sandbox mounts them, and only
+// what is in them changes.
+func giveTurnFiles(ctx context.Context, tm *manifest.Manifest, inputsDir, skillsDir string, emit func(string, any)) error {
+	for _, d := range []string{inputsDir, skillsDir} {
+		if err := emptyDir(d); err != nil {
+			return err
+		}
+	}
+	if len(tm.Inputs.Files) > 0 {
+		fetched, err := fetchInputs(ctx, tm.Inputs, inputsDir)
+		if err != nil {
+			var ie *inputError
+			if errors.As(err, &ie) {
+				emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+			}
+			return err
+		}
+		emit(ledger.InputsFetched, InputsFetched{Files: fetched})
+	}
+	if len(tm.Skills.Files) > 0 {
+		fetched, err := fetchSkills(ctx, tm.Skills, skillsDir)
+		if err != nil {
+			var ie *inputError
+			if errors.As(err, &ie) {
+				emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+			}
+			return err
+		}
+		emit(ledger.SkillsFetched, fetched)
+	}
+	return nil
+}
+
+// emptyDir removes everything in dir and leaves dir itself, writable.
+func emptyDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(path, 0o755)
+		}
+		return nil
 	})
-	srv := &http.Server{Handler: gw, ReadHeaderTimeout: 10 * time.Second}
-	go srv.Serve(ln)
-	defer srv.Close()
-
-	emit(ledger.SessionStarted, Started{ExpiresAt: expiresAt})
-
-	hctx, cancel := context.WithDeadline(ctx, expiresAt)
-	defer cancel()
-	go func() {
-		<-hctx.Done()
-		if errors.Is(hctx.Err(), context.DeadlineExceeded) {
-			emit(ledger.SessionExpired, nil)
-			_ = inst.Remove(context.Background()) // kills the harness inside the sandbox
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
 		}
-	}()
-
-	emit(ledger.HarnessStarted, started)
-	code, execErr := inst.Exec(hctx, argv, stdio)
-	emit(ledger.HarnessExited, map[string]any{"code": code})
-
-	removeSandbox()
-
-	// Let requests still in flight finish metering, so the totals in
-	// session.ended agree with the budget.consumed events before it.
-	sctx, scancel := context.WithTimeout(context.Background(), 3*time.Second)
-	_ = srv.Shutdown(sctx)
-	scancel()
-
-	res.ExitCode, res.Totals = code, gw.Totals()
-	switch {
-	case errors.Is(hctx.Err(), context.DeadlineExceeded):
-		res.Outcome = OutcomeExpired
-	case errors.Is(context.Cause(ctx), ErrRevoked):
-		res.Outcome = OutcomeRevoked
-	case ctx.Err() != nil:
-		res.Outcome = OutcomeInterrupted
-	case execErr != nil:
-		res.Outcome = OutcomeError
-	case gw.BudgetRejections() > 0:
-		res.Outcome = OutcomeBudgetExhausted
-	case code != 0, headless && res.Totals.Requests == 0 && emptyOutput(dir):
-		// Some harnesses exit 0 when no model answered them.
-		res.Outcome = OutcomeHarnessFailed
-	default:
-		res.Outcome = OutcomeCompleted
 	}
-	if res.Outcome == OutcomeRevoked {
-		emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
-	}
-	ended := Ended{Totals: res.Totals, Outcome: res.Outcome, ExitCode: &code}
-	if res.Outcome == OutcomeError {
-		ended.Error = execErr.Error()
-	}
-	emit(ledger.SessionEnded, ended)
-	logf(o.Log, "session %s %s: %d requests, %d tokens, $%.4f", id, res.Outcome, res.Totals.Requests, res.Totals.Tokens, res.Totals.CostUSD)
-	if res.Outcome == OutcomeError {
-		return res, execErr
-	}
-	return res, nil
+	return nil
+}
+
+func addTotals(a, b gateway.Totals) gateway.Totals {
+	return gateway.Totals{Requests: a.Requests + b.Requests, Tokens: a.Tokens + b.Tokens, CostUSD: a.CostUSD + b.CostUSD}
 }
 
 // emptyOutput reports whether a headless harness printed nothing.
@@ -554,6 +824,11 @@ func check(o Options) (p plan, err error) {
 	p.mode = ModeInteractive
 	if p.headless {
 		p.mode = ModeHeadless
+	}
+	if m.IsWarm() && !p.headless {
+		// A turn gives the harness a prompt: a person at a terminal has
+		// no turns (RFC 0032).
+		return p, errors.New("warm: only a headless session can be warm")
 	}
 	format := o.OutputFormat
 	if format == "" {

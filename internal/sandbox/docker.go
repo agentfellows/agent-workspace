@@ -304,6 +304,14 @@ func (d *dockerInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (
 	return exitCode(cmd.Run())
 }
 
+// Stop kills every process in the container but its first, `sleep
+// infinity`: kill with -1 signals every process the caller may signal
+// except process 1 and itself.
+func (d *dockerInstance) Stop(ctx context.Context) error {
+	_, err := docker(ctx, "exec", d.name, "sh", "-c", "kill -9 -1 2>/dev/null; true")
+	return err
+}
+
 // Remove destroys the sandbox, lets the edge send its last network events,
 // then removes the edge and the session's network. Missing pieces are not
 // errors, so it also cleans up after a Create that failed part way.
