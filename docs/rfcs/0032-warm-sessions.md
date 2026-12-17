@@ -1,6 +1,6 @@
 # RFC 0032: Warm sessions
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Created:** 2026-12-17
 - **Component:** `internal/manifest`, `internal/session`, `internal/sandbox`, `internal/gateway`, `internal/controlplane`, `sdk/go`, `sdk/rust`
 - **Related:** [RFC 0018](0018-session-inputs.md) (session inputs), [RFC 0019](0019-talk-sessions.md) (talk sessions), [RFC 0023](0023-a-sessions-skills.md) (session skills)
@@ -102,10 +102,9 @@ The Go and Rust SDKs gain `CreateTurn` / `create_turn` and `EndSession` / `end_s
 - **A turn cannot widen the sandbox:** its image, network, harness and agent settings are the session's (section 3).
 - **An idle sandbox holds memory and a workspace.** `quiet` and `life` bound how long; the owner can end it at any time, and a session that needs its workspace ends it.
 
-## Open questions
+## Decided
 
-1. **The names `warm`, `quiet` and `life`.**
-2. **A turn that does not complete ends the session.** Proposed, so a sandbox in an unknown state is never reused; the application then starts a fresh session.
+On 2026-12-17: the names are `warm`, `quiet` and `life`; a turn that does not complete ends the session, so a sandbox in an unknown state is never used again.
 
 ## Implementation status
 
