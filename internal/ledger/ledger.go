@@ -15,11 +15,15 @@ import (
 
 // Event types. Keep in sync with docs/rfcs/0002-event-ledger.md.
 const (
-	SessionCreated    = "session.created"
-	SessionStarted    = "session.started"
-	SessionEnded      = "session.ended"
-	SessionExpired    = "session.expired"
-	SessionRevoked    = "session.revoked"
+	SessionCreated = "session.created"
+	SessionStarted = "session.started"
+	SessionEnded   = "session.ended"
+	SessionExpired = "session.expired"
+	SessionRevoked = "session.revoked"
+	// A warm session's turns and its idle time between them (RFC 0032).
+	SessionIdle       = "session.idle"
+	TurnStarted       = "turn.started"
+	TurnEnded         = "turn.ended"
 	WorkspaceAttached = "workspace.attached"
 	WorkspaceReleased = "workspace.released"
 	InputsFetched     = "inputs.fetched"

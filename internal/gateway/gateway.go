@@ -103,6 +103,13 @@ type Gateway struct {
 	totals           Totals
 	exhausted        bool
 	budgetRejections int
+	// idle is set when a warm session's turn has ended (RFC 0032): nothing
+	// may reach the model or a tool service until the next turn's gateway
+	// takes over, while the edge may still report its network events.
+	idle bool
+	// active counts the requests being served, so Drain can wait for them
+	// to be metered.
+	active int
 }
 
 type ctxKey struct{}
@@ -199,6 +206,47 @@ func (g *Gateway) Totals() Totals {
 	return g.totals
 }
 
+// Idle refuses every request but the edge's from now on: the turn this
+// gateway served has ended (RFC 0032).
+func (g *Gateway) Idle() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.idle = true
+}
+
+// begin counts a request in, unless the gateway is idle.
+func (g *Gateway) begin() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.idle {
+		return false
+	}
+	g.active++
+	return true
+}
+
+func (g *Gateway) end() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.active--
+}
+
+// Drain waits up to timeout for the requests in flight to finish, so the
+// totals read after it agree with the budget.consumed events before it.
+// Call it after Idle, which stops new ones.
+func (g *Gateway) Drain(timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		g.mu.Lock()
+		n := g.active
+		g.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // BudgetRejections returns how many requests were refused because a budget was
 // exhausted. A session with any was stopped short of what the harness wanted.
 func (g *Gateway) BudgetRejections() int {
@@ -222,6 +270,13 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication_error", "agent-workspace gateway: invalid session token")
 		return
 	}
+	if !g.begin() {
+		reason := "the session is idle between turns"
+		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+		return
+	}
+	defer g.end()
 	if name, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/tools/"), "/"); strings.HasPrefix(r.URL.Path, "/tools/") {
 		if !ok {
 			name, rest = strings.TrimPrefix(r.URL.Path, "/tools/"), ""

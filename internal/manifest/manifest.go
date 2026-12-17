@@ -39,6 +39,8 @@ type Manifest struct {
 	Skills     Skills     `yaml:"skills"`
 	Git        Git        `yaml:"git"`
 	Observers  Observers  `yaml:"observers"`
+	// Warm keeps a headless session's sandbox between turns (RFC 0032).
+	Warm Warm `yaml:"warm"`
 }
 
 // Workspace describes the code and toolchain the participant works in.
@@ -486,6 +488,7 @@ func (m *Manifest) Validate() error {
 			add("network.allow: %v", err)
 		}
 	}
+	m.validateWarm(add)
 	return errors.Join(errs...)
 }
 
