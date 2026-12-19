@@ -1,5 +1,5 @@
-// Package replay derives views of a session from its ledger. In M0 it only
-// folds events into the current state; M2 adds timelines and summaries.
+// Package replay derives a session's current state from its ledger: its
+// status, totals across turns, outcome and the policies left unenforced.
 package replay
 
 import (

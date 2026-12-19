@@ -1,7 +1,7 @@
-// Package session drives the lifecycle of one delegated session on a single
-// machine (milestone 0): prepare workspace, start gateway, provision sandbox,
-// run the harness (attached to a terminal, or headless with a prompt), and
-// tear everything down on exit or expiry. In M1 this becomes the control plane.
+// Package session drives the lifecycle of one session: prepare its workspace
+// and inputs, start the gateway, provision the sandbox, run the harness
+// (attached to a terminal, or headless with a prompt), and tear everything
+// down on exit or expiry. A warm session's later turns run here too.
 package session
 
 import (
@@ -882,6 +882,7 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 	if m.Network.Egress == "deny" && !e.NetworkEgressDeny {
 		gaps = append(gaps, "network.egress")
 	}
+	// No sandbox enforces tools.mcp.allow (RFC 0013), so it is always a gap.
 	if len(m.Tools.MCP.Allow) > 0 {
 		gaps = append(gaps, "tools.mcp")
 	}
@@ -892,7 +893,7 @@ func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied 
 		emit(ledger.PolicyUnenforced, map[string]string{"policy": g})
 	}
 	if len(gaps) > 0 {
-		logf(log, "warning: not enforced by this sandbox in M0: %v", gaps)
+		logf(log, "warning: not enforced by this sandbox: %v", gaps)
 	}
 }
 
