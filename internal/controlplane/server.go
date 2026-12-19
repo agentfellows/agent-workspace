@@ -362,14 +362,23 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 	return aw.Session{ID: id, Name: rn.name, Mode: session.ModeHeadless, Status: aw.StatusCreated, CreatedAt: &created}, nil, true, nil
 }
 
-func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
-	st, _, found, err := s.lookup(r.PathValue("id"))
+// session looks a session up for a handler. When it answers false the
+// error response (500, or 404 for an unknown session) is already written.
+func (s *Server) session(w http.ResponseWriter, id string) (aw.Session, bool) {
+	st, _, found, err := s.lookup(id)
 	switch {
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 	case !found:
-		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+r.PathValue("id"))
+		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 	default:
+		return st, true
+	}
+	return aw.Session{}, false
+}
+
+func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
+	if st, ok := s.session(w, r.PathValue("id")); ok {
 		writeJSON(w, http.StatusOK, st)
 	}
 }
@@ -424,12 +433,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, fmt.Sprintf("limit must be between 1 and %d", maxPage))
 		return
 	}
-	if _, _, found, err := s.lookup(id); err != nil || !found {
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-		} else {
-			writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
-		}
+	if _, ok := s.session(w, id); !ok {
 		return
 	}
 	turn, ok := turnParam(w, r)
@@ -580,12 +584,8 @@ func finished(rn *run, endedAt time.Time) bool {
 
 func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, _, found, err := s.lookup(id); err != nil || !found {
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-		} else {
-			writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
-		}
+	st, ok := s.session(w, id)
+	if !ok {
 		return
 	}
 	// The agent wrote this. Say so, and never let a browser interpret it.
@@ -596,7 +596,6 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	st, _, _, _ := s.lookup(id)
 	if turn == 0 {
 		turn = max(st.Turns, 1) // the latest
 	}
@@ -687,12 +686,11 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
 		return
 	}
-	st, _, found, err := s.lookup(id)
+	st, ok := s.session(w, id)
+	if !ok {
+		return
+	}
 	switch {
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-	case !found:
-		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 	case st.Outcome != "":
 		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
 	default:
