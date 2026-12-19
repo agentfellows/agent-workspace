@@ -316,3 +316,34 @@ func TestSubagentsChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestValidationMessagesComeInTheSameOrder(t *testing.T) {
+	src := `version: 1
+name: demo
+duration: 5m
+workspace:
+  repository: -a
+  commit: -b
+  image: -c
+agent:
+  model: "a b"
+  small_model: "c d"
+  permissions:
+    allow: ["", "x,y"]
+    deny: ["", "z,w"]
+`
+	var first string
+	for i := 0; i < 30; i++ {
+		_, err := Parse([]byte(src))
+		if err == nil {
+			t.Fatal("expected error")
+		}
+		if i == 0 {
+			first = err.Error()
+			continue
+		}
+		if err.Error() != first {
+			t.Fatalf("messages differ between runs:\n%s\n---\n%s", first, err)
+		}
+	}
+}
