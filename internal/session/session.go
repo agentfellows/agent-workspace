@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -822,7 +823,7 @@ func check(o Options) (p plan, err error) {
 	if p.harness == "" {
 		p.harness = m.Agent.Harnesses[0]
 	}
-	if !contains(m.Agent.Harnesses, p.harness) {
+	if !slices.Contains(m.Agent.Harnesses, p.harness) {
 		return p, fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", p.harness, m.Agent.Harnesses)
 	}
 	p.headless = o.Prompt != ""
@@ -950,15 +951,6 @@ func NewToken() string {
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
 	return "aw-sess-" + hex.EncodeToString(b)
-}
-
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func logf(w io.Writer, format string, a ...any) {
