@@ -192,13 +192,6 @@ func upstreamMessage(body []byte) string {
 	return s
 }
 
-// Seed restores totals, e.g. when resuming a session from its ledger.
-func (g *Gateway) Seed(t Totals) {
-	g.mu.Lock()
-	g.totals = t
-	g.mu.Unlock()
-}
-
 // Totals returns current cumulative usage.
 func (g *Gateway) Totals() Totals {
 	g.mu.Lock()
@@ -479,21 +472,6 @@ func writeError(w http.ResponseWriter, status int, typ, msg string) {
 		"type":  "error",
 		"error": map[string]string{"type": typ, "message": msg},
 	})
-}
-
-// TotalsFromLedger recomputes totals from budget.consumed events.
-func TotalsFromLedger(evs []ledger.Event) Totals {
-	var t Totals
-	for _, ev := range evs {
-		if ev.Type != ledger.BudgetConsumed {
-			continue
-		}
-		var c Consumed
-		if ev.Decode(&c) == nil {
-			t = c.Totals
-		}
-	}
-	return t
 }
 
 // usd formats dollars with as many places as small budgets need: $5.00,

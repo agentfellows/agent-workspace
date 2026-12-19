@@ -169,13 +169,13 @@ func TestExpiry(t *testing.T) {
 }
 
 func TestRatesForPrefersLongestPrefix(t *testing.T) {
-	if r, _ := RatesFor("claude-opus-5-5"); r.Input != 4 {
+	if r, _ := BuiltinPrices().RatesFor("claude-opus-5-5"); r.Input != 4 {
 		t.Errorf("opus-5-5 input = %v", r.Input)
 	}
-	if r, _ := RatesFor("claude-opus-5"); r.Input != 5 {
+	if r, _ := BuiltinPrices().RatesFor("claude-opus-5"); r.Input != 5 {
 		t.Errorf("opus-5 input = %v", r.Input)
 	}
-	if _, known := RatesFor("gpt-x"); known {
+	if _, known := BuiltinPrices().RatesFor("gpt-x"); known {
 		t.Error("unknown model reported as known")
 	}
 }
