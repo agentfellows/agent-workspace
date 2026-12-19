@@ -131,8 +131,7 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		}
 		// It acts without asking, which is what full permissions ask for;
 		// its tool restrictions are not mapped yet.
-		full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
-		return argv, !p.IsSet() || full, nil
+		return argv, actsWithoutAsking(p), nil
 
 	case "goose":
 		// aw-goose runs `goose run`, which reads the prompt from stdin and
@@ -143,13 +142,21 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		}
 		// Its own tool permissions are not mapped: it acts without asking,
 		// which is what full permissions ask for.
-		full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
-		return argv, !p.IsSet() || full, nil
+		return argv, actsWithoutAsking(p), nil
 	}
 	if headless {
 		return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet", name)
 	}
 	return argv, false, nil
+}
+
+// actsWithoutAsking reports whether a harness that always acts without
+// asking still honours the permissions: nothing is set, or full permissions
+// without allow or deny rules, which it cannot map. Otherwise the gap is
+// recorded as policy.unenforced.
+func actsWithoutAsking(p manifest.Permissions) bool {
+	full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
+	return !p.IsSet() || full
 }
 
 func validFormat(f string) bool {
