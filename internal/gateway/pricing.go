@@ -202,9 +202,3 @@ func (p *Prices) Cost(model string, u Usage) (usd float64, known bool) {
 		float64(write1h)*r.CacheWrite1h/m
 	return usd, known
 }
-
-// RatesFor looks a model up in the built-in table.
-func RatesFor(model string) (Rates, bool) { return BuiltinPrices().RatesFor(model) }
-
-// Cost prices usage with the built-in table.
-func Cost(model string, u Usage) (float64, bool) { return BuiltinPrices().Cost(model, u) }
