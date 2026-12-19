@@ -179,7 +179,7 @@ func (t *talk) ask(ctx context.Context, conv []message, tools []tool) ([]block, 
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("the model answered %d: %s", resp.StatusCode, gatewayMessage(raw))
+		return nil, "", fmt.Errorf("the model answered %d: %s", resp.StatusCode, gateway.ErrorMessage(raw))
 	}
 	var a struct {
 		Content    []block `json:"content"`
@@ -189,19 +189,6 @@ func (t *talk) ask(ctx context.Context, conv []message, tools []tool) ([]block, 
 		return nil, "", fmt.Errorf("reading the model's answer: %w", err)
 	}
 	return a.Content, a.StopReason, nil
-}
-
-// gatewayMessage is an error body's message, else the body.
-func gatewayMessage(raw []byte) string {
-	var e struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(raw, &e) == nil && e.Error.Message != "" {
-		return e.Error.Message
-	}
-	return strings.TrimSpace(string(raw))
 }
 
 // rpc sends one MCP JSON-RPC message to a tool service through the gateway,
@@ -226,7 +213,7 @@ func (t *talk) rpc(ctx context.Context, service, mcpSession string, msg map[stri
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode >= 300 {
-		return nil, sid, fmt.Errorf("tool service %s answered %d: %s", service, resp.StatusCode, gatewayMessage(raw))
+		return nil, sid, fmt.Errorf("tool service %s answered %d: %s", service, resp.StatusCode, gateway.ErrorMessage(raw))
 	}
 	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		sc := bufio.NewScanner(bytes.NewReader(raw))
