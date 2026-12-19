@@ -394,7 +394,6 @@ type relay struct {
 	ln     net.Listener
 	target string
 	peer   atomic.Value // string: the only address answered; none until set
-	wg     sync.WaitGroup
 }
 
 func newRelay(target string) (*relay, error) {
@@ -404,7 +403,6 @@ func newRelay(target string) (*relay, error) {
 	}
 	r := &relay{ln: ln, target: target}
 	r.peer.Store("")
-	r.wg.Add(1)
 	go r.serve()
 	return r, nil
 }
@@ -417,7 +415,6 @@ func (r *relay) port() string {
 func (r *relay) allow(peer string) { r.peer.Store(peer) }
 
 func (r *relay) serve() {
-	defer r.wg.Done()
 	for {
 		c, err := r.ln.Accept()
 		if err != nil {
@@ -428,11 +425,7 @@ func (r *relay) serve() {
 			c.Close()
 			continue
 		}
-		r.wg.Add(1)
-		go func() {
-			defer r.wg.Done()
-			pipe(c, r.target)
-		}()
+		go pipe(c, r.target)
 	}
 }
 
