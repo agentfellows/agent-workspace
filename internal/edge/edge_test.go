@@ -319,3 +319,31 @@ func TestModelTrafficCarriesTheEdgeSecretAndEventsAreReported(t *testing.T) {
 		t.Errorf("Take did not reset the recorder: %+v", rep)
 	}
 }
+
+func TestPlainHTTPCountsAnUploadWithoutLength(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		io.WriteString(w, "ok")
+	}))
+	defer backend.Close()
+	proxy, rec := startProxy(t, mustPolicy(t, "deny", "allowed.test"), backend)
+	pu, _ := url.Parse(proxy.URL)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
+
+	// A body of unknown length is sent chunked, with no Content-Length.
+	pr, pw := io.Pipe()
+	go func() {
+		io.WriteString(pw, "twelve bytes")
+		pw.Close()
+	}()
+	resp, err := client.Post("http://allowed.test/up", "text/plain", pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	rep := rec.Take()
+	if len(rep.Allowed) != 1 || rep.Allowed[0].BytesOut != 12 {
+		t.Errorf("report %+v, want 12 bytes out", rep)
+	}
+}
