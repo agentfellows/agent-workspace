@@ -42,3 +42,24 @@ func TestWatchRendersLedger(t *testing.T) {
 		t.Errorf("after two polls: lastSeq %d, %d events folded; want 3 and 3", w.lastSeq, w.state.EventCount)
 	}
 }
+
+func TestWatchShowsAnIdleSession(t *testing.T) {
+	st, err := ledger.OpenSQLite(filepath.Join(t.TempDir(), "aw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	l, _ := st.Session("IDLE1")
+	l.Append("control-plane", ledger.SessionCreated, session.Created{Name: "warm", Harness: "claude-code", Sandbox: "docker"})
+	l.Append("control-plane", ledger.SessionStarted, session.Started{ExpiresAt: time.Now().Add(10 * time.Minute)})
+	l.Append("control-plane", ledger.SessionIdle, session.Idle{
+		IdleUntil:  time.Now().Add(5 * time.Minute),
+		LifeEndsAt: time.Now().Add(time.Hour),
+	})
+	w := NewWatch(st, "IDLE1")
+	m, _ := w.Update(w.poll())
+	out := m.View()
+	if !strings.Contains(out, "◌ idle") {
+		t.Errorf("an idle session should say so:\n%s", out)
+	}
+}
