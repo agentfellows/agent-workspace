@@ -163,12 +163,11 @@ func (s *Server) runHere(w http.ResponseWriter, id string) (*run, bool) {
 	if here {
 		return rn, true
 	}
-	st, _, found, err := s.lookup(id)
+	st, ok := s.session(w, id)
+	if !ok {
+		return nil, false
+	}
 	switch {
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-	case !found:
-		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 	case st.Outcome != "":
 		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
 	default:
