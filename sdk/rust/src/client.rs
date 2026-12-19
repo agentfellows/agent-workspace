@@ -254,7 +254,6 @@ impl Client {
     }
 }
 
-/// Sends a request, turning any answer that is not 2xx into [`Error::Api`].
 /// Sends a request that starts a session or a turn, with its idempotency
 /// key if it has one, and reads the session it answers with, `replayed`
 /// set from the response header.
@@ -280,6 +279,7 @@ async fn send_for_session(
     Ok(session)
 }
 
+/// Sends a request, turning any answer that is not 2xx into [`Error::Api`].
 async fn send(req: RequestBuilder) -> Result<Response, Error> {
     let resp = req.send().await?;
     let status = resp.status();
