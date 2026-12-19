@@ -41,7 +41,7 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 	if !ok {
 		return nil, false, fmt.Errorf("unknown harness %q", name)
 	}
-	if headless && !contains(headlessHarnesses, name) {
+	if headless && !slices.Contains(headlessHarnesses, name) {
 		return nil, false, fmt.Errorf("headless sessions are not supported for harness %q yet (supported: %s)",
 			name, strings.Join(headlessHarnesses, ", "))
 	}
