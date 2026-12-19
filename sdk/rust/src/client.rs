@@ -162,13 +162,7 @@ impl Client {
     /// ```
     pub async fn follow(&self, id: &str, after: i64) -> Result<EventStream, Error> {
         let path = format!("/v1/sessions/{}/events?follow=1&after={after}", escape(id));
-        let req = self
-            .request(Method::GET, &path)
-            .header("Accept", "text/event-stream");
-        Ok(EventStream {
-            resp: send(req).await?,
-            pending: Vec::new(),
-        })
+        self.open_event_stream(&path).await
     }
 
     /// Gives an idle warm session its next turn (RFC 0032) and returns the
@@ -206,13 +200,7 @@ impl Client {
             "/v1/sessions/{}/events?follow=1&turn={turn}&after={after}",
             escape(id)
         );
-        let req = self
-            .request(Method::GET, &path)
-            .header("Accept", "text/event-stream");
-        Ok(EventStream {
-            resp: send(req).await?,
-            pending: Vec::new(),
-        })
+        self.open_event_stream(&path).await
     }
 
     /// Follows one turn until it has ended, and returns the session then:
@@ -246,6 +234,17 @@ impl Client {
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+
+    /// Opens the server-sent event stream at `path`.
+    async fn open_event_stream(&self, path: &str) -> Result<EventStream, Error> {
+        let req = self
+            .request(Method::GET, path)
+            .header("Accept", "text/event-stream");
+        Ok(EventStream {
+            resp: send(req).await?,
+            pending: Vec::new(),
+        })
     }
 
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
