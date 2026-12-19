@@ -218,22 +218,23 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	// An idempotency key: a valid repeat is answered with the session it
 	// names, before the workspace is checked, so retrying a request whose
 	// session still holds its workspace returns that session (RFC 0015).
-	if key, ok := r.Header[http.CanonicalHeaderKey(aw.IdempotencyKeyHeader)]; ok {
-		if len(key) != 1 || !validKey(key[0]) {
-			writeError(w, http.StatusBadRequest, aw.CodeInvalid, aw.IdempotencyKeyHeader+" must be one value of 1 to 255 printable ASCII characters")
-			return
-		}
+	key, ok := idempotencyKey(w, r)
+	if !ok {
+		return
+	}
+	if key != "" {
 		// Held until this handler returns, which is after the session is
 		// registered as running below.
 		s.keyMu.Lock()
 		defer s.keyMu.Unlock()
-		k, created, err := s.cfg.Store.ReserveSessionKey(key[0], id, fingerprint(req))
+		fp := fingerprint(req)
+		k, created, err := s.cfg.Store.ReserveSessionKey(key, id, fp)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
 		if !created {
-			if k.Fingerprint != fingerprint(req) {
+			if k.Fingerprint != fp {
 				writeError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different request")
 				return
 			}
