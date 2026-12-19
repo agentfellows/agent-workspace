@@ -389,9 +389,12 @@ func (m *Manifest) Validate() error {
 	}
 	// Each is an argument of git or of the sandbox's command, which would read
 	// one that starts with a dash as an option.
-	for field, v := range map[string]string{"repository": m.Workspace.Repository, "commit": m.Workspace.Commit, "image": m.Workspace.Image} {
-		if strings.HasPrefix(v, "-") {
-			add("workspace.%s: %q must not start with a dash", field, v)
+	// A slice, not a map, so that the messages come out in the same order each time.
+	for _, f := range []struct{ field, value string }{
+		{"repository", m.Workspace.Repository}, {"commit", m.Workspace.Commit}, {"image", m.Workspace.Image},
+	} {
+		if strings.HasPrefix(f.value, "-") {
+			add("workspace.%s: %q must not start with a dash", f.field, f.value)
 		}
 	}
 	for _, h := range m.Agent.Harnesses {
@@ -399,9 +402,11 @@ func (m *Manifest) Validate() error {
 			add("agent.harnesses: unknown harness %q", h)
 		}
 	}
-	for field, name := range map[string]string{"model": m.Agent.Model, "small_model": m.Agent.SmallModel} {
-		if name != "" && (len(name) > 200 || strings.ContainsAny(name, " \t\n,")) {
-			add("agent.%s: %q must be a model id without spaces or commas", field, name)
+	for _, f := range []struct{ field, name string }{
+		{"model", m.Agent.Model}, {"small_model", m.Agent.SmallModel},
+	} {
+		if f.name != "" && (len(f.name) > 200 || strings.ContainsAny(f.name, " \t\n,")) {
+			add("agent.%s: %q must be a model id without spaces or commas", f.field, f.name)
 		}
 	}
 	seen := map[string]bool{}
@@ -462,10 +467,15 @@ func (m *Manifest) Validate() error {
 	default:
 		add("agent.permissions.mode: must be %q or %q, got %q", PermissionsDefault, PermissionsFull, m.Agent.Permissions.Mode)
 	}
-	for field, patterns := range map[string][]string{"allow": m.Agent.Permissions.Allow, "deny": m.Agent.Permissions.Deny} {
-		for _, pat := range patterns {
+	for _, f := range []struct {
+		field    string
+		patterns []string
+	}{
+		{"allow", m.Agent.Permissions.Allow}, {"deny", m.Agent.Permissions.Deny},
+	} {
+		for _, pat := range f.patterns {
 			if strings.TrimSpace(pat) == "" || strings.Contains(pat, ",") {
-				add("agent.permissions.%s: %q must be a non-empty pattern without commas", field, pat)
+				add("agent.permissions.%s: %q must be a non-empty pattern without commas", f.field, pat)
 			}
 		}
 	}
