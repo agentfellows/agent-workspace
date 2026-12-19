@@ -55,9 +55,10 @@ func readOnlyTree(dir string) error {
 	})
 }
 
-// removeSkills removes a session's skills, each folder made writable
-// first so what is inside can be removed.
-func removeSkills(dir string) error {
+// removeReadOnlyTree removes a folder of the session's (inputs, skills or
+// the commands settings), each folder inside made writable first so what
+// is inside can be removed.
+func removeReadOnlyTree(dir string) error {
 	if _, err := os.Stat(dir); err != nil {
 		return nil
 	}

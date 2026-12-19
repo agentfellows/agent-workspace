@@ -354,7 +354,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		inputsDir = InputsDir(o.Home, id)
 		defer func() {
 			if !o.Keep {
-				_ = removeInputs(inputsDir)
+				_ = removeReadOnlyTree(inputsDir)
 			}
 		}()
 		if len(m.Inputs.Files) == 0 {
@@ -375,7 +375,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		skillsDir = SkillsDir(o.Home, id)
 		defer func() {
 			if !o.Keep {
-				_ = removeSkills(skillsDir)
+				_ = removeReadOnlyTree(skillsDir)
 			}
 		}()
 		if len(m.Skills.Files) == 0 {
@@ -396,7 +396,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		commandsDir = CommandsDir(o.Home, id)
 		defer func() {
 			if !o.Keep {
-				_ = removeSkills(commandsDir)
+				_ = removeReadOnlyTree(commandsDir)
 			}
 		}()
 		if err := writeCommandSettings(m.Agent.Commands, commandsDir); err != nil {

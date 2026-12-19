@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,14 +119,4 @@ func sizeOf(n, want int64) string {
 		return "more than " + fmt.Sprint(want)
 	}
 	return fmt.Sprint(n)
-}
-
-// removeInputs removes a session's inputs, made writable first so they can
-// be removed.
-func removeInputs(dir string) error {
-	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	_ = os.Chmod(dir, 0o700)
-	return os.RemoveAll(dir)
 }
