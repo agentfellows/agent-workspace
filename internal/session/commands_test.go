@@ -18,7 +18,7 @@ func TestCommandSettingsAreManagedAndReadOnly(t *testing.T) {
 	if err := writeCommandSettings(manifest.Commands{Check: "desk"}, dir); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = removeSkills(dir) })
+	t.Cleanup(func() { _ = removeReadOnlyTree(dir) })
 	raw, err := os.ReadFile(filepath.Join(dir, "managed-settings.json"))
 	if err != nil {
 		t.Fatal(err)
