@@ -361,15 +361,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 				return fail(err)
 			}
 		} else {
-			fetched, err := fetchInputs(ctx, m.Inputs, inputsDir)
-			if err != nil {
-				var ie *inputError
-				if errors.As(err, &ie) {
-					emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
-				}
+			if err := fetchInputsRecorded(ctx, m.Inputs, inputsDir, emit); err != nil {
 				return fail(err)
 			}
-			emit(ledger.InputsFetched, InputsFetched{Files: fetched})
 		}
 	}
 
@@ -388,15 +382,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 				return fail(err)
 			}
 		} else {
-			fetched, err := fetchSkills(ctx, m.Skills, skillsDir)
-			if err != nil {
-				var ie *inputError
-				if errors.As(err, &ie) {
-					emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
-				}
+			if err := fetchSkillsRecorded(ctx, m.Skills, skillsDir, emit); err != nil {
 				return fail(err)
 			}
-			emit(ledger.SkillsFetched, fetched)
 		}
 	}
 
@@ -734,27 +722,44 @@ func giveTurnFiles(ctx context.Context, tm *manifest.Manifest, inputsDir, skills
 		}
 	}
 	if len(tm.Inputs.Files) > 0 {
-		fetched, err := fetchInputs(ctx, tm.Inputs, inputsDir)
-		if err != nil {
-			var ie *inputError
-			if errors.As(err, &ie) {
-				emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
-			}
+		if err := fetchInputsRecorded(ctx, tm.Inputs, inputsDir, emit); err != nil {
 			return err
 		}
-		emit(ledger.InputsFetched, InputsFetched{Files: fetched})
 	}
 	if len(tm.Skills.Files) > 0 {
-		fetched, err := fetchSkills(ctx, tm.Skills, skillsDir)
-		if err != nil {
-			var ie *inputError
-			if errors.As(err, &ie) {
-				emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
-			}
+		if err := fetchSkillsRecorded(ctx, tm.Skills, skillsDir, emit); err != nil {
 			return err
 		}
-		emit(ledger.SkillsFetched, fetched)
 	}
+	return nil
+}
+
+// fetchInputsRecorded fetches the inputs and records the result in the
+// ledger: inputs.fetched, or inputs.failed when one input is to blame.
+func fetchInputsRecorded(ctx context.Context, in manifest.Inputs, dir string, emit func(string, any)) error {
+	fetched, err := fetchInputs(ctx, in, dir)
+	if err != nil {
+		var ie *inputError
+		if errors.As(err, &ie) {
+			emit(ledger.InputsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+		}
+		return err
+	}
+	emit(ledger.InputsFetched, InputsFetched{Files: fetched})
+	return nil
+}
+
+// fetchSkillsRecorded is fetchInputsRecorded for the session's skills.
+func fetchSkillsRecorded(ctx context.Context, sk manifest.Skills, dir string, emit func(string, any)) error {
+	fetched, err := fetchSkills(ctx, sk, dir)
+	if err != nil {
+		var ie *inputError
+		if errors.As(err, &ie) {
+			emit(ledger.SkillsFailed, InputFailed{Name: ie.name, Reason: ie.reason})
+		}
+		return err
+	}
+	emit(ledger.SkillsFetched, fetched)
 	return nil
 }
 
