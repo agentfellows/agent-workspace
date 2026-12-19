@@ -30,8 +30,14 @@ impl Client {
     /// A client for the service at `base_url`, such as
     /// `http://127.0.0.1:7171`, using its API key.
     pub fn new(base_url: &str, api_key: &str) -> Client {
+        Client::with_http(reqwest::Client::new(), base_url, api_key)
+    }
+
+    /// The one place a client is put together: the base URL loses its
+    /// trailing slashes here.
+    fn with_http(http: reqwest::Client, base_url: &str, api_key: &str) -> Client {
         Client {
-            http: reqwest::Client::new(),
+            http,
             base_url: base_url.trim_end_matches('/').to_string(),
             api_key: api_key.to_string(),
         }
@@ -62,11 +68,7 @@ impl Client {
             .add_root_certificate(root)
             .build()
             .map_err(Error::Http)?;
-        Ok(Client {
-            http,
-            base_url: base_url.trim_end_matches('/').to_string(),
-            api_key: api_key.to_string(),
-        })
+        Ok(Client::with_http(http, base_url, api_key))
     }
 
     /// Checks a manifest, listing every problem at once.
