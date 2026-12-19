@@ -1,5 +1,5 @@
-// Package tui holds the terminal interfaces. M0 has one screen: a live,
-// read-only view of a session built from its ledger.
+// Package tui holds the terminal interfaces: a live, read-only view of a
+// session built from its ledger.
 package tui
 
 import (
@@ -137,6 +137,8 @@ func (w Watch) statusLine() string {
 		return okStyle.Render("● running") + "  " + clock(s.Remaining(w.now)) + " remaining"
 	case replay.StatusExpired:
 		return badStyle.Render("■ expired")
+	case replay.StatusIdle:
+		return dimStyle.Render("◌ idle") + "  " + clock(max(s.IdleUntil.Sub(w.now), 0)) + " until it ends"
 	case replay.StatusEnded:
 		return dimStyle.Render("■ ended")
 	case replay.StatusCreated:
