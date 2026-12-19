@@ -84,23 +84,8 @@ impl Client {
     /// same request returns the session the first one created, with
     /// `replayed` set, instead of starting another.
     pub async fn create_session(&self, req: &CreateSessionRequest) -> Result<Session, Error> {
-        let mut builder = self.request(Method::POST, "/v1/sessions").json(req);
-        if let Some(key) = &req.idempotency_key {
-            if !valid_idempotency_key(key) {
-                return Err(Error::Invalid(
-                    "an idempotency key must be 1 to 255 printable ASCII characters".into(),
-                ));
-            }
-            builder = builder.header(IDEMPOTENCY_KEY, key);
-        }
-        let resp = send(builder).await?;
-        let replayed = resp
-            .headers()
-            .get(IDEMPOTENT_REPLAYED)
-            .is_some_and(|v| v == "true");
-        let mut session: Session = json(resp).await?;
-        session.replayed = replayed;
-        Ok(session)
+        let builder = self.request(Method::POST, "/v1/sessions").json(req);
+        send_for_session(builder, req.idempotency_key.as_deref()).await
     }
 
     /// A session's current state.
@@ -192,23 +177,8 @@ impl Client {
     /// set. [`Client::wait_turn`] to see the turn through.
     pub async fn create_turn(&self, id: &str, req: &CreateTurnRequest) -> Result<Session, Error> {
         let path = format!("/v1/sessions/{}/turns", escape(id));
-        let mut builder = self.request(Method::POST, &path).json(req);
-        if let Some(key) = &req.idempotency_key {
-            if !valid_idempotency_key(key) {
-                return Err(Error::Invalid(
-                    "an idempotency key must be 1 to 255 printable ASCII characters".into(),
-                ));
-            }
-            builder = builder.header(IDEMPOTENCY_KEY, key);
-        }
-        let resp = send(builder).await?;
-        let replayed = resp
-            .headers()
-            .get(IDEMPOTENT_REPLAYED)
-            .is_some_and(|v| v == "true");
-        let mut session: Session = json(resp).await?;
-        session.replayed = replayed;
-        Ok(session)
+        let builder = self.request(Method::POST, &path).json(req);
+        send_for_session(builder, req.idempotency_key.as_deref()).await
     }
 
     /// Ends an idle warm session (RFC 0032). It ends with outcome
@@ -286,6 +256,31 @@ impl Client {
 }
 
 /// Sends a request, turning any answer that is not 2xx into [`Error::Api`].
+/// Sends a request that starts a session or a turn, with its idempotency
+/// key if it has one, and reads the session it answers with, `replayed`
+/// set from the response header.
+async fn send_for_session(
+    mut builder: RequestBuilder,
+    key: Option<&str>,
+) -> Result<Session, Error> {
+    if let Some(key) = key {
+        if !valid_idempotency_key(key) {
+            return Err(Error::Invalid(
+                "an idempotency key must be 1 to 255 printable ASCII characters".into(),
+            ));
+        }
+        builder = builder.header(IDEMPOTENCY_KEY, key);
+    }
+    let resp = send(builder).await?;
+    let replayed = resp
+        .headers()
+        .get(IDEMPOTENT_REPLAYED)
+        .is_some_and(|v| v == "true");
+    let mut session: Session = json(resp).await?;
+    session.replayed = replayed;
+    Ok(session)
+}
+
 async fn send(req: RequestBuilder) -> Result<Response, Error> {
     let resp = req.send().await?;
     let status = resp.status();
