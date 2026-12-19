@@ -37,7 +37,6 @@ type State struct {
 	ExitCode   *int            // the harness's exit code, once it has ended
 	Error      string          // why the session could not run, for outcome error
 	Unenforced []string
-	LastEvent  ledger.Event
 	EventCount int
 
 	// A warm session's turns (RFC 0032): how many have started, when its
@@ -53,7 +52,6 @@ type State struct {
 // Apply folds one event into the state.
 func (s *State) Apply(ev ledger.Event) {
 	s.ID = ev.SessionID
-	s.LastEvent = ev
 	s.EventCount++
 	switch ev.Type {
 	case ledger.SessionCreated:
