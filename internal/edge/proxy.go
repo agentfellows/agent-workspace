@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Proxy is a forward proxy that connects only where the Policy allows. HTTPS
@@ -169,6 +171,10 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 	}
 	out := r.Clone(r.Context())
 	out.RequestURI = ""
+	// Count what is read from the request body, since ContentLength is only
+	// what the client declared, and -1 for a chunked upload.
+	sent := &countingReader{r: r.Body}
+	out.Body = sent
 	for _, h := range hopHeaders {
 		out.Header.Del(h)
 	}
@@ -188,9 +194,28 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	n, _ := io.Copy(flushWriter{w}, resp.Body)
-	p.Recorder.Bytes(host, port, n, max(r.ContentLength, 0))
+	n, err := io.Copy(flushWriter{w}, resp.Body)
+	if err != nil {
+		// The status line is sent already, so all that is left is to say so.
+		log.Printf("edge: copying the response from %s:%d stopped: %v", host, port, err)
+	}
+	p.Recorder.Bytes(host, port, n, sent.n.Load())
 }
+
+// countingReader counts the bytes read through it. The transport reads the
+// body on its own goroutine, so the count is atomic.
+type countingReader struct {
+	r io.ReadCloser
+	n atomic.Int64
+}
+
+func (c *countingReader) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+func (c *countingReader) Close() error { return c.r.Close() }
 
 // flushWriter sends each chunk on as it arrives, so streamed responses stream.
 type flushWriter struct{ w http.ResponseWriter }
