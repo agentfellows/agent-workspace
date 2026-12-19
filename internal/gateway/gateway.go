@@ -174,9 +174,9 @@ func (g *Gateway) failed(info reqInfo, status int, message string) {
 	g.record(ledger.ModelFailed, Failed{Model: info.model, Status: status, Message: message})
 }
 
-// upstreamMessage is the error's words from an upstream's reply: the
-// message in the Messages or OpenAI error shape, or the start of the body.
-func upstreamMessage(body []byte) string {
+// ErrorMessage is the error's words from a reply: the message in the
+// Messages or OpenAI error shape, or the start of the body.
+func ErrorMessage(body []byte) string {
 	var e struct {
 		Error struct {
 			Message string `json:"message"`
@@ -416,7 +416,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			io.Reader
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
-		g.failed(info, resp.StatusCode, upstreamMessage(head))
+		g.failed(info, resp.StatusCode, ErrorMessage(head))
 		return nil
 	}
 	if !info.metered {
