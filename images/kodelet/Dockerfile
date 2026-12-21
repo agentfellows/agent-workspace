@@ -2,8 +2,10 @@
 # context is images/)
 FROM debian:bookworm-slim
 
+# python3 lets an agent run the Python scripts it writes, the language most
+# agents reach for first when a task needs a script.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables jq \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables jq python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # Kodelet from its Debian package, checked against the release's own

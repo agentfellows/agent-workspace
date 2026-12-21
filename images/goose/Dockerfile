@@ -2,8 +2,10 @@
 # context is images/)
 FROM debian:bookworm-slim
 
+# python3 lets an agent run the Python scripts it writes, the language most
+# agents reach for first when a task needs a script.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # goose's static (musl) Linux build, checked against the SHA-256 GitHub

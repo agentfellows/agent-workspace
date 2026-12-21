@@ -1,8 +1,10 @@
 # Sandbox image with OpenCode. Build with: make image (the build context is images/)
 FROM node:22-slim
 
+# python3 lets an agent run the Python scripts it writes, the language most
+# agents reach for first when a task needs a script.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables python3 \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g opencode-ai@1.18.34
