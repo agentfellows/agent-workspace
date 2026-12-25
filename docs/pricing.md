@@ -197,8 +197,9 @@ at all. Both can be set. Whichever runs out first stops the session.
 - **One price per model.** DeepSeek charges half price off-peak. The table carries the peak
   price, so off-peak use is over-counted, never under.
 - **An unknown model is over-charged** until you add a row. That is deliberate.
-- **A call cut off when the clock runs out is not counted.** The reply never reaches the
-  meter. See [How a headless session works](headless-sessions.md).
+- **A call cut off before its reply starts is not counted.** Nothing reaches the meter. A
+  reply cut off partway is charged by estimate, and marked `usage_estimated`
+  ([RFC 0003](rfcs/0003-model-gateway.md)).
 - **A subscription has no per-token price.** Only API keys are supported as the upstream
   credential today.
 - **Only the Anthropic Messages API is metered.** Harnesses that speak another API cannot be
