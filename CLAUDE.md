@@ -39,10 +39,9 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
   limitations in `docs/milestones/`. Update the index tables.
 - **Measurements** behind an RFC go in `bench/`, a folder each: the scripts, every
   trial's output, rounds set aside included, and a README indexing the rounds.
-- **Rust for new components** (ADR 0013). Existing Go components are replaced one at a time,
-  behind the same HTTP API and store, once the Rust one passes the Go one's tests.
-- Go, while it remains: module `github.com/agentfellows/agent-workspace`, CLI `aw` (`cmd/aw`), one
-  package per component under `internal/`. Public SDK packages live under `sdk/`.
+- **Go for every component,** new ones included (ADR 0014). Module
+  `github.com/agentfellows/agent-workspace`, CLI `aw` (`cmd/aw`), one package per component
+  under `internal/`. Public SDK packages live under `sdk/`.
 - The Rust SDK is `sdk/rust` (crate `agent-workspace`). Its contract tests build `aw` and run
   a real `aw serve --sandbox none`; run them with `cargo test` there.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
@@ -62,7 +61,7 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - **No attribution lines:** no `Co-Authored-By`, no "Generated with" footers. Commits are authored by the owner alone. The hook refuses them.
 - **Never name the private applications that use this project.** List them, one per line, in `.git/forbidden-names`, a local file that is not committed, and the hook refuses any message that names them.
 
-## Idiomatic, plain Rust
+## Idiomatic, plain Rust (the SDK in `sdk/rust`)
 
 The maintainer reads this code to learn Rust:
 

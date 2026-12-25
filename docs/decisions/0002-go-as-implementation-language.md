@@ -1,6 +1,6 @@
 # ADR 0002: Go as the implementation language
 
-- **Status:** Superseded for new work by [ADR 0013](0013-rust-for-new-components.md)
+- **Status:** Accepted. [ADR 0013](0013-rust-for-new-components.md) superseded it for new work until [ADR 0014](0014-stay-with-go.md)
 - **Date:** 2026-09-26
 
 ## Context
