@@ -165,9 +165,11 @@ type Network struct {
 
 // Tools the harness may use.
 type Tools struct {
-	Shell   bool `yaml:"shell"`
-	Browser bool `yaml:"browser"`
-	MCP     MCP  `yaml:"mcp"`
+	// Shell and Browser are nil when the manifest does not say. No sandbox
+	// enforces false yet, so it is recorded as policy.unenforced.
+	Shell   *bool `yaml:"shell"`
+	Browser *bool `yaml:"browser"`
+	MCP     MCP   `yaml:"mcp"`
 	// Services the agent may call through the gateway (RFC 0013).
 	Services []ToolService `yaml:"services"`
 }

@@ -91,13 +91,13 @@ observers:
 | `agent.model`, `agent.small_model` | told to the harness, and the gateway refuses other models ([RFC 0011](0011-harness-settings.md)) | ✅ since 2026-10-05 |
 | `agent.effort` | the gateway sets it on every request to a model that accepts it ([RFC 0020](0020-effort.md)) | ✅ since 2026-11-16 |
 | `budget.*` | gateway | ✅ |
-| `filesystem.*` | sandbox mount boundary | ✅ docker (only `/workspace` is mounted) · ❌ none |
+| `filesystem.*` | sandbox mount boundary | ✅ docker for paths outside the workspace, which are never mounted · ❌ a limit inside it: recorded as `filesystem.writable` or `filesystem.denied` · ❌ none |
 | `network.*` | sandbox network + egress proxy | ❌ M1 |
-| `tools.shell` / `tools.browser` | sandbox image | ❌ M1 |
+| `tools.shell` / `tools.browser` | sandbox image | ❌ M1; `false` is recorded as `policy.unenforced` |
 | `tools.mcp.allow` | gateway / harness config injection | ❌ M1 |
 | `tools.services` | the gateway forwards to the application's services, MCP servers ([RFC 0013](0013-tool-services.md), [RFC 0014](0014-mcp-tool-services.md)) | ✅ since 2026-10-05 |
 | `git.push` | no git credentials in the sandbox | ✅ by construction |
-| `observers.*` | control plane / relay | recorded; relay in M1 |
+| `observers.*` | control plane / relay | ❌ relay in M1; `false` is recorded as `policy.unenforced`, as every session is recorded and can be watched |
 
 ## Alternatives considered
 
