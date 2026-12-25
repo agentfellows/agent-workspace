@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -26,6 +27,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/gateway"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/replay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/session"
@@ -48,6 +50,13 @@ type Config struct {
 	Upstreams *upstream.Set
 	Prices    *gateway.Prices
 	Log       io.Writer // service messages
+
+	// PublicURL is where browsers reach the service, when that is not the
+	// address the application calls. Nil uses the caller's (RFC 0005).
+	PublicURL *url.URL
+	// EmbedOrigins are the sites whose pages may hold a session's terminal,
+	// each as a browser sends it, such as https://app.example.com.
+	EmbedOrigins []string
 
 	// PollEvery is how often a followed event stream checks for new events.
 	PollEvery time.Duration
@@ -88,6 +97,9 @@ type run struct {
 	manifest *manifest.Manifest
 	turns    chan session.Turn
 	turnMu   sync.Mutex
+
+	mode  string
+	share *shared // nil for a session that is not shared
 }
 
 // errShutdown is the cause sessions are cancelled with when the service stops.
@@ -124,9 +136,14 @@ func New(cfg Config) *Server {
 	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
 	api.HandleFunc("POST /v1/sessions/{id}/turns", s.createTurn)
 	api.HandleFunc("POST /v1/sessions/{id}/end", s.endSession)
+	api.HandleFunc("POST /v1/sessions/{id}/join-tokens", s.shareToken(relay.Participant))
+	api.HandleFunc("POST /v1/sessions/{id}/observer-tokens", s.shareToken(relay.Observer))
+	api.HandleFunc("GET /v1/sessions/{id}/recording", s.recording)
 	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
 	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
 	mux.Handle("/v1/", s.authenticate(api))
+	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins}
+	pages.Register(mux)
 	s.handler = mux
 	return s
 }
@@ -176,13 +193,18 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Prompt) == "" {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required: the service runs headless sessions only")
-		return
-	}
 	m, err := manifest.Parse([]byte(req.Manifest))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		return
+	}
+	if strings.TrimSpace(req.Prompt) == "" && !m.Sharing.Join {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required, unless the manifest has sharing.join")
+		return
+	}
+	joinBy, err := joinBy(req, m)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	up, err := s.cfg.Upstreams.Get(req.Upstream)
@@ -210,6 +232,12 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		Workspaces:   s.cfg.Workspaces,
 		Ledger:       s.cfg.Store,
 		Stdio:        sandbox.Stdio{Out: io.Discard, Err: io.Discard},
+	}
+	mode := session.ModeHeadless
+	var share *shared
+	if m.Sharing.Join {
+		mode, share = session.ModeInteractive, newShared()
+		opts.Share, opts.JoinBy = share.set, joinBy
 	}
 	if err := session.Check(opts); err != nil {
 		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
@@ -279,7 +307,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	opts.Log = logFile
 
 	ctx, cancel := context.WithCancelCause(s.base)
-	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), manifest: m}
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), manifest: m, mode: mode, share: share}
 	if m.IsWarm() {
 		rn.turns = make(chan session.Turn)
 		opts.Turns = rn.turns
@@ -307,7 +335,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 
 	created := rn.created
 	w.Header().Set("Location", "/v1/sessions/"+id)
-	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: session.ModeHeadless,
+	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
 		Status: aw.StatusCreated, Workspace: m.Workspace.Name, CreatedAt: &created})
 }
 
@@ -359,7 +387,7 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 		return st, nil, false, nil
 	}
 	created := rn.created
-	return aw.Session{ID: id, Name: rn.name, Mode: session.ModeHeadless, Status: aw.StatusCreated, CreatedAt: &created}, nil, true, nil
+	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, CreatedAt: &created}, nil, true, nil
 }
 
 // session looks a session up for a handler. When it answers false the
@@ -404,7 +432,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for id, rn := range s.running {
 		if !seen[id] { // accepted, nothing recorded yet
 			created := rn.created
-			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: session.ModeHeadless, Status: aw.StatusCreated, CreatedAt: &created})
+			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, CreatedAt: &created})
 		}
 	}
 	s.mu.Unlock()
@@ -730,7 +758,7 @@ func toAPI(st replay.State) aw.Session {
 		dst **time.Time
 		t   time.Time
 	}{{&out.CreatedAt, st.CreatedAt}, {&out.StartedAt, st.StartedAt}, {&out.ExpiresAt, st.ExpiresAt}, {&out.EndedAt, st.EndedAt},
-		{&out.IdleUntil, st.IdleUntil}, {&out.LifeEndsAt, st.LifeEndsAt}} {
+		{&out.IdleUntil, st.IdleUntil}, {&out.LifeEndsAt, st.LifeEndsAt}, {&out.JoinBy, st.JoinBy}} {
 		if !p.t.IsZero() {
 			t := p.t.UTC()
 			*p.dst = &t
@@ -824,6 +852,10 @@ func fingerprint(req aw.CreateSessionRequest) string {
 	// had before upstreams could be named.
 	if req.Upstream != "" {
 		fmt.Fprintf(h, "%d:%s", len(req.Upstream), req.Upstream)
+	}
+	if req.JoinBy != nil {
+		t := req.JoinBy.UTC().Format(time.RFC3339Nano)
+		fmt.Fprintf(h, "join_by%d:%s", len(t), t)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

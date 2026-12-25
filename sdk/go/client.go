@@ -201,6 +201,33 @@ func (c *Client) Revoke(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/revoke", nil, nil)
 }
 
+// CreateJoinToken makes a link that lets one participant type in a shared
+// session (RFC 0005). It works once, within 15 minutes; the browser that
+// opened it can then reconnect until the session ends. A later link, once
+// opened, takes over from it.
+func (c *Client) CreateJoinToken(ctx context.Context, id string) (*ShareToken, error) {
+	var t ShareToken
+	return &t, c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/join-tokens", nil, &t)
+}
+
+// CreateObserverToken makes a link to watch a shared session without being
+// able to type. It works for anyone who has it, for an hour.
+func (c *Client) CreateObserverToken(ctx context.Context, id string) (*ShareToken, error) {
+	var t ShareToken
+	return &t, c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/observer-tokens", nil, &t)
+}
+
+// Recording returns a shared session's terminal as an asciicast v2 file. It
+// shows what the agent printed, so like Output it is not evidence.
+func (c *Client) Recording(ctx context.Context, id string) ([]byte, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/v1/sessions/"+url.PathEscape(id)+"/recording", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
+}
+
 // Workspaces lists the named workspaces.
 func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
 	var l WorkspaceList

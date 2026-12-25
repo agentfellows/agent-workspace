@@ -51,7 +51,7 @@ Usage:
   aw workspaces                       list persistent workspaces
   aw manifest validate <file>         check a manifest
   aw prices [model-id]                show the price table, or the price of one model
-  aw serve [--addr 127.0.0.1:7171]    run the service API for applications (headless sessions)
+  aw serve [--addr 127.0.0.1:7171]    run the service API for applications
   aw version
 
 Headless sessions also take the prompt from --prompt-file, or from stdin when
@@ -493,8 +493,14 @@ func serveCmd(ctx context.Context, args []string) error {
 	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
 	dockerRuntime := fs.String("docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
+	publicURL := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
+	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
 	fs.Parse(args)
 
+	pub, origins, err := shareFlags(*publicURL, *embed)
+	if err != nil {
+		return err
+	}
 	if err := checkListen(*addr, *tlsCert, *tlsKey); err != nil {
 		return err
 	}
@@ -547,6 +553,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	srv := controlplane.New(controlplane.Config{
 		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
 		Upstreams: ups, Prices: prices, Log: os.Stderr,
+		PublicURL: pub, EmbedOrigins: origins,
 	})
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -572,6 +579,36 @@ func serveCmd(ctx context.Context, args []string) error {
 	defer cancel()
 	_ = hs.Shutdown(sctx)
 	return srv.Shutdown(sctx)
+}
+
+// shareFlags reads --public-url and --embed-origin.
+func shareFlags(public, embed string) (*url.URL, []string, error) {
+	site := func(s string) (*url.URL, error) {
+		u, err := url.Parse(s)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("%q is not a site: want one such as https://aw.example.com", s)
+		}
+		return &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
+	}
+	var pub *url.URL
+	if public != "" {
+		var err error
+		if pub, err = site(public); err != nil {
+			return nil, nil, fmt.Errorf("--public-url: %w", err)
+		}
+	}
+	var origins []string
+	for _, s := range strings.Split(embed, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		u, err := site(s)
+		if err != nil {
+			return nil, nil, fmt.Errorf("--embed-origin: %w", err)
+		}
+		origins = append(origins, u.String())
+	}
+	return pub, origins, nil
 }
 
 // requireLoopback refuses to listen beyond this machine without TLS: the

@@ -22,6 +22,7 @@ const (
 	SessionRevoked = "session.revoked"
 	// A warm session's turns and its idle time between them (RFC 0032).
 	SessionIdle       = "session.idle"
+	SessionWaiting    = "session.waiting" // a shared session with no participant yet (RFC 0005)
 	TurnStarted       = "turn.started"
 	TurnEnded         = "turn.ended"
 	WorkspaceAttached = "workspace.attached"

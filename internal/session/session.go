@@ -28,6 +28,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/gateway"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/workspace"
 )
@@ -76,6 +77,14 @@ type Options struct {
 	// idle session, its manifest checked with manifest.TurnMismatch. Nil
 	// gives none: the session ends when its quiet time runs out.
 	Turns <-chan Turn
+
+	// Share is given the relay of a session whose manifest has sharing.join
+	// (RFC 0005), early in Run, so the caller can hand out links and serve
+	// its pages. Nil leaves the session unshared, as aw run does.
+	Share func(*relay.Relay)
+	// JoinBy is when a shared session nobody has joined ends. Zero is
+	// JoinWait from when it is ready.
+	JoinBy time.Time
 }
 
 // Turn is a later turn of a warm session (RFC 0032).
@@ -136,6 +145,7 @@ const (
 	OutcomeRevoked         Outcome = "revoked"          // the owner revoked it through the API
 	OutcomeError           Outcome = "error"            // the session could not be run
 	OutcomeIdleEnded       Outcome = "idle_ended"       // a warm session ended while idle (RFC 0032)
+	OutcomeNotJoined       Outcome = "not_joined"       // nobody joined a shared session in time (RFC 0005)
 )
 
 // Result is what Run reports about a finished session.
@@ -293,16 +303,25 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	// The recorder keeps the error and stops the session, so no caller of
 	// emit has to check one.
 	emit := func(typ string, data any) { _, _ = led.Append(source, typ, data) }
+	var share *relay.Relay // nil unless the session is shared
+	endShare := func(o Outcome) {
+		if share != nil {
+			share.End(string(o))
+		}
+	}
+	defer endShare(OutcomeError) // for a return that did not say
 	fail := func(err error) (Result, error) {
 		if rerr := led.Err(); rerr != nil {
 			err = rerr // why the session stopped, not the cancelled step it stopped in
 		}
 		if errors.Is(context.Cause(ctx), ErrRevoked) { // revoked while being set up
 			res.Outcome = OutcomeRevoked
+			endShare(OutcomeRevoked)
 			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
 			emit(ledger.SessionEnded, Ended{Outcome: OutcomeRevoked})
 			return res, nil
 		}
+		endShare(OutcomeError)
 		emit(ledger.SessionEnded, Ended{Outcome: OutcomeError, Error: err.Error()})
 		return res, err
 	}
@@ -319,6 +338,16 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return fail(err)
 	}
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
+	if m.Sharing.Join {
+		if o.Share == nil {
+			logf(o.Log, "sharing.join is for sessions of aw serve: this one is not shared")
+		} else {
+			share = relay.New(relay.Config{SessionID: id, Name: m.Name,
+				Emit:  func(typ string, data any) { _, _ = led.Append("relay", typ, data) },
+				Paste: !off(m.Sharing.Paste), ShowObservers: !off(m.Sharing.ShowObservers)})
+			o.Share(share)
+		}
+	}
 
 	// A named workspace outlives the session and is held exclusively while it
 	// runs. An unnamed one is a fresh directory inside the session's own.
@@ -488,6 +517,16 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return fail(fmt.Errorf("harness %q acts without asking, so it needs a sandbox that isolates the filesystem; %q does not",
 			harness, o.Sandbox.Name()))
 	}
+	if share != nil {
+		// A participant is given a shell's worth of power over wherever the
+		// agent runs. That must never be the owner's own machine.
+		if !inst.Enforced().FilesystemIsolation {
+			return fail(fmt.Errorf("sharing.join needs a sandbox that isolates the filesystem; %q does not", o.Sandbox.Name()))
+		}
+		if err := checkShim(ctx, inst); err != nil {
+			return fail(err)
+		}
+	}
 	reportUnenforced(m, harness, inst.Enforced(), permsApplied, emit, o.Log)
 
 	for _, c := range m.Workspace.Setup {
@@ -550,6 +589,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			ended.Outcome, ended.Error, ended.Reason = OutcomeError, rerr.Error(), ""
 		}
 		res.Outcome = ended.Outcome
+		endShare(ended.Outcome)
 		if ended.Outcome == OutcomeRevoked {
 			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
 		}
@@ -565,6 +605,27 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			return res, err
 		}
 		return res, nil
+	}
+
+	// A shared session is ready now, and its clock starts when its
+	// participant is there (RFC 0005).
+	if share != nil {
+		until := o.JoinBy
+		if until.IsZero() {
+			until = time.Now().Add(JoinWait)
+		}
+		emit(ledger.SessionWaiting, Waiting{JoinBy: until})
+		if err := share.Wait(ctx, until); err != nil {
+			removeSandbox()
+			ended := Ended{Outcome: OutcomeInterrupted}
+			switch {
+			case errors.Is(err, relay.ErrNobodyJoined):
+				ended.Outcome = OutcomeNotJoined
+			case errors.Is(context.Cause(ctx), ErrRevoked):
+				ended.Outcome = OutcomeRevoked
+			}
+			return finish(ended, nil)
+		}
 	}
 
 	turn, tm, prompt := 1, m, o.Prompt
@@ -636,7 +697,24 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		}()
 
 		emit(ledger.HarnessStarted, started)
-		code, execErr := inst.Exec(hctx, argv, stdio)
+		var code int
+		var execErr error
+		if share == nil {
+			code, execErr = inst.Exec(hctx, argv, stdio)
+		} else {
+			recordTo := filepath.Join(dir, RecordingFile)
+			if off(m.Observers.Record) {
+				recordTo = ""
+			}
+			code, execErr = -1, share.Start(recordTo, func() relay.Status {
+				t := gw.Totals()
+				return relay.Status{ExpiresAt: expiresAt, Tokens: t.Tokens, TokenBudget: tm.Budget.Tokens,
+					CostUSD: t.CostUSD, CostBudget: tm.Budget.CostUSD}
+			})
+			if execErr == nil {
+				code, execErr = runShared(hctx, inst, id, argv, share, o.Log)
+			}
+		}
 		emit(ledger.HarnessExited, map[string]any{"code": code})
 		for _, f := range files {
 			f.Close()
@@ -865,6 +943,14 @@ func check(o Options) (p plan, err error) {
 		// A turn gives the harness a prompt: a person at a terminal has
 		// no turns (RFC 0032).
 		return p, errors.New("warm: only a headless session can be warm")
+	}
+	if m.Sharing.Join && o.Share != nil {
+		if p.headless {
+			return p, errors.New("sharing.join: a shared session takes no prompt: its participant types")
+		}
+		if _, none := o.Sandbox.(sandbox.None); none || p.harness == TalkHarness {
+			return p, errors.New("sharing.join needs a sandbox: a participant must not be given the owner's own machine")
+		}
 	}
 	format := o.OutputFormat
 	if format == "" {
