@@ -229,12 +229,27 @@ warm:
 | `end` for an idle session | `202`, and it ends as `idle_ended` |
 | `end` for a running session | `409 conflict`: revoke it instead |
 
-## 5. What is refused before anything runs
+## 5. Shared sessions
+
+A session whose manifest has `sharing: {join: true}` takes no prompt: a person joins it from a browser and types ([Sharing a session](sharing-a-session.md)). It is `waiting`, with no clock running, until they do.
+
+| Request | Answer |
+|---|---|
+| `POST /v1/sessions` with `{manifest, join_by?}` | `201`. `join_by` is when it ends if nobody has joined: 24 hours if left out, at most 7 days |
+| `POST /v1/sessions/{id}/join-tokens` | `201 {token, url, expires_at}`: a link for one person to type, for one use within 15 minutes |
+| `POST /v1/sessions/{id}/observer-tokens` | The same, to watch only, for an hour |
+| `GET /v1/sessions/{id}/recording` | The terminal as an asciicast v2 file, or `404` if there is none |
+| A token for a session that is not shared, or has ended | `409 conflict` |
+
+The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, and `create_join_token`, `create_observer_token` and `recording` in Rust.
+
+## 6. What is refused before anything runs
 
 | Request | Answer |
 |---|---|
 | No `Authorization: Bearer` key, or the wrong one | `401 unauthorized` |
-| No prompt | `400`: the service runs headless sessions only |
+| No prompt, and the manifest does not have `sharing.join` | `400` |
+| A shared session with a prompt, with `warm`, or with `--sandbox none` | `400` |
 | A manifest with problems | `400`, every problem listed |
 | An output format other than text, json or stream-json | `400` |
 | A harness the manifest does not allow | `400` |
@@ -243,15 +258,15 @@ warm:
 
 A refused request leaves no session behind.
 
-## 6. What to trust
+## 7. What to trust
 
 | You get | Written by | Trust it? |
 |---|---|---|
 | Events, and the state folded from them | `aw` and the gateway | Yes. The agent cannot write to them |
 | Totals and outcome | Folded from those events | Yes |
-| `GET /output`, and `?follow=1` live | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
+| `GET /output`, and `?follow=1` live; `GET /recording` | The agent | No. It is the agent's own account. It is served as plain text with `X-Agent-Workspace-Trust: agent-output` |
 
-## 7. Where the key is
+## 8. Where the key is
 
 ```text
 AW_API_KEY set?   yes ──► that is the key
@@ -260,10 +275,9 @@ AW_API_KEY set?   yes ──► that is the key
 
 Anyone who can read that file can run sessions on the owner's model credential.
 
-## 8. What the service does not do yet
+## 9. What the service does not do yet
 
 - **One owner, one key.** No tenants, no per-application keys, no spend cap across sessions.
-- **Headless only.** Nobody can join a session; that needs the relay (M1).
 - **No templates.** Each request carries its manifest.
 - **No webhooks.** Follow the stream or poll.
 - **Revoking needs the same process.** A session started by `aw run` can be read here but
@@ -271,7 +285,7 @@ Anyone who can read that file can run sessions on the owner's model credential.
 - **A restart forgets running sessions.** If `aw serve` is killed, its sessions' sandboxes
   may be left running and their records stay unfinished, as with a killed `aw run`.
 
-## 9. See it yourself
+## 10. See it yourself
 
 ```sh
 make build image

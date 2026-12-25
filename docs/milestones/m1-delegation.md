@@ -1,6 +1,6 @@
 # M1: Delegation
 
-- **Status:** ⚪ Planned
+- **Status:** 🟡 In progress
 - **Goal:** Someone other than the owner can join a session from their own machine, and
   every manifest policy that M0 records as unenforced is enforced.
 
@@ -8,8 +8,9 @@
 
 - [ ] The owner creates a session and gets a join code; a participant joins from another machine
       (from a browser first, SSH later) and keeps working through a dropped connection or a relay restart
-- [ ] The owner watches the participant's terminal live, read-only
-- [ ] Sessions can be revoked; join tokens are short-lived and single-use
+      (from a browser, through a dropped connection: built 2026-12-25; a restart of `aw serve` still ends its sessions)
+- [x] The owner watches the participant's terminal live, read-only (built 2026-12-25)
+- [x] Sessions can be revoked; join tokens are short-lived and single-use (built 2026-12-25)
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
       2026-10-04; see RFC 0006's implementation status for what is left)
 - [ ] Model allow-list and MCP allow-list are enforced (the model half is done: [RFC 0011](../rfcs/0011-harness-settings.md))
@@ -21,12 +22,12 @@
 | Item | Package | Doc |
 |---|---|---|
 | Control plane as a long-running service; session CRUD API | `internal/controlplane`, `sdk/go` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md), slice 1 ✅ for headless sessions (`aw serve`) |
-| Join tokens, revoke, `session.revoked` | `internal/controlplane` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md); revoke and `session.revoked` ✅ for headless sessions |
-| In-sandbox shim that owns the PTY (`aw-shim`) | `cmd/aw-shim` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
-| Relay: attach protocol, one controller + observers, snapshots, reconnect via resume lease | `internal/relay` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
-| Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 |
+| Join tokens, revoke, `session.revoked` | `internal/controlplane` | [RFC 0004](../rfcs/0004-platform-api-and-sdks.md); ✅ |
+| In-sandbox shim that owns the PTY (`aw-shim`) | `cmd/aw-shim`, `internal/shim` | [RFC 0005](../rfcs/0005-relay-and-joining.md) ✅ |
+| Relay: attach protocol, one controller + observers, snapshots, reconnect via resume lease | `internal/relay` | [RFC 0005](../rfcs/0005-relay-and-joining.md) ✅ |
+| Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 ✅ |
 | Later, after joining from a browser: SSH join with Charm Wish (`ssh join.<host>` + one-time code), terminal + status line | `internal/relay` | RFC 0005; supersedes ADR 0007 for remote sessions |
-| Output filtering (OSC 52 etc.) and asciicast recording | `internal/relay` | RFC 0005 |
+| Output filtering (OSC 52 etc.) and asciicast recording | `internal/relay` | RFC 0005 ✅ |
 | Per-session internal network and edge (model forwarder, allow-list proxy, DNS) | `internal/sandbox`, `internal/edge` | [RFC 0006](../rfcs/0006-sandbox-network-policy.md) |
 | Allow-list syntax and validation (`network.allow`, `max_egress_mb`) | `internal/manifest` | RFC 0006 |
 | Network events (`network.allowed`, `network.blocked`, …) | `internal/edge` | RFC 0006 |

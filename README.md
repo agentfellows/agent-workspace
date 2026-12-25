@@ -213,6 +213,10 @@ The SDKs in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust) do the same from code.
 
 To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls).
 
+## Let someone else use a session
+
+A session can be shared: you send a link, and someone uses the agent from their browser under your budget and rules, while you watch their terminal live. It is off unless the session file has `sharing: {join: true}`. [Sharing a session](docs/sharing-a-session.md) shows how, and how to put the terminal in your own page.
+
 ## When something goes wrong
 
 | You see | What to do |
@@ -229,6 +233,7 @@ To reach it from another machine, serve it over HTTPS with a certificate: `aw se
 
 - [Architecture](docs/architecture.md): the parts, the boundaries and what each trusts
 - [How a headless session works](docs/headless-sessions.md) and [how a sandbox reaches the network](docs/edge.md)
+- [Sharing a session](docs/sharing-a-session.md) with someone in a browser
 - [Pricing](docs/pricing.md): how a reply becomes dollars, and pricing a model yourself
 - [Decisions](docs/decisions/), [RFCs](docs/rfcs/) and [milestones](docs/milestones/)
 
@@ -237,6 +242,7 @@ To reach it from another machine, serve it over HTTPS with a certificate: `aw se
 ```text
 cmd/aw/            the aw command
 cmd/aw-tool/       the command agents use to call their application's tools
+cmd/aw-shim/       holds a shared session's terminal inside its sandbox
 internal/
   manifest/        reads and checks the session file
   session/         a session from start to end
@@ -245,19 +251,21 @@ internal/
   gateway/         the model proxy: key, metering, budget
   upstream/        the model providers aw serve may use
   ledger/          the record of each session
+  relay/           a shared session's pages: who may type, who may watch
+  shim/            the terminal held by aw-shim
   replay/          works out a session's state from its record
   controlplane/    aw serve
   workspace/       workspaces kept between sessions
   tui/             aw watch
 images/            a sandbox image per agent, and the edge's
-sdk/               the Go and Rust SDKs
+sdk/               the Go and Rust SDKs, and the browser terminal
 examples/          session files, and a tool service
 docs/              how it works, decisions, RFCs, milestones
 ```
 
 ## Status
 
-Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; joining a session from elsewhere is [planned](docs/milestones/m1-delegation.md). On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
+Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; stopping `aw serve` ends the sessions it runs. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
 
 ## Contributing
 

@@ -34,9 +34,10 @@ marked **Built** or **Planned**, with its milestone.
 |---|---|
 | Manifest, ledger, gateway, Docker sandbox, `aw watch` TUI | **Built (M0)**, single machine |
 | Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
-| Relay, join tokens, MCP allow-list | Planned (M1) |
+| Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
+| SSH joining, MCP allow-list | Planned (M1) |
 | Timeline and summary data | Planned (M2) |
-| Tenants, a key per application, embed SDK, webhooks, metering | Planned (M3) |
+| Tenants, a key per application, webhooks, metering | Planned (M3) |
 
 ## 2. Trust boundaries
 
@@ -74,7 +75,8 @@ application server ──► POST /v1/sessions { template, participant: "user_48
 ```
 - **Built (M1), in a smaller form:** `POST /v1/sessions {manifest, prompt}` starts a headless session
   ([How the service API works](service-api.md)). On the command line, `aw run` does the same.
-- **Planned (M1/M3):** templates, participants, join tokens and webhooks.
+- **Built (M1):** a session with `sharing.join`, and links to join it from `POST /v1/sessions/{id}/join-tokens`.
+- **Planned (M3):** templates, participant IDs and webhooks.
 - The platform never contacts the participant. The application delivers the join however it likes.
 
 ### 3.3 Join and provision
@@ -95,7 +97,9 @@ control plane:
 ```
 - **Built (M0):** steps 1–7 on one machine, terminal attached locally.
 - **Built (M1):** the sandbox has no route out except its edge ([How the edge works](edge.md)).
-- **Planned (M1):** join tokens, remote terminal via the relay.
+- **Built (M1):** joining from a browser. The sandbox is prepared when the session is created, and the
+  clock starts when the participant joins ([Sharing a session](sharing-a-session.md)).
+- **Planned:** joining over SSH.
 
 ### 3.4 Every model call (the hot path)
 
@@ -121,7 +125,7 @@ agent ──POST /v1/messages (x-api-key: aw-sess-…)──► gateway
 ```text
 Built:         aw watch <id>  ──polls──► the ledger   (timer, budget bars, event feed)
                GET /v1/sessions/{id}/events?follow=1  (server-sent events)
-Planned (M1):  observer ──► relay ──► read-only copy of the participant's terminal
+               observer ──► relay ──► read-only copy of a shared session's terminal
 ```
 
 ### 3.6 Ending

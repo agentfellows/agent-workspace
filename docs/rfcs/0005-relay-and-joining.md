@@ -1,8 +1,8 @@
 # RFC 0005: Relay and joining
 
-- **Status:** Draft · revised 2026-12-25
+- **Status:** Accepted · steps 1 to 4 built on 2026-12-25; what was built differently is under [Implementation status](#implementation-status)
 - **Created:** 2026-09-28
-- **Component:** `internal/relay` (new), `cmd/aw-shim` (new), `sdk/embed` (new)
+- **Component:** `internal/relay`, `internal/shim`, `cmd/aw-shim`, `sdk/embed`, `internal/session`, `internal/controlplane`
 - **Related:** [ADR 0003](../decisions/0003-charm-bubble-tea-for-the-tui.md), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md), [ADR 0009](../decisions/0009-participants-and-joining.md), [RFC 0002](0002-event-ledger.md), [RFC 0004](0004-platform-api-and-sdks.md)
 
 ## Summary
@@ -321,10 +321,9 @@ only as a salted hash, for abuse investigation.
 
 ## Open questions
 
-- **Terminal emulator library:** `charmbracelet/x/vt` fits our Charm stack but is young;
-  `hinshun/vt10x` is older and simpler. Benchmark both on Claude Code's output (heavy
-  redraws) before choosing.
-- Should `prewarm` be the default when a template's setup takes longer than N seconds?
+- **Terminal emulator library**, for SSH only: the browser did not need one (see
+  Implementation status). `charmbracelet/x/vt` fits our Charm stack but is young;
+  `hinshun/vt10x` is older and simpler.
 - **Owner taking control:** when it is built, does the participant get the keyboard back by
   themselves after a time, or only when the owner gives it back?
 - Idle detection: should a session with no input for a long time pause or end early to
@@ -332,5 +331,36 @@ only as a salted hash, for abuse investigation.
 
 ## Implementation status
 
-Not started. Supersedes [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md) for
-remote sessions once implemented; the local `aw run` path keeps its M0 behaviour.
+Steps 1 to 4 were built on 2026-12-25: the shim, joining from a browser, watching, and the
+embedded terminal. [Sharing a session](../sharing-a-session.md) says how to use them. SSH and
+the owner taking control are not built. [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md)
+still describes `aw run`, which is unchanged.
+
+Where the code differs from the design above, the code is right:
+
+| Section | The design | What was built, and why |
+|---|---|---|
+| §2 | The shim is the container's main process | The session starts it with the sandbox's `exec`, after the setup commands, so no sandbox provider had to change |
+| §2 | The relay attaches whenever it likes | The shim starts the agent only once the relay has attached, and refuses a second attach, so the agent cannot take the relay's place on its own terminal |
+| §2 | An agent survives a relay restart | It survives a lost attach, which the relay makes again. It does not survive `aw serve` stopping: the session's gateway, budget and links live in that process. Surviving that needs sessions `aw serve` can pick up again, which is separate work |
+| §4, §5 | `/j/<token>`, then a redirect | `/join/<session>#<token>`. A browser never sends what follows `#`, so the token is in no request line and no proxy's log. The page exchanges it for the cookie |
+| §4 | The lease rotates every 5 minutes | It lasts until the session ends or a newer link is opened |
+| §4 | Attempts are rate-limited | Not for these tokens: 32 random bytes cannot be guessed. The short SSH codes will need it |
+| §6 | Provisioning starts when the participant attaches | It starts when the session is created, which is then `waiting`; the clock starts at the join. `join_by` bounds the wait, and its outcome is `not_joined` |
+| §8 | A terminal emulator makes a snapshot | Whoever connects is replayed up to the last 4 MB of output, with the terminal modes set before it. No emulator is needed, and scrollback comes with it |
+| §9 | `status` carries warnings | The page marks the budget from 80% and the time from 2 minutes left |
+| §10 | Links pass to the participant; titles are shortened | Neither passes to anyone. Of the sequences that carry a string, only those for colours do |
+| §12 | `participant.moved`, `terminal.resized` | `participant.left` with reason `moved`; sizes are in the recording |
+
+**Claude Code's first run.** Started for a person for the first time, Claude Code checks that it
+can reach `api.anthropic.com` itself, and exits when it cannot, as in a sandbox. The session
+now answers its first-run questions beforehand, inside the sandbox. This was found by the
+browser check below. `aw run` with a terminal starts Claude Code the same way, so it is given
+the answers too.
+
+**Checked with:** tests in `internal/relay`, `internal/shim` and `internal/controlplane`; and,
+by hand on 2026-12-25, Chromium against `aw serve` with Docker: joining, typing, watching, a
+refused paste, resizing, a closed tab opened again, a used link, the recording, real Claude
+Code (2.1.346) in another site's page, its attach process killed, a reply from a stand-in
+model provider with its cost shown on the page, and a revoke. Not checked: Firefox, Safari,
+Apple's containers, a real model provider, and use over the internet.
