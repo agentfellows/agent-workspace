@@ -46,8 +46,13 @@ The meter passes bytes through unchanged (streaming is preserved with `FlushInte
   input, cache-write and cache-read tokens and the model. `message_delta.usage` is
   *cumulative*, so later values replace earlier ones.
 - **JSON:** buffers up to 16 MiB and reads `usage` at EOF.
-- It reports exactly once, at EOF or on `Close`. A stream the client abandons halfway still
-  records the tokens seen so far.
+- It reports exactly once, at EOF or on `Close`.
+- **A reply cut off before its count.** The provider counts a reply's output only near its
+  end, so an agent that hung up just before that would have been charged almost nothing.
+  The gateway estimates the output it has no count for, at 3 bytes a token, and marks the
+  event `usage_estimated`. The estimate errs towards charging more. It covers the text, tool
+  arguments and thinking passed on. It does not cover thinking the provider keeps hidden, or
+  a call cut off before the provider's first event.
 
 ### What counts against the budget
 

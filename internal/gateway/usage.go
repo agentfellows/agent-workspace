@@ -34,23 +34,32 @@ func (u Usage) BudgetTokens() int64 {
 // usage extraction.
 const maxBufferedJSON = 16 << 20
 
+// bytesPerToken turns output the provider gave no count for into tokens. Text
+// is about 4 bytes a token in English and fewer in code and other languages,
+// so 3 errs towards charging more: a reply cut off on purpose must not be a
+// way under the budget.
+const bytesPerToken = 3
+
 // meter wraps a response body, passing bytes through untouched while
 // extracting the model and usage. done is called exactly once, at EOF or
-// Close, with whatever was observed (a truncated stream still reports the
-// tokens seen so far).
+// Close, with whatever was observed. The provider counts a reply's output
+// only near its end, so for one cut off before that the output is estimated
+// from what was passed on, and estimated is true.
 type meter struct {
 	rc   io.ReadCloser
 	sse  bool
-	done func(model string, u Usage)
+	done func(model string, u Usage, estimated bool)
 
-	pending []byte       // SSE: bytes of an incomplete line
-	body    bytes.Buffer // JSON: buffered response
-	model   string
-	usage   Usage
-	once    sync.Once
+	pending   []byte       // SSE: bytes of an incomplete line
+	uncounted int64        // SSE: bytes of output since the provider's last count
+	body      bytes.Buffer // JSON: buffered response
+	size      int64        // JSON: bytes passed on, buffered or not
+	model     string
+	usage     Usage
+	once      sync.Once
 }
 
-func newMeter(rc io.ReadCloser, sse bool, done func(string, Usage)) *meter {
+func newMeter(rc io.ReadCloser, sse bool, done func(string, Usage, bool)) *meter {
 	return &meter{rc: rc, sse: sse, done: done}
 }
 
@@ -72,6 +81,7 @@ func (m *meter) Close() error {
 
 func (m *meter) observe(b []byte) {
 	if !m.sse {
+		m.size += int64(len(b))
 		if m.body.Len()+len(b) <= maxBufferedJSON {
 			m.body.Write(b)
 		}
@@ -95,6 +105,12 @@ type sseEvent struct {
 		Usage Usage  `json:"usage"`
 	} `json:"message"`
 	Usage *Usage `json:"usage"`
+	// Delta is a piece of output: text, a tool call's arguments or thinking.
+	Delta struct {
+		Text        string `json:"text"`
+		PartialJSON string `json:"partial_json"`
+		Thinking    string `json:"thinking"`
+	} `json:"delta"`
 }
 
 func (m *meter) sseLine(line []byte) {
@@ -112,11 +128,14 @@ func (m *meter) sseLine(line []byte) {
 			m.model = ev.Message.Model
 			m.usage = ev.Message.Usage
 		}
+	case "content_block_delta":
+		m.uncounted += int64(len(ev.Delta.Text) + len(ev.Delta.PartialJSON) + len(ev.Delta.Thinking))
 	case "message_delta":
 		// message_delta usage is cumulative; take any non-zero field.
 		if u := ev.Usage; u != nil {
 			if u.OutputTokens > 0 {
 				m.usage.OutputTokens = u.OutputTokens
+				m.uncounted = 0 // the count covers everything before it
 			}
 			if u.InputTokens > 0 {
 				m.usage.InputTokens = u.InputTokens
@@ -133,6 +152,7 @@ func (m *meter) sseLine(line []byte) {
 
 func (m *meter) finish() {
 	m.once.Do(func() {
+		uncounted := m.uncounted
 		if !m.sse {
 			var msg struct {
 				Model string `json:"model"`
@@ -140,8 +160,11 @@ func (m *meter) finish() {
 			}
 			if json.Unmarshal(m.body.Bytes(), &msg) == nil {
 				m.model, m.usage = msg.Model, msg.Usage
+			} else {
+				uncounted = m.size // cut off, or too long to buffer
 			}
 		}
-		m.done(m.model, m.usage)
+		m.usage.OutputTokens += (uncounted + bytesPerToken - 1) / bytesPerToken
+		m.done(m.model, m.usage, uncounted > 0)
 	})
 }

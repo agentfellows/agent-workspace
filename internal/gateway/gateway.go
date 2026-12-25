@@ -91,7 +91,10 @@ type Consumed struct {
 	Tokens       int64   `json:"tokens"`
 	CostUSD      float64 `json:"cost_usd"`
 	PriceUnknown bool    `json:"price_unknown,omitempty"`
-	Totals       Totals  `json:"totals"`
+	// UsageEstimated is true when the reply was cut off before the provider
+	// counted its output, so the count is the gateway's estimate.
+	UsageEstimated bool   `json:"usage_estimated,omitempty"`
+	Totals         Totals `json:"totals"`
 }
 
 // Gateway is an http.Handler.
@@ -423,16 +426,16 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		return nil
 	}
 	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
-	resp.Body = newMeter(resp.Body, sse, func(model string, u Usage) {
+	resp.Body = newMeter(resp.Body, sse, func(model string, u Usage, estimated bool) {
 		if model == "" {
 			model = info.model
 		}
-		g.consume(model, u)
+		g.consume(model, u, estimated)
 	})
 	return nil
 }
 
-func (g *Gateway) consume(model string, u Usage) {
+func (g *Gateway) consume(model string, u Usage, estimated bool) {
 	cost, known := g.cfg.Prices.Cost(model, u)
 	tokens := u.BudgetTokens()
 
@@ -450,7 +453,7 @@ func (g *Gateway) consume(model string, u Usage) {
 	g.mu.Unlock()
 
 	g.record(ledger.BudgetConsumed, Consumed{
-		Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, Totals: totals,
+		Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, UsageEstimated: estimated, Totals: totals,
 	})
 	if newlyExhausted {
 		g.record(ledger.BudgetExhausted, totals)
