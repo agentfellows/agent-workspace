@@ -496,6 +496,11 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			return fail(fmt.Errorf("setup %q: %w", c, err))
 		}
 	}
+	if !headless && harness == "claude-code" && inst.Enforced().FilesystemIsolation {
+		if err := inst.Run(ctx, claudeFirstRun, o.Log); err != nil {
+			return fail(fmt.Errorf("answering Claude Code's first-run questions: %w", err))
+		}
+	}
 	emit(ledger.SandboxReady, map[string]string{"gateway_url": inst.GatewayURL()})
 
 	// The gateway listens for the whole session. Each turn has its own, with
