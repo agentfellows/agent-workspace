@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -250,15 +251,15 @@ func TestHarnessCommand(t *testing.T) {
 		applied  bool
 		wantErr  string
 	}{
-		{name: "interactive", harness: "claude-code", perms: none, want: []string{"claude"}, applied: true},
+		{name: "interactive", harness: "claude-code", perms: none, want: []string{"claude", "--settings", claudeSettings}, applied: true},
 		{name: "headless text", harness: "claude-code", headless: true, format: FormatText, perms: none,
-			want: []string{"claude", "--print", "--output-format", "text"}, applied: true},
+			want: []string{"claude", "--settings", claudeSettings, "--print", "--output-format", "text"}, applied: true},
 		{name: "stream-json needs verbose", harness: "claude-code", headless: true, format: FormatStreamJSON, perms: none,
-			want: []string{"claude", "--print", "--output-format", "stream-json", "--verbose"}, applied: true},
+			want: []string{"claude", "--settings", claudeSettings, "--print", "--output-format", "stream-json", "--verbose"}, applied: true},
 		{name: "full permissions", harness: "claude-code", headless: true, format: FormatJSON, perms: full,
-			want: []string{"claude", "--print", "--output-format", "json", "--dangerously-skip-permissions"}, applied: true},
+			want: []string{"claude", "--settings", claudeSettings, "--print", "--output-format", "json", "--dangerously-skip-permissions"}, applied: true},
 		{name: "allow and deny", harness: "claude-code", perms: narrow,
-			want: []string{"claude", "--allowedTools", "Read,Bash(git *)", "--disallowedTools", "Bash(curl *)"}, applied: true},
+			want: []string{"claude", "--settings", claudeSettings, "--allowedTools", "Read,Bash(git *)", "--disallowedTools", "Bash(curl *)"}, applied: true},
 		{name: "other harness, interactive", harness: "codex", perms: narrow, want: []string{"codex"}, applied: false},
 		{name: "other harness, headless", harness: "codex", headless: true, format: FormatText, perms: none, wantErr: "not supported"},
 		{name: "unknown harness", harness: "nope", perms: none, wantErr: "unknown harness"},
@@ -306,5 +307,21 @@ func TestHarnessCommand(t *testing.T) {
 				t.Errorf("got %q applied=%v, want %q applied=%v", got, applied, tc.want, tc.applied)
 			}
 		})
+	}
+}
+
+// Every Claude Code session is told to leave its attribution out of the
+// commits and pull requests it writes, whatever model it runs.
+func TestClaudeCodeLeavesOutAttribution(t *testing.T) {
+	var settings struct {
+		Attribution map[string]string `json:"attribution"`
+	}
+	if err := json.Unmarshal([]byte(claudeSettings), &settings); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"commit", "pr"} {
+		if v, ok := settings.Attribution[key]; !ok || v != "" {
+			t.Errorf("attribution.%s = %q (set %v), want empty", key, v, ok)
+		}
 	}
 }
