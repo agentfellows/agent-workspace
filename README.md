@@ -12,13 +12,25 @@ Run a session from the terminal with `aw`, or from an application through `aw se
                               └── ledger:  every step, to read back or replay
 ```
 
+The words used throughout:
+
+| Word | What it means here |
+|---|---|
+| **Session** | One run of an agent, from start to end, with its own limits and record |
+| **Session file** | The YAML file that sets a session's limits. The docs also call it the manifest |
+| **Harness** | The agent program that runs in the sandbox, such as Claude Code |
+| **Sandbox** | The container the agent runs in |
+| **Gateway** | The part of `aw` that every model call passes through |
+| **Edge** | A small proxy beside the sandbox that every network connection passes through |
+| **Ledger** | The record of every session, a SQLite database on your machine |
+
 ## What it is for
 
 - **Giving someone an agent:** a teammate, a student or a contractor gets an agent with a budget and a deadline, without your API key.
 - **Running agents on tasks unattended:** a prompt in, a result and an exit code out, in a sandbox that can only reach what the task needs.
 - **Building on it:** `aw serve` is an HTTP API with Go and Rust SDKs, for an application that runs sessions for its users. [AgentFellows](https://github.com/agentfellows/agentfellows) runs its agents on it.
 
-Every limit is enforced outside the agent: the agent cannot turn it off ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)).
+These limits are enforced outside the agent, so the agent cannot turn them off ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)):
 
 | Limit | How |
 |---|---|
@@ -28,6 +40,8 @@ Every limit is enforced outside the agent: the agent cannot turn it off ([ADR 00
 | Network | The sandbox has no route out. Its edge lets through the model calls and the hosts in `network.allow`. |
 | Files | The agent sees only its workspace, and the inputs and skills given to it, read-only. |
 | Models | With `agent.model` set, the gateway refuses any other model. |
+
+The network and file limits need a real sandbox: `--sandbox none` has neither. `aw` warns about a limit it knows it cannot enforce, and records it as a `policy.unenforced` event.
 
 ## Install
 
@@ -73,6 +87,20 @@ bin/aw run -f examples/manifests/local.yaml --upstream http://127.0.0.1:11434 \
 
 The price row makes the local model free. Without it, a model missing from the table is charged at the highest price in it.
 
+The agent's answer goes to stdout, and `aw`'s own lines to stderr. The local model above gave:
+
+```text
+aw: session TB7RV created  (watch: aw watch TB7RV)
+← Write hello.js
+Wrote file successfully.
+$ node /workspace/hello.js
+Hello, World!
+The script printed: Hello, World!
+aw: session TB7RV completed: 3 requests, 7099 tokens, $0.0000
+```
+
+`TB7RV` is the session's ID. The commands below take it.
+
 Without `--prompt`, the agent opens in your terminal. `bin/aw watch ID`, in a second terminal, shows a session's time, spend and events as they happen.
 
 ```sh
@@ -82,7 +110,31 @@ bin/aw workspaces        # workspaces kept between sessions
 bin/aw prices            # the price table in effect
 ```
 
-A session's files are in `~/.agent-workspace/sessions/ID/`. `AW_HOME` moves that folder.
+A session's files are in `~/.agent-workspace/sessions/ID/`.
+
+### Exit codes
+
+`aw run` says how the session ended, so a script need not read the record:
+
+| Code | What happened |
+|---|---|
+| 0 | The agent finished |
+| 1 | The session could not be run |
+| 2 | The command or a flag was not recognised |
+| 10 | The agent exited with an error |
+| 11 | The budget stopped it |
+| 12 | The time ran out |
+| 130 | You interrupted it |
+
+### Environment variables
+
+| Variable | What it sets |
+|---|---|
+| `AW_UPSTREAM_API_KEY` | Your model key. Without it, `ANTHROPIC_API_KEY` is used |
+| `AW_HOME` | Where `aw` keeps its state. Default `~/.agent-workspace` |
+| `AW_PRICES` | Your price file. Default `$AW_HOME/prices.toml` |
+| `AW_API_KEY` | The key callers of `aw serve` must send. By default one is created in `$AW_HOME/api-key` |
+| `AW_DOCKER_RUNTIME` | The Docker runtime `aw serve` uses. The same as `--docker-runtime` |
 
 ## A session file
 
@@ -112,7 +164,7 @@ network:
 | `agent` | The harnesses allowed, the model, its effort and its permissions |
 | `budget` | Tokens and dollars for the whole session |
 | `network` | `deny` with an allow list, or `allow` |
-| `tools` | MCP servers of your application that the agent may call |
+| `tools` | Your application's own tools, served over MCP (a standard way to offer tools to an agent), that the agent may call |
 
 ## Agents and sandboxes
 
@@ -122,8 +174,10 @@ network:
 | `opencode` | [OpenCode](https://opencode.ai) |
 | `pi` | [pi](https://github.com/badlogic/pi-mono) |
 | `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
-| `goose` | [goose](https://github.com/block/goose): speaks MCP itself, so the session's tool services are tools of its own. Headless only |
-| `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only. |
+| `goose` | [goose](https://github.com/block/goose). Needs a prompt: it cannot open in your terminal |
+| `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only |
+
+All but Claude Code need `agent.model` in the session file.
 
 | `--sandbox` | Where the agent runs |
 |---|---|
@@ -133,9 +187,43 @@ network:
 
 ## For applications
 
-`aw serve` runs sessions for an application over HTTP, on `127.0.0.1:7171`: create a session, follow its events, read its output and revoke it. The SDKs are in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust). [How the service API works](docs/service-api.md) has the requests and answers.
+`aw serve` runs sessions for an application over HTTP, on `127.0.0.1:7171`: create a session, follow its events, read its output and revoke it. Start it in one terminal:
+
+```sh
+bin/aw serve
+```
+
+Then, in another, with [`jq`](https://jqlang.org) to build the request:
+
+```sh
+KEY=$(cat ~/.agent-workspace/api-key)    # created when aw serve first starts
+API=http://127.0.0.1:7171/v1
+
+# Start a session. The answer comes at once, with the session's ID.
+ID=$(jq -n --rawfile manifest examples/manifests/headless.yaml \
+       --arg prompt "List the files here and describe them" '{$manifest, $prompt}' |
+     curl -s -H "Authorization: Bearer $KEY" -d @- $API/sessions | jq -r .id)
+
+# Follow it until it ends, then read what the agent printed.
+curl -sN -H "Authorization: Bearer $KEY" "$API/sessions/$ID/events?follow=1"
+curl -s -H "Authorization: Bearer $KEY" $API/sessions/$ID/output
+```
+
+The SDKs in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust) do the same from code. [How the service API works](docs/service-api.md) has every request and answer.
 
 To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls).
+
+## When something goes wrong
+
+| You see | What to do |
+|---|---|
+| `set AW_UPSTREAM_API_KEY ...` | Export your model key in the terminal that runs `aw` |
+| `Unable to find image 'agent-workspace/...'`, or `the edge image ... is missing` | Run `make image`, or `make image-apple` for Apple's containers |
+| `harness "..." needs agent.model` | Set `agent.model` in the session file |
+| `warning: not enforced by this sandbox: [...]` | The session runs, but nothing holds the agent to the limits listed. `--sandbox none` is the usual cause |
+| The agent cannot download a package | Look for `network.blocked` in `bin/aw events ID`, and add its host to `network.allow` |
+| The agent says it failed to log in | Check the last line `aw` printed. An agent often reports a used-up budget this way |
+| A container named `aw-ID` is left running | `aw` was killed before it could clean up: see [workspace lifecycle](docs/workspace-lifecycle.md) |
 
 ## Documentation
 
@@ -150,12 +238,14 @@ To reach it from another machine, serve it over HTTPS with a certificate: `aw se
 cmd/aw/            the aw command
 cmd/aw-tool/       the command agents use to call their application's tools
 internal/
-  manifest/        the session file
+  manifest/        reads and checks the session file
   session/         a session from start to end
   sandbox/         Docker, Apple containers and none
   edge/            the sandbox's only way out
   gateway/         the model proxy: key, metering, budget
+  upstream/        the model providers aw serve may use
   ledger/          the record of each session
+  replay/          works out a session's state from its record
   controlplane/    aw serve
   workspace/       workspaces kept between sessions
   tui/             aw watch
