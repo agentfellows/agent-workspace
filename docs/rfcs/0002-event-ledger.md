@@ -76,6 +76,9 @@ type Writer interface {
 It must be safe for concurrent use and assign `seq` under the same lock as the write.
 Appends are durable before returning.
 
+A session whose event cannot be written, on a full disk for example, is stopped and ends with
+outcome `error`: an agent must not go on acting with no record of it.
+
 ### Reader contract
 
 `Events(sessionID, afterSeq) → events` returns a session's events with a greater `seq`, in
