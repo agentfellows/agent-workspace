@@ -477,7 +477,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		return fail(fmt.Errorf("harness %q acts without asking, so it needs a sandbox that isolates the filesystem; %q does not",
 			harness, o.Sandbox.Name()))
 	}
-	reportUnenforced(m, inst.Enforced(), permsApplied, emit, o.Log)
+	reportUnenforced(m, harness, inst.Enforced(), permsApplied, emit, o.Log)
 
 	for _, c := range m.Workspace.Setup {
 		logf(o.Log, "setup: %s", c)
@@ -876,31 +876,6 @@ func git(ctx context.Context, log io.Writer, args ...string) error {
 		return fmt.Errorf("git %v: %w", args, err)
 	}
 	return nil
-}
-
-// reportUnenforced records every manifest policy the chosen sandbox cannot
-// enforce, so the gap is visible in the ledger rather than silent.
-func reportUnenforced(m *manifest.Manifest, e sandbox.Enforcement, permsApplied bool, emit func(string, any), log io.Writer) {
-	var gaps []string
-	if !e.FilesystemIsolation {
-		gaps = append(gaps, "filesystem")
-	}
-	if m.Network.Egress == "deny" && !e.NetworkEgressDeny {
-		gaps = append(gaps, "network.egress")
-	}
-	// No sandbox enforces tools.mcp.allow (RFC 0013), so it is always a gap.
-	if len(m.Tools.MCP.Allow) > 0 {
-		gaps = append(gaps, "tools.mcp")
-	}
-	if m.Agent.Permissions.IsSet() && !permsApplied {
-		gaps = append(gaps, "agent.permissions")
-	}
-	for _, g := range gaps {
-		emit(ledger.PolicyUnenforced, map[string]string{"policy": g})
-	}
-	if len(gaps) > 0 {
-		logf(log, "warning: not enforced by this sandbox: %v", gaps)
-	}
 }
 
 // SessionTokenEnv holds the session token as ANTHROPIC_API_KEY does.
