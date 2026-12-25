@@ -33,6 +33,10 @@ RUN chmod 755 /usr/local/bin/aw-kodelet
 COPY shared/aw-tool /usr/local/bin/aw-tool
 RUN chmod 755 /usr/local/bin/aw-tool
 
+# aw-shim holds the terminal of a shared session (RFC 0005).
+COPY shared/aw-shim /usr/local/bin/aw-shim
+RUN chmod 755 /usr/local/bin/aw-shim
+
 # The checked shell, the one extension allowed when a session checks its
 # commands (RFC 0028).
 COPY kodelet/extensions /usr/local/lib/agent-workspace/kodelet-extensions

@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: make aw-tool
+      - run: make aw-tool aw-shim
       - run: docker build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
       - name: goose's tools at each level
         env:
@@ -117,7 +117,7 @@ jobs:
       - run: sudo systemctl restart docker && docker info --format '{{json .Runtimes}}'
       - name: The edge and the pi image
         run: |
-          make edge-image aw-tool
+          make edge-image aw-tool aw-shim
           docker build -q -t agent-workspace/pi:latest -f images/pi/Dockerfile images
       - name: Measure
         env:
@@ -126,6 +126,17 @@ jobs:
         run: |
           go test ./internal/sandbox -run TestCompareProviders -v -timeout 50m | tee "$RUNNER_TEMP/bench.txt"
           { echo "## Sandbox runtimes, measured"; echo; sed -n '/rounds, image/,/^--- /p' "$RUNNER_TEMP/bench.txt" | sed 's/^ *bench_test.go:[0-9]*: //' | grep -v '^--- '; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The shared session's page: what is committed is what the TypeScript gives.
+  embed:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: make embed
+      - run: git diff --exit-code internal/relay/web
 
   vulnerabilities:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
