@@ -541,13 +541,17 @@ func (g *Gateway) serveTool(w http.ResponseWriter, r *http.Request, name, rest s
 			writeError(w, http.StatusBadGateway, "api_error", "agent-workspace gateway: tool service "+name+": "+err.Error())
 		},
 	}
+	// Deferred: the proxy panics when the agent hangs up before the answer
+	// ends, and that call is recorded too.
+	defer func() {
+		var bytesOut int64
+		if out != nil {
+			bytesOut = out.n
+		}
+		g.record(ledger.ToolRequest, map[string]any{"service": name, "method": r.Method, "path": rest,
+			"status": status, "bytes_in": in.n, "bytes_out": bytesOut})
+	}()
 	rp.ServeHTTP(w, r)
-	var bytesOut int64
-	if out != nil {
-		bytesOut = out.n
-	}
-	g.record(ledger.ToolRequest, map[string]any{"service": name, "method": r.Method, "path": rest,
-		"status": status, "bytes_in": in.n, "bytes_out": bytesOut})
 }
 
 // countingReader counts what passes through it.

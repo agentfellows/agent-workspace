@@ -113,3 +113,39 @@ func TestTheProviderIsSentStableTools(t *testing.T) {
 		t.Errorf("model.request = %v", ev)
 	}
 }
+
+// A tool call is recorded even when the agent hangs up before its answer
+// ends, or it could call tools and leave no trace.
+func TestAToolCallCutOffIsRecorded(t *testing.T) {
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body) // or this server never sees the client leave
+		io.WriteString(w, "started")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer svc.Close()
+	u, _ := url.Parse(svc.URL)
+	led := &memLedger{}
+	g := New(Config{Upstream: u, SessionToken: "aw-session", Ledger: led, ToolServices: []ToolService{{Name: "desk", URL: u}}})
+	served := make(chan struct{})
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(served) // deferred: the proxy panics when its client hangs up
+		g.ServeHTTP(w, r)
+	}))
+	defer gw.Close()
+
+	req, _ := http.NewRequest("POST", gw.URL+"/tools/desk/mcp", strings.NewReader(`{}`))
+	req.Header.Set("x-api-key", "aw-session")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(resp.Body, make([]byte, 7)); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	<-served
+	if !contains(led.types(), ledger.ToolRequest) {
+		t.Errorf("the call was not recorded: %v", led.types())
+	}
+}
