@@ -283,12 +283,20 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		defer st.Close()
 		store = st
 	}
-	led, err := store.Session(id)
+	writer, err := store.Session(id)
 	if err != nil {
 		return res, err
 	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	led := &recorder{Writer: writer, stop: stop}
+	// The recorder keeps the error and stops the session, so no caller of
+	// emit has to check one.
 	emit := func(typ string, data any) { _, _ = led.Append(source, typ, data) }
 	fail := func(err error) (Result, error) {
+		if rerr := led.Err(); rerr != nil {
+			err = rerr // why the session stopped, not the cancelled step it stopped in
+		}
 		if errors.Is(context.Cause(ctx), ErrRevoked) { // revoked while being set up
 			res.Outcome = OutcomeRevoked
 			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
@@ -307,6 +315,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: harness, Sandbox: sandboxName, SandboxRuntime: sandboxRuntime, Mode: mode,
 		Workspace: m.Workspace.Name, Upstream: o.UpstreamName,
 	})
+	if err := led.Err(); err != nil {
+		return fail(err)
+	}
 	logf(o.Log, "session %s created  (watch: aw watch %s)", id, id)
 
 	// A named workspace outlives the session and is held exclusively while it
@@ -530,11 +541,20 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			_ = srv.Shutdown(sctx)
 			scancel()
 		}
+		if rerr := led.Err(); rerr != nil {
+			ended.Outcome, ended.Error, ended.Reason = OutcomeError, rerr.Error(), ""
+		}
 		res.Outcome = ended.Outcome
 		if ended.Outcome == OutcomeRevoked {
 			emit(ledger.SessionRevoked, map[string]string{"by": "owner"})
 		}
 		emit(ledger.SessionEnded, ended)
+		// The last events may be the ones that failed: a session whose record
+		// is not whole is never reported as completed.
+		if rerr := led.Err(); rerr != nil {
+			res.Outcome = OutcomeError
+			return res, rerr
+		}
 		logf(o.Log, "session %s %s: %d requests, %d tokens, $%.4f", id, res.Outcome, res.Totals.Requests, res.Totals.Tokens, res.Totals.CostUSD)
 		if ended.Outcome == OutcomeError && err != nil {
 			return res, err
@@ -637,8 +657,13 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		totals := gw.Totals()
 		sessionTotals = addTotals(sessionTotals, totals)
 		res.ExitCode, res.Totals = code, sessionTotals
+		if rerr := led.Err(); rerr != nil {
+			execErr = rerr // the harness was stopped because of it
+		}
 		var outcome Outcome
 		switch {
+		case led.Err() != nil:
+			outcome = OutcomeError
 		case errors.Is(hctx.Err(), context.DeadlineExceeded):
 			outcome = OutcomeExpired
 		case errors.Is(context.Cause(ctx), ErrRevoked):
