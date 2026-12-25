@@ -1,0 +1,14 @@
+{
+  "name": "@agentfellows/aw-terminal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A shared Agent Workspace session's terminal, for a web page",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
