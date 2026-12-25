@@ -8,7 +8,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0002](0002-event-ledger.md) | Event ledger | `internal/ledger` | Accepted · implemented for M0 |
 | [0003](0003-model-gateway.md) | Model gateway | `internal/gateway` | Accepted · partially implemented (M0) |
 | [0004](0004-platform-api-and-sdks.md) | Platform API, tenants and SDKs | `internal/controlplane`, `sdk/` | Draft · slice 1 implemented |
-| [0005](0005-relay-and-joining.md) | Relay and joining | `internal/relay`, `cmd/aw-shim`, `sdk/embed` | Draft |
+| [0005](0005-relay-and-joining.md) | Relay and joining: optional sharing of a session, off by default, from a browser first | `internal/relay`, `cmd/aw-shim`, `sdk/embed` | Draft · revised 2026-12-25 |
 | [0006](0006-sandbox-network-policy.md) | Sandbox network policy | `internal/sandbox`, `internal/edge` | Accepted · partially implemented |
 | [0008](0008-headless-sessions.md) | Headless sessions | `internal/session`, `internal/manifest`, `cmd/aw` | Accepted · implemented for the local core |
 | [0009](0009-persistent-workspaces.md) | Persistent workspaces | `internal/workspace`, `internal/session` | Accepted · implemented for the local core |

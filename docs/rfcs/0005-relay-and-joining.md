@@ -1,6 +1,6 @@
 # RFC 0005: Relay and joining
 
-- **Status:** Draft
+- **Status:** Draft · revised 2026-12-25
 - **Created:** 2026-09-28
 - **Component:** `internal/relay` (new), `cmd/aw-shim` (new), `sdk/embed` (new)
 - **Related:** [ADR 0003](../decisions/0003-charm-bubble-tea-for-the-tui.md), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md), [ADR 0009](../decisions/0009-participants-and-joining.md), [RFC 0002](0002-event-ledger.md), [RFC 0004](0004-platform-api-and-sdks.md)
@@ -8,11 +8,30 @@
 ## Summary
 
 The relay connects people to the agent's terminal inside a sandbox. One participant
-controls the terminal; any number of observers watch it read-only. Participants join in
-three ways (an embedded terminal in the application's page, a hosted join link, or SSH with
-a one-time code), all backed by the same session stream. The terminal is owned by a small
-shim inside the sandbox, so the agent keeps running through dropped connections and relay
-restarts.
+controls the terminal; any number of observers watch it read-only. Participants join from a
+browser, through a link or a terminal embedded in the application's page. The terminal is
+owned by a small shim inside the sandbox, so the agent keeps running through dropped
+connections and relay restarts.
+
+Sharing is optional. A session is private unless its owner turns sharing on, and nothing
+changes for sessions that are not shared. The relay is part of `aw serve`, so whoever runs
+Agent Workspace hosts it: no service of the project's own is involved.
+
+## What is built first
+
+Decided on 2026-12-25 by the maintainer. The rest of this RFC describes the whole design;
+this table says which parts come first.
+
+| Step | What it gives |
+|---|---|
+| 1. The shim (§2) | The agent keeps running when nobody is connected |
+| 2. Joining from a browser (§5) | A single-use link; one participant types, and can reconnect |
+| 3. Watching (§3) | The owner sees the same terminal live, read-only |
+| 4. The embedded terminal (§5) | The same terminal inside an application's own page |
+| Later, if needed | SSH; the owner taking control of the keyboard for a while |
+
+Not planned: several people sharing or passing the keyboard, and an agent for each person
+in one session.
 
 ## Motivation
 
@@ -46,6 +65,27 @@ Delegation (M1) needs:
 | **embed SDK** | In the application's web page | xterm.js terminal plus status bar, speaking the relay's WebSocket protocol |
 | **hosted join page** | Served by the relay | The embed SDK on a minimal page, for applications that send a link instead of embedding |
 | **SSH front end** | In the relay, built on Charm Wish | Same session stream over SSH; renders the terminal plus a status line |
+
+### Turning sharing on
+
+A session file asks for it. Left out, it is off:
+
+```yaml
+sharing:
+  join: true          # a participant may join from a browser. Default false
+  paste: true         # the participant may paste text in. Default true
+  show_observers: true   # the participant is told when someone is watching. Default true
+```
+
+- **Off:** the service gives out no join or observer tokens for the session (`409 conflict`),
+  and starts no relay for it.
+- **`paste: false` discourages pasting; it does not prevent it.** The page refuses the paste
+  and says why. Text can still be typed in, and someone technical can get around the page.
+  The relay cannot tell pasted keys from typed ones with certainty. So the setting is
+  recorded as `policy.unenforced`, as every rule is that nothing outside the participant's
+  control enforces ([ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)).
+- **`show_observers: false`** hides that someone is watching. An application that sets it is
+  responsible for telling its participants in another way.
 
 ### 2. The shim owns the terminal
 
@@ -84,6 +124,9 @@ stays available for local use.
   two keyboards typing into one agent.
 - **Observers can never send input.** The relay drops observer input server-side; the
   client-side read-only flag is only a convenience.
+- **The participant sees when someone is watching,** unless `sharing.show_observers` is
+  false. The page shows that there are observers, not who they are: the platform does not
+  know names (ADR 0009).
 - **Terminal size follows the controller.** Observers receive the controller's size and
   scale or letterbox to fit. SSH observers with smaller windows see a clipped view.
 
@@ -106,9 +149,13 @@ stays available for local use.
   fresh join token only when the participant actually starts. The platform never contacts
   participants ([ADR 0009](../decisions/0009-participants-and-joining.md)).
 
-### 5. Joining, three ways
+### 5. Joining
 
-**Embedded terminal (default).** The application's server creates a join token and passes
+The hosted link and the embedded terminal come first. Both draw the terminal with
+[xterm.js](https://xtermjs.org), and their page is written in TypeScript; everything on the
+server and in the sandbox is Go. SSH is later work.
+
+**Embedded terminal.** The application's server creates a join token and passes
 it to its page:
 
 ```html
@@ -125,7 +172,7 @@ component. On first load the page swaps the token in the URL for a resume lease 
 `HttpOnly` cookie and redirects to `/s/<session>`, so reloading or sharing the address bar
 doesn't reuse the token.
 
-**SSH.** `ssh join.<host>`. Any SSH key is accepted; the code is the credential. The relay
+**SSH (later).** `ssh join.<host>`. Any SSH key is accepted; the code is the credential. The relay
 prompts for the code, then serves a Bubble Tea program: the agent's screen (rendered through
 a terminal emulator) above a one-line status bar. On first attach, the relay binds the
 session to that SSH public key, so the participant can reconnect with the same key without
@@ -233,6 +280,14 @@ only as a salted hash, for abuse investigation.
 - One relay process per sandbox host, in the same binary as the control plane for M1
   (`aw serve`). It listens on HTTPS (WebSocket and hosted page) and SSH.
 - TLS is required for any non-localhost listener.
+- **The participant's browser must be able to reach `aw serve`.** The sandbox never accepts
+  connections from outside; the relay is the only way in.
+
+  | Where `aw serve` runs | Who can join |
+  |---|---|
+  | A server with a public address and a certificate | Anyone with the link |
+  | The owner's machine, with a certificate ([RFC 0025](0025-serving-over-tls.md)) | People on the same network |
+  | The owner's machine, behind a home or office router | People on other networks only through a VPN or tunnel the owner sets up |
 - Multi-host later: a front door routes `/v1/attach` and SSH connections to the relay on the
   host that owns the session (by session ID). The protocol above doesn't change.
 
@@ -247,8 +302,12 @@ only as a salted hash, for abuse investigation.
   end up replacing most of them.
 - **WebRTC.** Lower latency peer-to-peer, but needs signalling and TURN infrastructure, and
   gains little for text terminals.
-- **Browser only, no SSH.** Loses terminal-native users and makes the M0-style TUI
-  experience impossible remotely.
+- **Browser only, no SSH ever.** Loses terminal-native users. SSH is kept in the design but
+  comes later, because a browser needs nothing installed.
+- **Several people typing.** Two people typing at once would mix their letters on one input
+  line, and the record could not say who asked for what.
+- **A relay hosted by the project.** Owners would have to trust a third party with their
+  terminals, and the project would have a service to run.
 
 ## Security considerations
 
@@ -265,11 +324,9 @@ only as a salted hash, for abuse investigation.
 - **Terminal emulator library:** `charmbracelet/x/vt` fits our Charm stack but is young;
   `hinshun/vt10x` is older and simpler. Benchmark both on Claude Code's output (heavy
   redraws) before choosing.
-- Should the participant be able to see who is observing? Transparency argues yes; some
-  applications (assessments) may prefer not to add pressure. Make it a template setting?
 - Should `prewarm` be the default when a template's setup takes longer than N seconds?
-- Copy and paste from the participant's own clipboard into the terminal: always allowed, or
-  a template setting for applications that don't want outside text pasted in?
+- **Owner taking control:** when it is built, does the participant get the keyboard back by
+  themselves after a time, or only when the owner gives it back?
 - Idle detection: should a session with no input for a long time pause or end early to
   save cost?
 
