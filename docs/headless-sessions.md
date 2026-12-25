@@ -1,6 +1,6 @@
 # How a headless session works
 
-Status: living document · Last updated: 2026-10-04
+Status: living document · Last updated: 2026-12-25
 Related: [RFC 0008](rfcs/0008-headless-sessions.md) (the design), [ADR 0007](decisions/0007-harness-owns-the-terminal-in-m0.md) (interactive sessions), [RFC 0003](rfcs/0003-model-gateway.md) (the gateway), [How the edge works](edge.md)
 
 A picture-first explanation of a session with nobody at a terminal: a prompt goes in, the
@@ -215,8 +215,6 @@ model really answered.
 - **A model call cut off before its reply starts is not metered.** Its tokens are missing from
   the totals. One cut off later is charged by estimate
   ([RFC 0003](rfcs/0003-model-gateway.md)).
-- **No API yet.** The result comes back as files and an exit code. Driving sessions from
-  another program over an API is RFC 0004.
 - **A killed `aw` leaves the sandbox running** with the workspace mounted. See
   [Workspace lifecycle](workspace-lifecycle.md) for how to clean it up.
 - **The clock pauses while the machine sleeps.** Go measures the session's deadline on a

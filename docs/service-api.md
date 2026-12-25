@@ -1,6 +1,6 @@
 # How the service API works
 
-Status: living document · Last updated: 2026-10-04
+Status: living document · Last updated: 2026-12-25
 Related: [RFC 0004](rfcs/0004-platform-api-and-sdks.md) (slice 1 is what is built), [How a headless session works](headless-sessions.md), [ADR 0012](decisions/0012-sqlite-store.md) (the store), [ADR 0008](decisions/0008-standalone-open-source-platform.md)
 
 A picture-first explanation of `aw serve`: how an application, instead of a person at a
@@ -263,7 +263,6 @@ Anyone who can read that file can run sessions on the owner's model credential.
 ## 8. What the service does not do yet
 
 - **One owner, one key.** No tenants, no per-application keys, no spend cap across sessions.
-- **Loopback only.** No TLS, so no remote callers.
 - **Headless only.** Nobody can join a session; that needs the relay (M1).
 - **No templates.** Each request carries its manifest.
 - **No webhooks.** Follow the stream or poll.

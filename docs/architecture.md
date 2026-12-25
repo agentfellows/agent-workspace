@@ -1,12 +1,12 @@
 # Architecture
 
-Status: living document · Last updated: 2026-09-26 (milestone 0)
+Status: living document · Last updated: 2026-12-25
 
 ## 1. What we're building
 
 Agent Workspace is open-source infrastructure for **delegated agent sessions**: an *owner*
 provisions an ephemeral, budgeted, policy-bound workspace with an AI coding-agent *harness*
-(Claude Code, Codex, OpenCode, …) and hands it to a *participant*. The owner watches live,
+(Claude Code, OpenCode, goose, …) and hands it to a *participant*. The owner watches live,
 replays afterwards, and the session expires or is revoked.
 
 Applications (an assessment tool, a training platform, a contractor-access portal) are
@@ -23,6 +23,8 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
 | **Harness** | The agent program the participant drives (e.g. `claude`). Treated as **untrusted**. |
 | **Manifest** | Declarative description of one session ([RFC 0001](rfcs/0001-session-manifest.md)). |
 | **Ledger** | Append-only event log per session ([RFC 0002](rfcs/0002-event-ledger.md)). |
+| **Gateway** | The proxy every model call passes through. It holds the owner's key, counts usage, and refuses calls over a limit ([RFC 0003](rfcs/0003-model-gateway.md)). |
+| **Edge** | The proxy every other connection from the sandbox passes through. It lets through only the hosts the manifest allows ([RFC 0006](rfcs/0006-sandbox-network-policy.md)). |
 | **Session token** | Random per-session secret the harness presents to the gateway instead of an API key. |
 
 ## 2. Components
@@ -128,14 +130,15 @@ The design assumes **the harness is hostile**. It may be prompt-injected, miscon
 driven by a participant trying to exceed the rules. See
 [ADR 0004](decisions/0004-enforce-boundaries-outside-the-harness.md).
 
-| Asset | Protection | M0 status |
+| Asset | Protection | Status |
 |---|---|---|
 | Owner's model credential | Lives only in the gateway process; harness gets a session token that only the gateway accepts | ✅ enforced |
 | Spend | Gateway meters every `/v1/messages` response and rejects new requests once a budget is hit | ✅ enforced (in-flight requests may overshoot) |
 | Time | Gateway rejects after `expires_at`; control plane destroys sandbox | ✅ enforced |
-| Host filesystem | Container sees only `/workspace` | ✅ docker · ❌ `--sandbox=none` |
-| Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker · ❌ `--sandbox=none` |
-| Model choice / MCP servers | Gateway request policy | ❌ M1 (recorded as `policy.unenforced`) |
+| Host filesystem | Container sees only `/workspace`, and the session's inputs and skills, read-only | ✅ docker, apple · ❌ `--sandbox=none` |
+| Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker, apple · ❌ `--sandbox=none` |
+| Model choice | With `agent.model` set, the gateway refuses any other model ([RFC 0011](rfcs/0011-harness-settings.md)) | ✅ enforced |
+| MCP servers (`tools.mcp.allow`) | None yet | ❌ M1 (recorded as `policy.unenforced`) |
 | Integrity of evidence | Ledger written only by trusted components, never by the harness | ✅ by construction |
 
 Every gap is written to the ledger as `policy.unenforced`, so a session's evidence always
@@ -156,7 +159,7 @@ from it; nothing keeps a second copy of state.
 
 ## 6. Evolution
 
-| Concern | M0 (now) | Later |
+| Concern | Now | Later |
 |---|---|---|
 | Control plane | In-process in `aw run`, or the `aw serve` service for headless sessions ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1), over HTTPS with a certificate ([RFC 0025](rfcs/0025-serving-over-tls.md)) | Tenants and joining (M1 to M3) |
 | Participant access | Owner's own terminal | Join token: embedded terminal, hosted link, or SSH via Charm Wish (M1, [ADR 0009](decisions/0009-participants-and-joining.md)) |
