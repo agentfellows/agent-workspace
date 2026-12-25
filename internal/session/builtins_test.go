@@ -14,10 +14,10 @@ import (
 func TestBuiltinsForClaudeCode(t *testing.T) {
 	strict := []string{"--strict-mcp-config", "--setting-sources", ""}
 	for level, want := range map[string][]string{
-		"":                     {"claude"},
-		manifest.BuiltinsShell: append([]string{"claude"}, strict...),
-		manifest.BuiltinsFiles: append(append([]string{"claude"}, strict...), "--tools", "Read,Write,Edit,Glob,Grep,NotebookEdit,TodoWrite,Skill"),
-		manifest.BuiltinsNone:  append(append([]string{"claude"}, strict...), "--tools", "Skill"),
+		"":                     {"claude", "--settings", claudeSettings},
+		manifest.BuiltinsShell: append([]string{"claude", "--settings", claudeSettings}, strict...),
+		manifest.BuiltinsFiles: append(append([]string{"claude", "--settings", claudeSettings}, strict...), "--tools", "Read,Write,Edit,Glob,Grep,NotebookEdit,TodoWrite,Skill"),
+		manifest.BuiltinsNone:  append(append([]string{"claude", "--settings", claudeSettings}, strict...), "--tools", "Skill"),
 	} {
 		got, applied, err := harnessCommand("claude-code", false, "", manifest.Agent{Builtins: level})
 		if err != nil || !applied || !reflect.DeepEqual(got, want) {

@@ -57,6 +57,11 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 	argv = []string{bin}
 	switch name {
 	case "claude-code":
+		// Claude Code signs the commits and pull requests it writes as its
+		// own, whatever model the session runs. The work is the owner's, so
+		// these lines are left out. Settings given on the command line hold
+		// even with no settings file read (--setting-sources below).
+		argv = append(argv, "--settings", claudeSettings)
 		if headless {
 			argv = append(argv, "--print", "--output-format", format)
 			if format == FormatStreamJSON {
@@ -158,6 +163,11 @@ func actsWithoutAsking(p manifest.Permissions) bool {
 	full := p.Mode == manifest.PermissionsFull && len(p.Allow) == 0 && len(p.Deny) == 0
 	return !p.IsSet() || full
 }
+
+// claudeSettings is given to every Claude Code session: empty attribution
+// text, so no Co-Authored-By trailer in a commit and no "Generated with"
+// line in a pull request.
+const claudeSettings = `{"attribution":{"commit":"","pr":""}}`
 
 func validFormat(f string) bool {
 	return f == FormatText || f == FormatJSON || f == FormatStreamJSON
