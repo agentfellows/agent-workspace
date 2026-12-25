@@ -10,6 +10,7 @@
 | [service-api.md](service-api.md) | How an application runs sessions through `aw serve`: create, follow, read output, revoke, what is refused and what to trust. |
 | [pricing.md](pricing.md) | How the gateway turns a reply into dollars: one request priced by hand, how a model finds its row, unknown models, your own prices, and how a budget stops a session. |
 | [workspace-lifecycle.md](workspace-lifecycle.md) | Where a workspace's files are at each moment, and what happens to it when a session starts, ends or fails. |
+| [sharing-a-session.md](sharing-a-session.md) | Letting someone else use a session from their browser, and watching them: links, settings, embedding. |
 | [technical-flows.md](technical-flows.md) | End-to-end flows: templates, sessions, joining, model calls, watching, ending, metering, and how applications use them. |
 | [decisions/](decisions/) | **ADRs**: short, immutable records of decisions already made and why. |
 | [rfcs/](rfcs/) | **RFCs**: designs for a component or interface, written before (or while) building it. |

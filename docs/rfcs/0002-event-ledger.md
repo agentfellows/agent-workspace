@@ -57,7 +57,11 @@ the log, not changing every component.
 | `session.idle` | control-plane | `{turn, idle_until, life_ends_at}`: a warm session waiting for a turn (RFC 0032) | M1 |
 | `turn.started` | control-plane | `{turn, prompt_bytes, prompt_sha256, expires_at, budget, idempotency_key?, fingerprint?}` (RFC 0032) | M1 |
 | `turn.ended` | control-plane | `{turn, outcome, harness_exit_code, totals}` (RFC 0032) | M1 |
-| `participant.joined` / `participant.left` / `observer.joined` | relay | `{who}` | M1 |
+| `session.waiting` | control-plane | `{join_by}`: a shared session, ready, with no participant yet (RFC 0005) | M1 |
+| `participant.joined` / `participant.reconnected` / `observer.joined` | relay | `{connection, transport}` (RFC 0005) | M1 |
+| `participant.left` / `observer.left` | relay | `{connection, reason}`: `disconnected`, `moved`, `slow` or `ended` (RFC 0005) | M1 |
+| `join.rejected` | relay | `{role, reason}`: `used` or `expired`, once for each token (RFC 0005) | M1 |
+| `recording.started` / `recording.stopped` | relay | `{file, format}` / `{file, reason}` (RFC 0005) | M1 |
 | `model.response` | gateway | content (for replay) | M2 |
 | `tool.requested` / `tool.executed` | gateway (parsed from model traffic) | `{name, input}` / `{result}` | M2 |
 | `command.executed`, `file.modified`, `test.executed`, `git.commit` | sandbox | varies | M2 |
