@@ -128,8 +128,9 @@ Manifest `duration: 6s`.
  aw        session.ended     outcome: expired        exit code 12
 ```
 
-Request 3 was cut off mid-flight and has no `budget.consumed` line. Its tokens were not
-counted. That is a known gap, listed below.
+Request 3 was cut off mid-flight and has no `budget.consumed` line. Since this run, a reply
+that had already started is charged by estimate, and its `budget.consumed` line says
+`usage_estimated`. A call cut off before its reply starts is still not counted.
 
 ### The harness fails
 
@@ -211,7 +212,9 @@ model really answered.
 ## 8. What a headless session does not do
 
 - **Five harnesses.** Claude Code, OpenCode, pi, Kodelet and goose; others are refused headless.
-- **A model call cut off at expiry is not metered.** Its tokens are missing from the totals.
+- **A model call cut off before its reply starts is not metered.** Its tokens are missing from
+  the totals. One cut off later is charged by estimate
+  ([RFC 0003](rfcs/0003-model-gateway.md)).
 - **No API yet.** The result comes back as files and an exit code. Driving sessions from
   another program over an API is RFC 0004.
 - **A killed `aw` leaves the sandbox running** with the workspace mounted. See
