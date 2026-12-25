@@ -1,10 +1,10 @@
 # Technical flows
 
-Status: living document · Last updated: 2026-09-28
+Status: living document · Last updated: 2026-12-25
 Related: [architecture](architecture.md), RFCs [0001](rfcs/0001-session-manifest.md) · [0002](rfcs/0002-event-ledger.md) · [0003](rfcs/0003-model-gateway.md) · [0004](rfcs/0004-platform-api-and-sdks.md)
 
 How requests, data and control move through Agent Workspace, end to end. Each flow is
-marked **Built (M0)** or **Planned (milestone)**.
+marked **Built** or **Planned**, with its milestone.
 
 ## 1. Actors and components
 
@@ -33,16 +33,17 @@ marked **Built (M0)** or **Planned (milestone)**.
 | Component | Status |
 |---|---|
 | Manifest, ledger, gateway, Docker sandbox, `aw watch` TUI | **Built (M0)**, single machine |
-| Control plane as a service, relay, join tokens, network enforcement | Planned (M1) |
+| Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
+| Relay, join tokens, MCP allow-list | Planned (M1) |
 | Timeline and summary data | Planned (M2) |
-| Tenants, API keys, server and embed SDKs, webhooks, metering | Planned (M3) |
+| Tenants, a key per application, embed SDK, webhooks, metering | Planned (M3) |
 
 ## 2. Trust boundaries
 
 ```text
  TRUSTED (Agent Workspace runs it)            │  UNTRUSTED (participant controls it)
                                               │
- control plane · gateway · relay · ledger     │  agent (Claude Code, Codex, …)
+ control plane · gateway · relay · ledger     │  agent (Claude Code, OpenCode, …)
  tenant's provider key                        │  anything typed in the terminal
  session record                               │  files in /workspace
                                               │  the join token and session token (one session only)
@@ -71,7 +72,9 @@ application server ──► POST /v1/sessions { template, participant: "user_48
                          │ ─► ledger: session.created
                          ◄── { id: "7K9PQ", join_token, join_url, ssh_code }
 ```
-- **Planned (M1/M3).** In M0 the owner runs `aw run` locally instead.
+- **Built (M1), in a smaller form:** `POST /v1/sessions {manifest, prompt}` starts a headless session
+  ([How the service API works](service-api.md)). On the command line, `aw run` does the same.
+- **Planned (M1/M3):** templates, participants, join tokens and webhooks.
 - The platform never contacts the participant. The application delivers the join however it likes.
 
 ### 3.3 Join and provision
@@ -91,7 +94,8 @@ control plane:
   7. attach the participant's terminal           ─► ledger: harness.started
 ```
 - **Built (M0):** steps 1–7 on one machine, terminal attached locally.
-- **Planned (M1):** join tokens, remote terminal via the relay, egress-restricted network.
+- **Built (M1):** the sandbox has no route out except its edge ([How the edge works](edge.md)).
+- **Planned (M1):** join tokens, remote terminal via the relay.
 
 ### 3.4 Every model call (the hot path)
 
@@ -99,7 +103,7 @@ control plane:
 agent ──POST /v1/messages (x-api-key: aw-sess-…)──► gateway
                                                      │ 1. token valid for this session?          else 401
                                                      │ 2. expired? session or tenant budget used? else 403 + gateway.rejected
-                                                     │ 3. model / MCP server allowed? (M1)       else 403
+                                                     │ 3. model allowed?                          else 403
                                                      │ 4. swap to the tenant's key, forward      ─► ledger: model.request
                                                      ▼
                                                   provider
@@ -108,15 +112,16 @@ agent ──POST /v1/messages (x-api-key: aw-sess-…)──► gateway
                                      meter reads usage at end of stream ─► ledger: budget.consumed {tokens, cost, totals}
                                                                           [─► budget.exhausted, once]
 ```
-- **Built (M0):** steps 1, 2 (session budget), 4 and Anthropic metering (RFC 0003).
-- **Planned:** step 3 and OpenAI metering (M1); tenant caps (M3).
+- **Built:** every step, with the session's budget and Anthropic metering (RFC 0003). Step 3
+  applies when the manifest sets `agent.model`.
+- **Planned:** the MCP allow-list and OpenAI metering (M1); tenant caps (M3).
 
 ### 3.5 Watching live
 
 ```text
-M0:  aw watch <id>  ──polls──► ledger file   (timer, budget bars, event feed)
-M1:  observer ──► relay ──► read-only copy of the participant's terminal
-                  + GET /v1/sessions/{id}/events?follow=1  (server-sent events)
+Built:         aw watch <id>  ──polls──► the ledger   (timer, budget bars, event feed)
+               GET /v1/sessions/{id}/events?follow=1  (server-sent events)
+Planned (M1):  observer ──► relay ──► read-only copy of the participant's terminal
 ```
 
 ### 3.6 Ending
@@ -124,7 +129,7 @@ M1:  observer ──► relay ──► read-only copy of the participant's term
 ```text
 participant exits           ─► harness.exited ─► session.ended {totals} ─► sandbox destroyed ─► sandbox.removed
 clock reaches expires_at    ─► session.expired ─► sandbox destroyed (kills the agent) ─► session.ended
-application revokes (M1)    ─► session.revoked ─► same as expiry
+application revokes         ─► session.revoked ─► same as expiry
 budget used up              ─► model calls refused; the participant can still type and run commands until time runs out
 ```
 On `session.ended` the platform sends a signed webhook to the application (M3).

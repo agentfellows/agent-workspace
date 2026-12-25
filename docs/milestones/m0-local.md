@@ -34,7 +34,7 @@ non-Anthropic providers, replay/summary, browser UI.
 | JSONL ledger writer/reader, offset polling | `internal/ledger` | [RFC 0002](../rfcs/0002-event-ledger.md), [ADR 0006](../decisions/0006-jsonl-ledger-for-m0.md) | ✅ |
 | Gateway: token swap, SSE/JSON metering, pricing, budgets, expiry | `internal/gateway` | [RFC 0003](../rfcs/0003-model-gateway.md) | ✅ |
 | Sandbox interface; Docker CLI and `none` providers | `internal/sandbox` | [ADR 0005](../decisions/0005-docker-cli-sandbox-for-m0.md) | ✅ |
-| Lifecycle orchestration (`run`) | `internal/session` | [architecture §3](../architecture.md#3-session-lifecycle-m0) | ✅ |
+| Lifecycle orchestration (`run`) | `internal/session` | [architecture §3](../architecture.md#3-session-lifecycle) | ✅ |
 | State fold from ledger | `internal/replay` | [RFC 0002](../rfcs/0002-event-ledger.md) | ✅ |
 | `watch` TUI | `internal/tui` | [ADR 0003](../decisions/0003-charm-bubble-tea-for-the-tui.md), [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md) | ✅ |
 | CLI: `run`, `watch`, `sessions`, `events`, `manifest validate` | `cmd/aw` | — | ✅ |
