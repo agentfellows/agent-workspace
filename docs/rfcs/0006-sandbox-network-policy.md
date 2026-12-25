@@ -195,7 +195,8 @@ pages:
 | **Exit** | Self-hostable or replaceable without changing the relay or the manifest |
 
 Outcome options: keep Docker plus edge (and later Firecracker) as the reference, and add
-qualifying hosted providers as optional backends.
+qualifying hosted providers as optional backends. [RFC 0033](0033-sandboxes-on-another-machine.md)
+compares two of them and sets a trial for each.
 
 ## Alternatives considered
 

@@ -30,7 +30,7 @@
 | Per-session internal network and edge (model forwarder, allow-list proxy, DNS) | `internal/sandbox`, `internal/edge` | [RFC 0006](../rfcs/0006-sandbox-network-policy.md) |
 | Allow-list syntax and validation (`network.allow`, `max_egress_mb`) | `internal/manifest` | RFC 0006 |
 | Network events (`network.allowed`, `network.blocked`, …) | `internal/edge` | RFC 0006 |
-| Evaluate hosted sandbox providers against RFC 0006 §10 criteria | — | RFC 0006 |
+| Evaluate hosted sandbox providers against RFC 0006 §10 criteria | — | RFC 0006; [RFC 0033](../rfcs/0033-sandboxes-on-another-machine.md) sets the trials |
 | Gateway model/MCP policy | `internal/gateway` | RFC 0003 open questions |
 | OpenAI metering adapter | `internal/gateway` | RFC 0003 |
 | TLS for the gateway and relay | — | — |
