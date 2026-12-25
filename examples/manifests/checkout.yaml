@@ -11,7 +11,7 @@ workspace:
 
 agent:
   harnesses: [claude-code]
-  model: claude-sonnet-5          # recorded in M0, enforced from M1
+  model: claude-sonnet-5          # the gateway refuses any other model
 
 budget:
   tokens: 250000
@@ -22,11 +22,11 @@ filesystem:
 
 network:
   egress: deny
-  allow: [registry.npmjs.org]     # enforced from M1
+  allow: [registry.npmjs.org]     # every other host is blocked
 
 tools:
   shell: true
-  browser: false
+  browser: false                  # not enforced yet
 
 git:
-  push: false
+  push: false                     # the sandbox is given no git credentials
