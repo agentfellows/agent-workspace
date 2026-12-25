@@ -57,6 +57,10 @@ func unenforced(m *manifest.Manifest, harness string, e sandbox.Enforcement, per
 	if m.Agent.Permissions.IsSet() && !permsApplied {
 		gaps = append(gaps, "agent.permissions")
 	}
+	// The page refuses a paste, but a page can be got around (RFC 0005).
+	if m.Sharing.Join && off(m.Sharing.Paste) {
+		gaps = append(gaps, "sharing.paste")
+	}
 	// Every session is recorded, and its owner can always watch it.
 	if off(m.Observers.Live) {
 		gaps = append(gaps, "observers.live")

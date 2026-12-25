@@ -41,6 +41,20 @@ type Manifest struct {
 	Observers  Observers  `yaml:"observers"`
 	// Warm keeps a headless session's sandbox between turns (RFC 0032).
 	Warm Warm `yaml:"warm"`
+	// Sharing lets a participant use the session from a browser (RFC 0005).
+	Sharing Sharing `yaml:"sharing"`
+}
+
+// Sharing is off unless Join is true.
+type Sharing struct {
+	// Join lets one participant join and type, and observers watch.
+	Join bool `yaml:"join"`
+	// Paste false asks the participant's page to refuse pasted text. It
+	// discourages; nothing enforces it. Nil is true.
+	Paste *bool `yaml:"paste"`
+	// ShowObservers false hides from the participant that someone is
+	// watching. Nil is true.
+	ShowObservers *bool `yaml:"show_observers"`
 }
 
 // Workspace describes the code and toolchain the participant works in.
@@ -501,6 +515,12 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	m.validateWarm(add)
+	if m.Sharing.Join && m.IsWarm() {
+		add("sharing.join: a warm session is headless, so nobody can join it")
+	}
+	if !m.Sharing.Join && (m.Sharing.Paste != nil || m.Sharing.ShowObservers != nil) {
+		add("sharing: paste and show_observers have no effect without sharing.join: true")
+	}
 	return errors.Join(errs...)
 }
 

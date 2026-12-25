@@ -22,7 +22,8 @@ const (
 	StatusRunning = "running"
 	StatusExpired = "expired" // the clock ran out; becomes final when it has ended
 	StatusEnded   = "ended"
-	StatusIdle    = "idle" // a warm session between turns (RFC 0032)
+	StatusIdle    = "idle"    // a warm session between turns (RFC 0032)
+	StatusWaiting = "waiting" // a shared session nobody has joined yet (RFC 0005)
 )
 
 // Session outcomes, set when a session has ended.
@@ -35,6 +36,7 @@ const (
 	OutcomeInterrupted     = "interrupted"      // the process running it was stopped
 	OutcomeError           = "error"            // the session could not be run
 	OutcomeIdleEnded       = "idle_ended"       // a warm session ended while idle; Reason says why (RFC 0032)
+	OutcomeNotJoined       = "not_joined"       // nobody joined a shared session by its join_by (RFC 0005)
 )
 
 // CreateSessionRequest starts a headless session: the prompt goes in, the
@@ -42,8 +44,12 @@ const (
 type CreateSessionRequest struct {
 	// Manifest is the session manifest, as YAML or JSON text.
 	Manifest string `json:"manifest"`
-	// Prompt is the task. Required: the service runs headless sessions only.
-	Prompt string `json:"prompt"`
+	// Prompt is the task. Required, except for a shared session, whose
+	// manifest has sharing.join and whose participant types instead.
+	Prompt string `json:"prompt,omitempty"`
+	// JoinBy is when a shared session ends if nobody has joined it, at most
+	// 7 days ahead. Nil is 24 hours from when it is ready (RFC 0005).
+	JoinBy *time.Time `json:"join_by,omitempty"`
 	// OutputFormat is what the harness prints: text (default), json or stream-json.
 	OutputFormat string `json:"output_format,omitempty"`
 	// Upstream names the service's upstream profile the session's model
@@ -88,6 +94,8 @@ type Session struct {
 	IdleUntil  *time.Time `json:"idle_until,omitempty"`
 	LifeEndsAt *time.Time `json:"life_ends_at,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	// JoinBy is when a shared session ends if nobody has joined it.
+	JoinBy *time.Time `json:"join_by,omitempty"`
 	// Replayed is set by CreateSession when the request repeated an earlier
 	// one with the same idempotency key, and the session returned is the one
 	// that request created.
@@ -130,6 +138,16 @@ type EventPage struct {
 // SessionList is the answer to listing sessions, newest first.
 type SessionList struct {
 	Sessions []Session `json:"sessions"`
+}
+
+// ShareToken opens a shared session's terminal in a browser (RFC 0005). It is
+// good for one session and for no API call.
+type ShareToken struct {
+	Token string `json:"token"`
+	// URL is the page to send a person to, or to give the <aw-terminal>
+	// element. It holds the token: treat it as the secret it is.
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // ValidateRequest asks whether a manifest is valid.

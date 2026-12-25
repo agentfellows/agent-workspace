@@ -20,6 +20,8 @@ const (
 	StatusEnded   Status = "ended"
 	// StatusIdle is a warm session between turns (RFC 0032).
 	StatusIdle Status = "idle"
+	// StatusWaiting is a shared session nobody has joined yet (RFC 0005).
+	StatusWaiting Status = "waiting"
 )
 
 // State is a session as seen through its ledger.
@@ -46,6 +48,7 @@ type State struct {
 	Reason     string // why a warm session ended while idle
 	IdleUntil  time.Time
 	LifeEndsAt time.Time
+	JoinBy     time.Time // when a shared session nobody has joined ends
 	earlier    gateway.Totals
 }
 
@@ -71,6 +74,11 @@ func (s *State) Apply(ev ledger.Event) {
 		var i session.Idle
 		if ev.Decode(&i) == nil {
 			s.Status, s.IdleUntil, s.LifeEndsAt = StatusIdle, i.IdleUntil, i.LifeEndsAt
+		}
+	case ledger.SessionWaiting:
+		var w session.Waiting
+		if ev.Decode(&w) == nil {
+			s.Status, s.JoinBy = StatusWaiting, w.JoinBy
 		}
 	case ledger.SessionExpired:
 		s.Status = StatusExpired

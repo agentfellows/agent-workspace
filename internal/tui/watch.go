@@ -137,6 +137,8 @@ func (w Watch) statusLine() string {
 		return okStyle.Render("● running") + "  " + clock(s.Remaining(w.now)) + " remaining"
 	case replay.StatusExpired:
 		return badStyle.Render("■ expired")
+	case replay.StatusWaiting:
+		return dimStyle.Render("◌ waiting for its participant") + "  " + clock(max(s.JoinBy.Sub(w.now), 0)) + " until it ends"
 	case replay.StatusIdle:
 		return dimStyle.Render("◌ idle") + "  " + clock(max(s.IdleUntil.Sub(w.now), 0)) + " until it ends"
 	case replay.StatusEnded:

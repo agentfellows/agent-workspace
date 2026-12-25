@@ -1,0 +1,17 @@
+# A session someone else joins from a browser (RFC 0005). It needs aw serve,
+# which hands out the links: see docs/sharing-a-session.md.
+version: 1
+name: Fix the login bug
+duration: 1h            # starts when the participant joins
+workspace:
+  image: agent-workspace/claude-code:latest
+agent:
+  harnesses: [claude-code]
+budget:
+  cost_usd: 5
+network:
+  egress: deny
+sharing:
+  join: true            # off unless this is true
+  # paste: false          # the page refuses pasted text; it only discourages
+  # show_observers: false # do not tell the participant that someone watches
