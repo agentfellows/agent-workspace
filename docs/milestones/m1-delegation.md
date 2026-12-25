@@ -7,7 +7,7 @@
 ## Exit criteria
 
 - [ ] The owner creates a session and gets a join code; a participant joins from another machine
-      (browser or SSH) and keeps working through a dropped connection or a relay restart
+      (from a browser first, SSH later) and keeps working through a dropped connection or a relay restart
 - [ ] The owner watches the participant's terminal live, read-only
 - [ ] Sessions can be revoked; join tokens are short-lived and single-use
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
@@ -25,7 +25,7 @@
 | In-sandbox shim that owns the PTY (`aw-shim`) | `cmd/aw-shim` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
 | Relay: attach protocol, one controller + observers, snapshots, reconnect via resume lease | `internal/relay` | [RFC 0005](../rfcs/0005-relay-and-joining.md) |
 | Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 |
-| SSH join with Charm Wish (`ssh join.<host>` + one-time code), terminal + status line | `internal/relay` | RFC 0005; supersedes ADR 0007 for remote sessions |
+| Later, after joining from a browser: SSH join with Charm Wish (`ssh join.<host>` + one-time code), terminal + status line | `internal/relay` | RFC 0005; supersedes ADR 0007 for remote sessions |
 | Output filtering (OSC 52 etc.) and asciicast recording | `internal/relay` | RFC 0005 |
 | Per-session internal network and edge (model forwarder, allow-list proxy, DNS) | `internal/sandbox`, `internal/edge` | [RFC 0006](../rfcs/0006-sandbox-network-policy.md) |
 | Allow-list syntax and validation (`network.allow`, `max_egress_mb`) | `internal/manifest` | RFC 0006 |
