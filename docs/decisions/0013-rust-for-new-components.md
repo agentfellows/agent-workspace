@@ -1,6 +1,6 @@
 # ADR 0013: Rust for new components, Go replaced one component at a time
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0014](0014-stay-with-go.md)
 - **Date:** 2026-10-08
 - **Supersedes:** [ADR 0002](0002-go-as-implementation-language.md), for new work
 

@@ -5,6 +5,8 @@
 - **Component:** `internal/sandbox`, `internal/edge`, `cmd/aw-vm` (new, Rust), `images/vm` (new)
 - **Related:** [RFC 0016](0016-apple-container-sandbox.md) (a sandbox in Apple's containers), [RFC 0006](0006-sandbox-network-policy.md) (the network policy and the edge), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md), [ADR 0013](../decisions/0013-rust-for-new-components.md)
 
+> **Language to be decided again (2026-12-25).** This RFC writes `aw-vm` in Rust, following ADR 0013. [ADR 0014](../decisions/0014-stay-with-go.md) keeps Agent Workspace in Go, so choose the language of `aw-vm` before building it.
+
 ## Summary
 
 `--sandbox=vm` runs each session in a small virtual machine that agent-workspace starts itself, through Apple's Virtualization framework on a Mac. Nothing needs installing beyond macOS: no Docker, no `container` tool. The VM has no network of its own. Its only way out is a connection that agent-workspace hands to the edge, so it cannot reach the Mac, and the lock script and the relay of RFC 0016 are no longer needed. Two changes to the edge come with it, for every provider: the allow list can change while a session runs, and the TLS name check RFC 0006 left unbuilt. The idea comes from matchlock (github.com/jingkaihe/matchlock, MIT), which runs agents in microVMs this way; this RFC takes its ideas, not its code.

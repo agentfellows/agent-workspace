@@ -64,7 +64,7 @@ out, err := c.Output(ctx, s.ID)                    // what the agent printed
 
 ### With the Rust SDK
 
-The crate in `sdk/rust` mirrors the Go SDK ([ADR 0013](decisions/0013-rust-for-new-components.md)).
+The crate in `sdk/rust` mirrors the Go SDK.
 
 ```rust
 let c = agent_workspace::Client::new("http://127.0.0.1:7171", &api_key);
