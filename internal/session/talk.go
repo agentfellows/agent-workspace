@@ -93,7 +93,8 @@ type tool struct {
 
 // Exec holds the conversation: the prompt from stdin, the answer to stdout as
 // JSON lines, {"type":"text","text":...} for each text the model wrote, and
-// the exit code 0 when the model answered.
+// the exit code 0 when the model answered. An answer cut off by its length
+// limit is an error: the text so far is printed, but it is not whole.
 func (t *talk) Exec(ctx context.Context, _ []string, stdio sandbox.Stdio) (int, error) {
 	if stdio.In == nil {
 		return 2, errors.New("a talk session needs a prompt")
@@ -129,6 +130,10 @@ func (t *talk) Exec(ctx context.Context, _ []string, stdio sandbox.Stdio) (int, 
 			}
 		}
 		conv = append(conv, message{Role: "assistant", Content: answer})
+		if stop == "max_tokens" || stop == "model_context_window_exceeded" {
+			// What the model wrote is in the output, but it is not a whole answer.
+			return 1, fmt.Errorf("the model's answer was cut off (%s): it may write at most %d tokens at a time", stop, talkMaxTokens)
+		}
 		if stop != "tool_use" || len(calls) == 0 {
 			return 0, nil
 		}
