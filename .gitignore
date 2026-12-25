@@ -1,3 +1,5 @@
 bin/
 images/edge/aw
 images/shared/aw-tool
+images/shared/aw-shim
+sdk/embed/node_modules/
