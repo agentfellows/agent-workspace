@@ -29,6 +29,14 @@ var needsModel = map[string]bool{"opencode": true, "pi": true, "kodelet": true, 
 // that isolates the filesystem.
 var neverAsks = map[string]bool{"pi": true, "kodelet": true, "goose": true}
 
+// claudeFirstRun answers what Claude Code asks a person the first time it
+// starts: a theme, whether to use the API key it finds, and whether to trust
+// the folder. Without the answers it also checks that it can reach
+// api.anthropic.com itself, which a sandbox does not let it do, and exits.
+// The key it is told to use is the session's token, known by its last 20
+// characters. Run only inside a sandbox, never in the owner's own home.
+const claudeFirstRun = `[ -e "$HOME/.claude.json" ] || printf '{"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["%s"],"rejected":[]},"projects":{"/workspace":{"hasTrustDialogAccepted":true}}}' "$(printf %s "$ANTHROPIC_API_KEY" | tail -c 20)" > "$HOME/.claude.json"`
+
 // harnessCommand returns the argv that launches a harness. In headless mode the
 // harness reads its prompt from stdin, prints its result and exits.
 //
