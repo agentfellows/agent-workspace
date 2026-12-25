@@ -9,7 +9,7 @@ use crate::Error;
 use crate::types::status;
 use crate::types::{
     CreateSessionRequest, CreateTurnRequest, ErrorBody, Event, EventPage, Session, SessionList,
-    Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
+    ShareToken, Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
 };
 
 /// The header that makes creating a session safe to repeat (RFC 0015).
@@ -131,6 +131,29 @@ impl Client {
         let path = format!("/v1/sessions/{}/revoke", escape(id));
         send(self.request(Method::POST, &path)).await?;
         Ok(())
+    }
+
+    /// Makes a link that lets one participant type in a shared session
+    /// (RFC 0005). It works once, within 15 minutes; the browser that opened
+    /// it can then reconnect until the session ends.
+    pub async fn create_join_token(&self, id: &str) -> Result<ShareToken, Error> {
+        let path = format!("/v1/sessions/{}/join-tokens", escape(id));
+        json(send(self.request(Method::POST, &path)).await?).await
+    }
+
+    /// Makes a link to watch a shared session without being able to type. It
+    /// works for anyone who has it, for an hour.
+    pub async fn create_observer_token(&self, id: &str) -> Result<ShareToken, Error> {
+        let path = format!("/v1/sessions/{}/observer-tokens", escape(id));
+        json(send(self.request(Method::POST, &path)).await?).await
+    }
+
+    /// A shared session's terminal as an asciicast v2 file. Like
+    /// [`Client::output`], the agent's own account, not evidence.
+    pub async fn recording(&self, id: &str) -> Result<Vec<u8>, Error> {
+        let path = format!("/v1/sessions/{}/recording", escape(id));
+        let resp = send(self.request(Method::GET, &path)).await?;
+        Ok(resp.bytes().await?.to_vec())
     }
 
     /// The named workspaces.

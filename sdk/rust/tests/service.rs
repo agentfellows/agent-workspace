@@ -493,3 +493,35 @@ async fn a_warm_session_takes_turns_until_its_owner_ends_it() {
         .expect_err("a turn on an ended session");
     assert_eq!(err.code(), Some(code::CONFLICT), "{err}");
 }
+
+/// The stand-in service has no sandbox, so it refuses to share a session;
+/// what is checked here is the requests and the errors. The Go tests in
+/// internal/controlplane run a shared session through.
+#[tokio::test(flavor = "multi_thread")]
+async fn sharing_is_refused_without_a_sandbox_or_the_setting() {
+    let s = service().await;
+    let shared = CreateSessionRequest {
+        manifest: format!("{MANIFEST}sharing: {{join: true}}\n"),
+        ..Default::default()
+    };
+    let err = s.client.create_session(&shared).await.unwrap_err();
+    assert!(err.to_string().contains("sandbox"), "{err}");
+
+    let plain = CreateSessionRequest {
+        manifest: MANIFEST.into(),
+        prompt: "sleep".into(),
+        ..Default::default()
+    };
+    let session = s.client.create_session(&plain).await.unwrap();
+    for refused in [
+        s.client.create_join_token(&session.id).await,
+        s.client.create_observer_token(&session.id).await,
+    ] {
+        let err = refused.unwrap_err();
+        assert!(err.to_string().contains("not shared"), "{err}");
+    }
+    s.client.revoke(&session.id).await.unwrap();
+    let ended = s.client.wait(&session.id).await.unwrap();
+    assert_eq!(ended.outcome, outcome::REVOKED);
+    assert!(s.client.recording(&session.id).await.is_err());
+}

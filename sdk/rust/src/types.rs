@@ -14,6 +14,8 @@ pub mod status {
     pub const ENDED: &str = "ended";
     /// A warm session between turns (RFC 0032).
     pub const IDLE: &str = "idle";
+    /// A shared session nobody has joined yet (RFC 0005).
+    pub const WAITING: &str = "waiting";
 }
 
 /// Session outcomes, set when a session has ended.
@@ -34,6 +36,8 @@ pub mod outcome {
     pub const ERROR: &str = "error";
     /// A warm session ended while idle; its `reason` says why (RFC 0032).
     pub const IDLE_ENDED: &str = "idle_ended";
+    /// Nobody joined a shared session by its `join_by` (RFC 0005).
+    pub const NOT_JOINED: &str = "not_joined";
 }
 
 /// Why a warm session ended while idle, in [`Session::reason`] (RFC 0032).
@@ -71,8 +75,14 @@ pub mod code {
 pub struct CreateSessionRequest {
     /// The session manifest, as YAML or JSON text.
     pub manifest: String,
-    /// The task. Required: the service runs headless sessions only.
+    /// The task. Required, except for a shared session, whose manifest has
+    /// `sharing.join` and whose participant types instead.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub prompt: String,
+    /// When a shared session ends if nobody has joined it, as RFC 3339 text,
+    /// at most 7 days ahead. `None` is 24 hours from when it is ready.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_by: Option<String>,
     /// What the harness prints: text (the default), json or stream-json.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub output_format: String,
@@ -138,6 +148,8 @@ pub struct Session {
     /// Why a warm session ended while idle: one of [`reason`].
     #[serde(default)]
     pub reason: String,
+    /// When a shared session ends if nobody has joined it.
+    pub join_by: Option<String>,
     /// Set by `create_session` when the request repeated an earlier one with
     /// the same idempotency key, and this is the session that one created.
     #[serde(skip)]
@@ -149,6 +161,17 @@ impl Session {
     pub fn ended(&self) -> bool {
         !self.outcome.is_empty()
     }
+}
+
+/// Opens a shared session's terminal in a browser (RFC 0005). It is good for
+/// one session and for no API call.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ShareToken {
+    pub token: String,
+    /// The page to send a person to, or to give the `<aw-terminal>` element.
+    /// It holds the token: treat it as the secret it is.
+    pub url: String,
+    pub expires_at: String,
 }
 
 /// What a session has used so far.
