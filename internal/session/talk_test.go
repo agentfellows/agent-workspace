@@ -166,3 +166,21 @@ func TestToolNamesAreWhatTheModelTakes(t *testing.T) {
 		}
 	}
 }
+
+// An answer stopped by its length limit is not a completed session: a caller
+// would take half an answer for a whole one.
+func TestTalkAnswerCutOffIsAnError(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"stop_reason":"max_tokens","content":[{"type":"text","text":"The first half"}]}`)
+	}))
+	defer up.Close()
+	var out strings.Builder
+	code, err := newTalk(up.URL, "t", "", "m", nil).Exec(context.Background(), nil,
+		sandbox.Stdio{In: strings.NewReader("hi"), Out: &out})
+	if code != 1 || err == nil || !strings.Contains(err.Error(), "cut off") {
+		t.Errorf("exit %d, error %v; want 1 and an error saying it was cut off", code, err)
+	}
+	if !strings.Contains(out.String(), "The first half") {
+		t.Errorf("the text so far is missing from the output: %q", out.String())
+	}
+}
