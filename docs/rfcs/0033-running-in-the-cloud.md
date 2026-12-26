@@ -130,7 +130,9 @@ What the owner has to know:
 - **It suspends when quiet,** if so configured. Work by the agent is not traffic to its address, so [suspending by itself is turned off][aws-launch].
 - **Copying is not instant.** Traffic through the address is [limited by machine size][aws-net]: 8 MB a second after the first 40 MB, for 1 processor and 2 GB. A 200 MB workspace takes about 20 seconds.
 - **Images are snapshots of a running machine,** [shared by every sandbox][aws-snap] started from them. No secret may be in one; the token is given after start.
-- **How many:** [400 sandboxes of 2 GB at once][aws-quota] in a region by default, 1,024 in the larger ones, and 5 starts a second. New accounts get less, and AWS raises it on request.
+- **A shell is one of the ways in.** AWS offers [a shell connector][aws-net] for development. The provider must always name the HTTP one, and only that.
+- **What is given at the start is small:** [4,096 characters][aws-launch]. Files go in afterwards, through the address.
+- **How many:** [400 sandboxes of 2 GB at once][aws-quota] in a region by default, 1,024 in the larger ones, and 5 starts a second. New accounts get less, and AWS raises it on request: the trial's account has 8 GB in all, four sandboxes of 2 GB.
 
 ## Cloudflare Containers: second
 
@@ -164,7 +166,20 @@ It is worth a trial if AWS fails, or for owners who already use Cloudflare and a
 
 ## The trials
 
-Each trial is a few scripts in `bench/cloud-sandboxes/`, with every run's output kept. They use a real agent and a throwaway account, and nothing is added to `internal/` until one passes.
+Each trial is a few scripts in `bench/cloud-sandboxes/`, with every run's output kept. They use a real agent and an account where nothing else runs, and nothing is added to `internal/` until one passes.
+
+**The AWS trial has two rounds** (maintainer, 2026-12-26):
+
+1. **On one machine, free, with no AWS account.** This tests our scripts, not AWS. [floci][floci], an emulator of AWS, answers the calls that create and end a machine. It starts no machine and gives out no tokens, so a small stand-in of ours does both, with Docker as the machine.
+2. **On AWS, once.** Only this round decides. In the first, Docker closes the network, so a pass says nothing about AWS's rules. And our stand-in is written from AWS's pages, so it repeats whatever we misread in them.
+
+For the second round:
+
+- **Everything is in one region, `us-east-1`,** and carries one label. The clean-up ends what the trial made and nothing else, then compares the account with a list taken before.
+- **The server** is a small EC2 machine with no port open to the internet. The owner reaches it through AWS's Session Manager.
+- **DNS is checked with a part of a domain we own,** handed to AWS, which logs every lookup that reaches it. The same lookup is first made from a place where it must arrive, so that an empty log means something.
+- **The five checks in bold come first.** If one fails and no setting mends it, the round ends there.
+- **The model** is DeepSeek, through OpenCode, with a key of its own that holds little credit.
 
 | Check | Passes when |
 |---|---|
@@ -188,7 +203,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 
 1. **Write the guide for setup 2.** Done: [running on one cloud server](../cloud-server.md).
 2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before. Done on 2026-12-26, with `TestProvidersConform`, which every provider must pass.
-3. **Run the AWS trial.** Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
+3. **Run the AWS trial,** its scripts tried on one machine first. Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands.
 5. **Build the provider,** behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
 
@@ -225,6 +240,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 
 Setups 1 and 2 work today. Nothing of setup 3 is built.
 
+[floci]: https://github.com/floci-io/floci/blob/main/docs/services/lambda-microvms.md
 [aws-net]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-networking.html
 [aws-launch]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-launching.html
 [aws-img]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-images.html
