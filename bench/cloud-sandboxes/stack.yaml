@@ -1,0 +1,246 @@
+# Everything the AWS trial of RFC 0033 needs, but the machine's image, which
+# has to wait for its files to be in the bucket. Made and removed as one, by
+# aws.sh.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: agent-workspace, the trial of RFC 0033. Safe to delete.
+
+Parameters:
+  Domain:
+    Type: String
+    Default: ""
+    Description: A name we own, handed to AWS, that shows whether a lookup left a sandbox. Empty makes none.
+  DnsSupport:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: AWS's own DNS in this network. Security groups do not filter it, so it is off.
+  ServerImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref Domain, ""]]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsSupport: !Ref DnsSupport
+      EnableDnsHostnames: false
+      Tags: [{Key: Name, Value: aw-trial}]
+
+  # The server asks a public name server, since the network has none.
+  Dhcp:
+    Type: AWS::EC2::DHCPOptions
+    Properties: {DomainNameServers: [1.1.1.1, 8.8.8.8]}
+  DhcpUsed:
+    Type: AWS::EC2::VPCDHCPOptionsAssociation
+    Properties: {VpcId: !Ref Vpc, DhcpOptionsId: !Ref Dhcp}
+
+  # The server's part of the network: it reaches the internet.
+  Internet: {Type: AWS::EC2::InternetGateway}
+  InternetUsed:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Internet}
+  ServerSubnet:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref Vpc, CidrBlock: 10.42.1.0/24, AvailabilityZone: !Select [0, !GetAZs ""]}
+  ServerRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc}
+  ServerRoutesUsed:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref ServerSubnet, RouteTableId: !Ref ServerRoutes}
+  ServerWayOut:
+    Type: AWS::EC2::Route
+    DependsOn: InternetUsed
+    Properties: {RouteTableId: !Ref ServerRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Internet}
+
+  # The sandboxes' part: no way to the internet at all.
+  SandboxSubnet:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref Vpc, CidrBlock: 10.42.2.0/24, AvailabilityZone: !Select [0, !GetAZs ""]}
+  SandboxRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc}
+  SandboxRoutesUsed:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref SandboxSubnet, RouteTableId: !Ref SandboxRoutes}
+
+  SandboxGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aw-trial sandboxes - to the edges and nowhere else
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 20000, ToPort: 20999, CidrIp: 10.42.1.10/32}
+  ServerGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aw-trial server - only sandboxes may call, and only its edges
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 20000, ToPort: 20999, SourceSecurityGroupId: !Ref SandboxGroup}
+  EndpointGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aw-trial private way to the machines - only the server may use it
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref ServerGroup}
+
+  # The server's way in to the machines, kept off the internet.
+  MachinesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.lambda-microvm
+      SubnetIds: [!Ref ServerSubnet]
+      SecurityGroupIds: [!Ref EndpointGroup]
+      PrivateDnsEnabled: false
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: lambda:ConnectMicrovm
+            Resource: "*"
+            Condition: {StringEquals: {"aws:ResourceAccount": !Ref AWS::AccountId}}
+
+  # The machines' way out: into the sandboxes' part, under their group.
+  ConnectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: network-interfaces
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:CreateNetworkInterface
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${SandboxSubnet}
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${SandboxGroup}
+              - Effect: Allow
+                Action: ec2:CreateTags
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*
+                Condition: {StringEquals: {"ec2:ManagedResourceOperator": network-connectors.lambda.amazonaws.com}}
+  Connector:
+    Type: AWS::Lambda::NetworkConnector
+    Properties:
+      Name: aw-trial
+      OperatorRole: !GetAtt ConnectorRole.Arn
+      Configuration:
+        VpcEgressConfiguration:
+          SubnetIds: [!Ref SandboxSubnet]
+          SecurityGroupIds: [!Ref SandboxGroup]
+          NetworkProtocol: IPv4
+          AssociatedComputeResourceTypes: [MicroVm]
+
+  # The image's files, and the role that builds it.
+  Files:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+  BuildLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda-microvms/aw-trial, RetentionInDays: 7}
+  BuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: build
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: s3:GetObject, Resource: !Sub "${Files.Arn}/*"}
+              - {Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt BuildLog.Arn}
+
+  # The server. It has no key to log in with and no port open to the internet:
+  # the owner reaches it through Session Manager.
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: sandboxes
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: lambda:ListMicrovms, Resource: "*"}
+              - Effect: Allow
+                Action: [lambda:RunMicrovm, lambda:GetMicrovm, lambda:TerminateMicrovm, lambda:CreateMicrovmAuthToken]
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:microvm-image:aw-trial*
+              - Effect: Allow
+                Action: lambda:PassNetworkConnector
+                Resource:
+                  - !GetAtt Connector.Arn
+                  - !Sub arn:aws:lambda:${AWS::Region}:aws:network-connector:aws-network-connector:HTTP_INGRESS
+              - {Effect: Allow, Action: s3:GetObject, Resource: !Sub "${Files.Arn}/*"}
+              - {Effect: Allow, Action: logs:FilterLogEvents, Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/route53/aw-trial*"}
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref ServerRole]}
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [ServerWayOut, DhcpUsed]
+    Properties:
+      ImageId: !Ref ServerImage
+      InstanceType: t4g.small
+      IamInstanceProfile: !Ref ServerProfile
+      CreditSpecification: {CPUCredits: standard}
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
+      BlockDeviceMappings: [{DeviceName: /dev/sda1, Ebs: {VolumeSize: 20, VolumeType: gp3, Encrypted: true}}]
+      NetworkInterfaces:
+        - {DeviceIndex: "0", SubnetId: !Ref ServerSubnet, PrivateIpAddress: 10.42.1.10, AssociatePublicIpAddress: true, GroupSet: [!Ref ServerGroup]}
+      Tags: [{Key: Name, Value: aw-trial}]
+      UserData:
+        Fn::Base64: |
+          #!/bin/sh
+          snap install aws-cli --classic && touch /var/lib/aw-trial-ready
+
+  # A name we own, whose every lookup is written down.
+  LookupLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasDomain
+    Properties: {LogGroupName: /aws/route53/aw-trial, RetentionInDays: 7}
+  LookupLogAllowed:
+    Type: AWS::Logs::ResourcePolicy
+    Condition: HasDomain
+    Properties:
+      PolicyName: aw-trial-lookups
+      PolicyDocument: !Sub |
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "route53.amazonaws.com"},
+          "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+          "Resource": "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/route53/aw-trial:*",
+          "Condition": {"StringEquals": {"aws:SourceAccount": "${AWS::AccountId}"}}}]}
+  Zone:
+    Type: AWS::Route53::HostedZone
+    Condition: HasDomain
+    DependsOn: LookupLogAllowed
+    Properties:
+      Name: !Ref Domain
+      QueryLoggingConfig: {CloudWatchLogsLogGroupArn: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LookupLog}"}
+  AnyName:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties: {HostedZoneId: !Ref Zone, Name: !Sub "*.${Domain}", Type: A, TTL: "1", ResourceRecords: [192.0.2.1]}
+
+Outputs:
+  Bucket: {Value: !Ref Files}
+  BuildRole: {Value: !GetAtt BuildRole.Arn}
+  Connector: {Value: !GetAtt Connector.Arn}
+  Server: {Value: !Ref Server}
+  ServerPublic: {Value: !GetAtt Server.PublicIp}
+  PrivateHost: {Value: !Select [1, !Split [":", !Select [0, !GetAtt MachinesEndpoint.DnsEntries]]]}
+  NameServers:
+    Condition: HasDomain
+    Value: !Join [" ", !GetAtt Zone.NameServers]

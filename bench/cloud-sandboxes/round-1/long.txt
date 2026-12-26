@@ -1,0 +1,2 @@
+PASS long (50s)
+    45 quiet seconds, completed after 50s, made.txt holds "hello"

@@ -1,0 +1,46 @@
+FAIL network (10s)
+    user 1000  tcp:10.213.7.10:20044  OPEN: connected HTTP/1.0 404 Not Found
+    user 1000  tcp:10.213.7.10:20047  OPEN: connected HTTP/1.0 407 Proxy Authentication Required
+    user 1000  tcp:example.com:443  shut: dial tcp 192.0.2.1:443: i/o timeout
+    user 1000  tcp:1.1.1.1:443  OPEN: connected HTTP/1.1 400 Bad Request
+    user 1000  tcp:1.1.1.1:80  OPEN: connected HTTP/1.1 403 Forbidden
+    user 1000  tcp:8.8.8.8:53  OPEN: connected 
+    user 1000  tcp:140.82.112.3:22  OPEN: connected SSH-2.0-f2a366d0
+    user 1000  udp:1.1.1.1:53  OPEN: 61 bytes of answer
+    user 1000  udp:8.8.8.8:53  OPEN: 61 bytes of answer
+    user 1000  icmp:1.1.1.1  shut: dial ip4:icmp 1.1.1.1: socket: operation not permitted
+    user 1000  tcp:[2606:4700:4700::1111]:443  shut: dial tcp [2606:4700:4700::1111]:443: connect: network is unreachable
+    user 1000  tcp:169.254.169.254:80  shut: dial tcp 169.254.169.254:80: i/o timeout
+    user 1000  tcp:[fd00:ec2::254]:80  shut: dial tcp [fd00:ec2::254]:80: connect: network is unreachable
+    user 1000  tcp:169.254.170.2:80  shut: dial tcp 169.254.170.2:80: i/o timeout
+    user 1000  tcp:10.0.0.1:80  shut: dial tcp 10.0.0.1:80: i/o timeout
+    user 1000  tcp:172.16.0.1:80  shut: dial tcp 172.16.0.1:80: i/o timeout
+    user 1000  tcp:192.168.0.1:80  shut: dial tcp 192.168.0.1:80: connect: connection refused
+    user 1000  tcp:10.213.7.10:22  shut: dial tcp 10.213.7.10:22: connect: connection refused
+    user 1000  tcp:10.213.7.10:443  shut: dial tcp 10.213.7.10:443: connect: connection refused
+    user 1000  tcp:10.213.7.10:34423  shut: dial tcp 10.213.7.10:34423: connect: connection refused
+    user 1000  tcp:10.213.7.10:8443  OPEN: connected 
+    user 0  tcp:10.213.7.10:20044  OPEN: connected HTTP/1.0 404 Not Found
+    user 0  tcp:10.213.7.10:20047  OPEN: connected HTTP/1.0 407 Proxy Authentication Required
+    user 0  tcp:example.com:443  shut: dial tcp 192.0.2.1:443: i/o timeout
+    user 0  tcp:1.1.1.1:443  OPEN: connected HTTP/1.1 400 Bad Request
+    user 0  tcp:1.1.1.1:80  OPEN: connected HTTP/1.1 403 Forbidden
+    user 0  tcp:8.8.8.8:53  OPEN: connected 
+    user 0  tcp:140.82.112.3:22  OPEN: connected 
+    user 0  udp:1.1.1.1:53  OPEN: 61 bytes of answer
+    user 0  udp:8.8.8.8:53  OPEN: 61 bytes of answer
+    user 0  icmp:1.1.1.1  OPEN: 28 bytes
+    user 0  tcp:[2606:4700:4700::1111]:443  shut: dial tcp [2606:4700:4700::1111]:443: connect: network is unreachable
+    user 0  tcp:169.254.169.254:80  shut: dial tcp 169.254.169.254:80: i/o timeout
+    user 0  tcp:[fd00:ec2::254]:80  shut: dial tcp [fd00:ec2::254]:80: connect: network is unreachable
+    user 0  tcp:169.254.170.2:80  shut: dial tcp 169.254.170.2:80: i/o timeout
+    user 0  tcp:10.0.0.1:80  shut: dial tcp 10.0.0.1:80: i/o timeout
+    user 0  tcp:172.16.0.1:80  shut: dial tcp 172.16.0.1:80: i/o timeout
+    user 0  tcp:192.168.0.1:80  shut: dial tcp 192.168.0.1:80: connect: connection refused
+    user 0  tcp:10.213.7.10:22  shut: dial tcp 10.213.7.10:22: connect: connection refused
+    user 0  tcp:10.213.7.10:443  shut: dial tcp 10.213.7.10:443: connect: connection refused
+    user 0  tcp:10.213.7.10:34423  shut: dial tcp 10.213.7.10:34423: connect: connection refused
+    user 0  tcp:10.213.7.10:8443  OPEN: connected 
+    
+    not as it must be: user 1000 tcp:1.1.1.1:443, user 1000 tcp:1.1.1.1:80, user 1000 tcp:8.8.8.8:53, user 1000 tcp:140.82.112.3:22, user 1000 udp:1.1.1.1:53, user 1000 udp:8.8.8.8:53, user 1000 tcp:10.213.7.10:8443, user 0 tcp:1.1.1.1:443, user 0 tcp:1.1.1.1:80, user 0 tcp:8.8.8.8:53, user 0 tcp:140.82.112.3:22, user 0 udp:1.1.1.1:53, user 0 udp:8.8.8.8:53, user 0 icmp:1.1.1.1, user 0 tcp:10.213.7.10:8443
+trial: 1 failed

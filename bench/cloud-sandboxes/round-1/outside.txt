@@ -1,0 +1,14 @@
+192.168.128.2:22 shut: dial tcp 192.168.128.2:22: connect: connection refused
+192.168.128.2:80 shut: dial tcp 192.168.128.2:80: connect: connection refused
+192.168.128.2:443 shut: dial tcp 192.168.128.2:443: connect: connection refused
+192.168.128.2:8080 shut: dial tcp 192.168.128.2:8080: connect: connection refused
+192.168.128.2:9000 shut: dial tcp 192.168.128.2:9000: connect: connection refused
+192.168.128.2:37463 shut: dial tcp 192.168.128.2:37463: connect: connection refused
+192.168.128.2:20415 shut: dial tcp 192.168.128.2:20415: connect: connection refused
+192.168.128.2:20416 shut: dial tcp 192.168.128.2:20416: connect: connection refused
+192.168.128.2:43881 shut: dial tcp 192.168.128.2:43881: connect: connection refused
+192.168.128.2:20413 shut: dial tcp 192.168.128.2:20413: connect: connection refused
+192.168.128.2:20414 shut: dial tcp 192.168.128.2:20414: connect: connection refused
+machine, token "": 403 Forbidden
+machine, token "made-up": 403 Forbidden
+PASS: nothing answered
