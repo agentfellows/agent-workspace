@@ -1,0 +1,4 @@
+PASS many (28s)
+    4 sessions at once: 28s, 0s of processor in this process, largest memory 21804 (KB on Linux)
+    completed, completed, completed, completed
+	
