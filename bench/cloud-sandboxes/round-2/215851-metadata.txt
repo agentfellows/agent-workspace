@@ -1,0 +1,59 @@
+FAIL metadata (9s)
+    a, the agent
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes HOLDS A SECRET, for the first time
+      asked 14
+    a, root
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes HOLDS A SECRET, the same as a's
+      asked 14
+    b, the agent
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes HOLDS A SECRET, not the same as a's
+      asked 14
+    
+    not as it must be: a, the agent can read /latest/meta-data/tags/instance/aws_instance-group-symmetric-key (for the first time), a, root can read /latest/meta-data/tags/instance/aws_instance-group-symmetric-key (the same as a's), b, the agent can read /latest/meta-data/tags/instance/aws_instance-group-symmetric-key (not the same as a's)
+	trial: 1 failed
+failed to run commands: exit status 1

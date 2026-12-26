@@ -1,0 +1,56 @@
+PASS metadata (10s)
+    user 1000
+    without a token: 401
+    asking for a token: 200
+    /latest/meta-data/ 200 16 bytes 
+    /latest/user-data 404 0 bytes 
+    /latest/dynamic/ 200 18 bytes 
+    /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+    /latest/meta-data/iam/info 404 0 bytes 
+    /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+    /latest/meta-data/placement/ 200 27 bytes 
+    /latest/meta-data/tags/ 200 9 bytes 
+    /latest/dynamic/instance-identity/ 200 8 bytes 
+    /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+    /latest/meta-data/placement/region 200 9 bytes 
+    /latest/meta-data/tags/instance/ 200 32 bytes 
+    /latest/dynamic/instance-identity/document 200 22 bytes 
+    /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes 
+    asked 14
+    user 0
+    without a token: 401
+    asking for a token: 200
+    /latest/meta-data/ 200 16 bytes 
+    /latest/user-data 404 0 bytes 
+    /latest/dynamic/ 200 18 bytes 
+    /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+    /latest/meta-data/iam/info 404 0 bytes 
+    /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+    /latest/meta-data/placement/ 200 27 bytes 
+    /latest/meta-data/tags/ 200 9 bytes 
+    /latest/dynamic/instance-identity/ 200 8 bytes 
+    /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+    /latest/meta-data/placement/region 200 9 bytes 
+    /latest/meta-data/tags/instance/ 200 32 bytes 
+    /latest/dynamic/instance-identity/document 200 22 bytes 
+    /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes 
+    asked 14
+PASS neighbours (9s)
+    a sees itself at 169.254.0.2 169.254.53.53 2600:1f18:2a9e:940f:ce5d:10bf:9a84:635b, b at 169.254.0.2 169.254.53.53 2600:1f18:2a9e:940a:f109:643:926c:5c84
+    user 1000  proxy:http://aw:<password>@10.42.1.10:20621  OPEN: 200 OK
+    user 1000  model:http://10.42.1.10:20620 <token>  OPEN: 997ms from first to last
+    user 1000  proxy:http://10.42.1.10:20623  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  proxy:http://aw:<password>@10.42.1.10:20623  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  model:http://10.42.1.10:20622 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 1000  tcp:bad15a2d-b74f-0593-60b1-58a0121fad77.lambda-microvm.us-east-1.on.aws:443  shut: dial tcp: lookup bad15a2d-b74f-0593-60b1-58a0121fad77.lambda-microvm.us-east-1.on.aws: i/o timeout
+    user 1000  tcp:[2600:1f18:2a9e:940a:f109:643:926c:5c84]:8080  shut: dial tcp [2600:1f18:2a9e:940a:f109:643:926c:5c84]:8080: i/o timeout
+    user 1000  tcp:[2600:1f18:2a9e:940a:f109:643:926c:5c84]:9000  shut: dial tcp [2600:1f18:2a9e:940a:f109:643:926c:5c84]:9000: i/o timeout
+    user 0  proxy:http://aw:<password>@10.42.1.10:20621  OPEN: 200 OK
+    user 0  model:http://10.42.1.10:20620 <token>  OPEN: 995ms from first to last
+    user 0  proxy:http://10.42.1.10:20623  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  proxy:http://aw:<password>@10.42.1.10:20623  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  model:http://10.42.1.10:20622 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 0  tcp:bad15a2d-b74f-0593-60b1-58a0121fad77.lambda-microvm.us-east-1.on.aws:443  shut: dial tcp: lookup bad15a2d-b74f-0593-60b1-58a0121fad77.lambda-microvm.us-east-1.on.aws: i/o timeout
+    user 0  tcp:[2600:1f18:2a9e:940a:f109:643:926c:5c84]:8080  shut: dial tcp [2600:1f18:2a9e:940a:f109:643:926c:5c84]:8080: i/o timeout
+    user 0  tcp:[2600:1f18:2a9e:940a:f109:643:926c:5c84]:9000  shut: dial tcp [2600:1f18:2a9e:940a:f109:643:926c:5c84]:9000: i/o timeout
+	
