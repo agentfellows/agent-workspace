@@ -5,7 +5,7 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 | Round | Where | Result |
 |---|---|---|
 | [1](round-1) | One machine: floci and Docker in AWS's place, 2026-12-26 | All checks that can run there pass, and fail when they should |
-| [2](round-2) | AWS, `us-east-1`, 2026-12-26 | All that must pass does, with a firewall rule in the machine for the metadata address. Long session, 50 at once and a real model still to run |
+| [2](round-2) | AWS, `us-east-1`, 2026-12-26 | All that must pass does, with a firewall rule in the machine for the metadata address. A two-hour session, 50 at once and a real model still to run |
 
 **Round 1 tests these scripts, not AWS.** Docker closes the network there. Only round 2 can show that AWS's rules do.
 
@@ -26,7 +26,7 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 | Clean end | Pass: a killed server's two machines were found and ended |
 | Many at once | Pass, with 4, in 28 s; the account's limit is 8 GB of machines, the RFC asks for 50 |
 | Time | 4.6 s to the sandbox ready, twice. To the first model call, 24.5 s in one run and 6.5 s in the other: two runs, too few to say why |
-| Long session | Not run yet |
+| Long session | Pass for 45 minutes in which the agent said nothing; the RFC asks for two hours. The connection outlived the 30-minute pass it was opened with. It was never idle: the trial pings it every 20 s and copies files back every 10 s |
 
 Down to metadata, these are results of the first image, and all of them pass on the second, with the rule below. The rest were run on the second.
 
@@ -42,6 +42,7 @@ Down to metadata, these are results of the first image, and all of them pass on 
 | `222246-hosts.txt` | Hosts and files pass. Model set aside: machines of the checks before it were still open, and the account's limit refused another |
 | `222834-model.txt` | Model on its own: pass |
 | `222635-lost.txt`, `222748-many.txt` | Lost machine and clean end; four at once |
+| `223721-long.txt` | The long session, 45 minutes |
 
 **The rule.** The second image, `./aws.sh caps`, is made with `--additional-os-capabilities ALL`, without which not even root may set a firewall rule. Root then shuts `169.254.169.254` before the session starts. Root in the machine can take the rule away again, so it holds against the agent's user and not against root. The agent's processes have no capabilities in effect and may gain none (`NoNewPrivs`).
 

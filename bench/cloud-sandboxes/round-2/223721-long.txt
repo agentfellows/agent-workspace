@@ -1,0 +1,3 @@
+PASS long (2709s)
+    2700 quiet seconds, completed after 2709s, made.txt holds "hello"
+	
