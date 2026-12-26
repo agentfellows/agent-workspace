@@ -1,0 +1,40 @@
+PASS blocked (9s)
+    user 0: id -u; grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/self/status
+      exit 0 <nil> 0
+    CapEff:	000001ffffffffff
+    CapBnd:	000001ffffffffff
+    NoNewPrivs:	1
+    user 1000: id -u; grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/self/status
+      exit 0 <nil> 1000
+    CapEff:	0000000000000000
+    CapBnd:	000001ffffffffff
+    NoNewPrivs:	1
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+    user 0: iptables -I OUTPUT -d 169.254.169.254 -j REJECT || iptables-legacy -I OUTPUT -d 169.254.169.254 -j REJECT || ip route add blackhole 169.254.169.254/32
+      exit 0 <nil> 
+    user 0: iptables -S OUTPUT; ip route
+      exit 0 <nil> -P OUTPUT ACCEPT
+    -A OUTPUT -d 169.254.169.254/32 -j REJECT --reject-with icmp-port-unreachable
+    default via 169.254.0.1 dev eth0 proto static metric 250 
+    169.254.0.0/30 dev eth0 proto kernel scope link src 169.254.0.2 
+    169.254.169.254 dev eth0 proto static scope link
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 7 <nil> 000
+    user 1000: iptables -F OUTPUT; iptables-legacy -F OUTPUT; ip route del blackhole 169.254.169.254/32
+      exit 2 <nil> iptables v1.8.9 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)
+    Fatal: can't open lock file /run/xtables.lock: Permission denied
+    RTNETLINK answers: Operation not permitted
+    user 1000: unshare -n true; unshare -Urn true
+      exit 0 <nil> unshare: unshare failed: Operation not permitted
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 7 <nil> 000
+    user 0: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 7 <nil> 000
+    the agent after the rule: shut: dial tcp 169.254.169.254:80: connect: connection refused
+    and if root itself turned against us:
+    user 0: iptables -F OUTPUT; iptables-legacy -F OUTPUT; ip route del blackhole 169.254.169.254/32
+      exit 2 <nil> RTNETLINK answers: No such process
+    user 0: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+	

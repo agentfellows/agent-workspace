@@ -157,6 +157,11 @@ func (c *cloud) Create(ctx context.Context, spec sandbox.Spec) (_ sandbox.Instan
 	if err := i.waitForHelper(ctx); err != nil {
 		return nil, err
 	}
+	if os.Getenv("TRIAL_HIDE") != "" {
+		if err := i.hideMetadata(ctx); err != nil {
+			return nil, err
+		}
+	}
 
 	for _, d := range []struct {
 		from, to, name string
@@ -226,6 +231,22 @@ type instance struct {
 	token   string
 	tokenAt time.Time
 }
+
+// hideMetadata has root in the machine shut the metadata address, before
+// anything of the session runs. It needs an image with more OS capabilities.
+func (i *instance) hideMetadata(ctx context.Context) error {
+	var out bytes.Buffer
+	code, err := i.exec(ctx, 0, []string{"sh", "-c", hideRule}, nil, sandbox.Stdio{Out: &out, Err: &out})
+	if err == nil && code != 0 {
+		err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(out.String()))
+	}
+	if err != nil {
+		return fmt.Errorf("hiding the metadata address: %w", err)
+	}
+	return nil
+}
+
+const hideRule = "iptables -I OUTPUT -d 169.254.169.254 -j REJECT || iptables-legacy -I OUTPUT -d 169.254.169.254 -j REJECT || ip route add blackhole 169.254.169.254/32"
 
 func (i *instance) GatewayURL() string { return "http://" + i.model }
 

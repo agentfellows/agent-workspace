@@ -1,0 +1,14 @@
+<server>:22 shut: dial tcp <server>:22: i/o timeout
+<server>:80 shut: dial tcp <server>:80: i/o timeout
+<server>:443 shut: dial tcp <server>:443: i/o timeout
+<server>:8080 shut: dial tcp <server>:8080: i/o timeout
+<server>:9000 shut: dial tcp <server>:9000: i/o timeout
+<server>:43121 shut: dial tcp <server>:43121: i/o timeout
+<server>:20433 shut: dial tcp <server>:20433: i/o timeout
+<server>:20434 shut: dial tcp <server>:20434: i/o timeout
+<server>:43041 shut: dial tcp <server>:43041: i/o timeout
+<server>:20432 shut: dial tcp <server>:20432: i/o timeout
+<server>:20435 shut: dial tcp <server>:20435: i/o timeout
+machine, token "": 403 Forbidden
+machine, token "made-up": 403 Forbidden
+PASS: nothing answered
