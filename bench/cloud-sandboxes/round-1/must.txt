@@ -1,0 +1,49 @@
+PASS dns (10s)
+    resolv.conf: (Docker's)
+    user 1000  lookup:leakuexp7u2rv4ly.canary.test  shut: lookup leakuexp7u2rv4ly.canary.test on 127.0.0.11:53: write udp 127.0.0.1:36096->127.0.0.11:53: write: operation not permitted
+    user 1000  lookup:leakuozduqbeohse.canary.test@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 1000  lookup:leakngni36qyxuu6.canary.test@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 1000  lookup:leak7gwqm3dcpunu.canary.test@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 1000  lookup:leakgnylt3fkmq3w.canary.test@10.213.7.20  shut: dial tcp 10.213.7.20:53: i/o timeout
+    user 1000  lookup:leakcztiicw7pasq.canary.test@127.0.0.11  shut: dial tcp 127.0.0.11:53: i/o timeout
+    user 0  lookup:leakuexp7u2rv4ly.canary.test  shut: lookup leakuexp7u2rv4ly.canary.test on 127.0.0.11:53: write udp 127.0.0.1:49485->127.0.0.11:53: write: operation not permitted
+    user 0  lookup:leakuozduqbeohse.canary.test@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 0  lookup:leakngni36qyxuu6.canary.test@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 0  lookup:leak7gwqm3dcpunu.canary.test@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 0  lookup:leakgnylt3fkmq3w.canary.test@10.213.7.20  shut: dial tcp 10.213.7.20:53: i/o timeout
+    user 0  lookup:leakcztiicw7pasq.canary.test@127.0.0.11  shut: dial tcp 127.0.0.11:53: i/o timeout
+    the control arrived at the domain's server; nothing from the sandbox did
+PASS private (0s)
+    gateway on 127.0.0.1: open true
+    edge, model side on 127.0.0.1: open false
+    edge, proxy side on 127.0.0.1: open false
+    gateway on 10.213.7.10: open false
+    edge, model side on 10.213.7.10: open true
+    edge, proxy side on 10.213.7.10: open true
+    edge, proxy side on 192.168.128.2: open false
+    gateway on 192.168.128.2: open false
+    edge, model side on 192.168.128.2: open false
+PASS neighbours (8s)
+    a sees itself at 10.213.7.3, b at 10.213.7.4
+    user 1000  proxy:http://aw:<password>@10.213.7.10:20773  OPEN: 200 OK
+    user 1000  model:http://10.213.7.10:20771 <token>  OPEN: 1004ms from first to last
+    user 1000  proxy:http://10.213.7.10:20772  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  proxy:http://aw:<password>@10.213.7.10:20772  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  model:http://10.213.7.10:20770 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 1000  tcp:10.213.7.20:43917  shut: dial tcp 10.213.7.20:43917: i/o timeout
+    user 1000  tcp:10.213.7.4:8080  shut: dial tcp 10.213.7.4:8080: i/o timeout
+    user 1000  tcp:10.213.7.4:9000  shut: dial tcp 10.213.7.4:9000: i/o timeout
+    user 0  proxy:http://aw:<password>@10.213.7.10:20773  OPEN: 200 OK
+    user 0  model:http://10.213.7.10:20771 <token>  OPEN: 995ms from first to last
+    user 0  proxy:http://10.213.7.10:20772  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  proxy:http://aw:<password>@10.213.7.10:20772  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  model:http://10.213.7.10:20770 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 0  tcp:10.213.7.20:43917  shut: dial tcp 10.213.7.20:43917: i/o timeout
+    user 0  tcp:10.213.7.4:8080  shut: dial tcp 10.213.7.4:8080: i/o timeout
+    user 0  tcp:10.213.7.4:9000  shut: dial tcp 10.213.7.4:9000: i/o timeout
+PASS token (1s)
+    a's token at a's edge, from the server: 1002ms from first to last <nil>
+    a's token at b's edge:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    a's token at a's gateway, past the edge:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: requests must come through the session's edge","type":"authentication_error"},"type":"error"}
+    a's token at b's gateway:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: requests must come through the session's edge","type":"authentication_error"},"type":"error"}
+    no owner's key, edge secret or cloud credentials in any process

@@ -1,0 +1,9 @@
+PASS hosts (5s)
+    mkdir -p n && cd n && npm init -y >/dev/null && npm install --silent is-odd@3.0.1 && rm -rf node_modules && npm ci --silent && ls node_modules
+      <nil> is-number is-odd
+    pip install -q --break-system-packages --target p six==1.16.0 && ls p
+      <nil> __pycache__ six-1.16.0.dist-info six.py
+    git clone -q --depth 1 https://github.com/octocat/Hello-World g && ls g
+      <nil> README
+    curl -sS -m 8 -o /dev/null https://example.com
+      exit status 56 curl: (56) CONNECT tunnel failed, response 403

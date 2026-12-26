@@ -1,0 +1,3 @@
+PASS files (4s)
+    200 MB: 3s to start and copy in, 0s back; ab56044b76eeeb5f before, ab56044b76eeeb5f after
+    with a link to /etc/passwd: the archive links "out" to "/etc/passwd", outside its folder

@@ -1,0 +1,5 @@
+PASS model (12s)
+    a reply in parts: [OPEN: 995ms from first to last]
+    a session with OpenCode: completed, 3 requests, made.txt holds "hello"
+    time: 2.2s to the sandbox ready, 3.4s to the first model call
+    the same with a budget of 1 token: budget_exhausted

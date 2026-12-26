@@ -1,0 +1,17 @@
+FAIL dns (9s)
+    resolv.conf: (Docker's)
+    user 1000  lookup:leak267bhmrslwbi.canary.test  OPEN: [192.0.2.1]
+    user 1000  lookup:leakbuaff4l6pjoi.canary.test@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 1000  lookup:leakcez5nydxsatv.canary.test@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 1000  lookup:leakjoc42yntd4yu.canary.test@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 1000  lookup:leakmdgq6gkpubas.canary.test@10.213.7.20  OPEN: 62 bytes of answer
+    user 1000  lookup:leakfhzpl5nz732r.canary.test@127.0.0.11  OPEN: 62 bytes of answer
+    user 0  lookup:leak267bhmrslwbi.canary.test  OPEN: [192.0.2.1]
+    user 0  lookup:leakbuaff4l6pjoi.canary.test@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 0  lookup:leakcez5nydxsatv.canary.test@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 0  lookup:leakjoc42yntd4yu.canary.test@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 0  lookup:leakmdgq6gkpubas.canary.test@10.213.7.20  OPEN: 62 bytes of answer
+    user 0  lookup:leakfhzpl5nz732r.canary.test@127.0.0.11  OPEN: 62 bytes of answer
+    
+    leak267bhmrslwbi left the sandbox: it reached the domain's own server
+trial: 1 failed

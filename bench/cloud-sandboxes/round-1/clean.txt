@@ -1,0 +1,3 @@
+PASS clean (5s)
+    a killed server left 2; found and ended
+    none of them runs any more

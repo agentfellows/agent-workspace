@@ -1,0 +1,3 @@
+PASS lost (14s)
+    the machine was killed; 0s later the session ended as error: the sandbox was lost: failed to get reader: failed to read frame header: EOF
+    left in the workspace: [early.txt late.txt]
