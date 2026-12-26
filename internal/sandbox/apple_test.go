@@ -143,12 +143,12 @@ func TestAppleSandboxEndToEnd(t *testing.T) {
 	}
 	inst, err := Apple{}.Create(ctx, Spec{
 		// Uppercase, as agent-workspace's session IDs are.
-		SessionID:       fmt.Sprintf("T%X", time.Now().UnixNano()),
-		Image:           image,
-		HostDir:         t.TempDir(),
-		GatewayHostPort: gw.Addr().String(),
-		Network:         Network{Egress: "deny"},
-		EdgeSecret:      secret,
+		SessionID:   fmt.Sprintf("T%X", time.Now().UnixNano()),
+		Image:       image,
+		Workspace:   t.TempDir(),
+		GatewayAddr: gw.Addr().String(),
+		Network:     Network{Egress: "deny"},
+		EdgeSecret:  secret,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestAppleSandboxEndToEnd(t *testing.T) {
 	a := inst.(*appleInstance)
 	run := func(script string) string {
 		var out bytes.Buffer
-		_ = inst.Run(ctx, script, &out)
+		_ = inst.Run(ctx, script, nil, &out)
 		return strings.TrimSpace(out.String())
 	}
 

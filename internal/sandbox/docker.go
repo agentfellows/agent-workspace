@@ -125,7 +125,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		return nil, errors.New("docker not found on PATH")
 	}
-	_, port, err := net.SplitHostPort(spec.GatewayHostPort)
+	_, port, err := net.SplitHostPort(spec.GatewayAddr)
 	if err != nil {
 		return nil, fmt.Errorf("gateway address: %w", err)
 	}
@@ -197,11 +197,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	// 4. The sandbox, on the internal network only. Its model traffic and its
 	// proxy both point at the edge.
 	env := map[string]string{}
-	for k, v := range spec.Env {
-		env[k] = v
-	}
 	const proxy = "http://edge:3128"
-	env["ANTHROPIC_BASE_URL"] = d.gatewayURL
 	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
 		env[k] = proxy
 	}
@@ -215,7 +211,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--security-opt", "no-new-privileges",
 		"--pids-limit", "512",
 		"--memory", "4g",
-		"-v", spec.HostDir + ":/workspace",
+		"-v", spec.Workspace + ":/workspace",
 		"-w", "/workspace",
 	}
 	args = append(args, p.runtimeArgs()...)
@@ -287,19 +283,22 @@ func (d *dockerInstance) Enforced() Enforcement {
 	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: true, CredentialIsolation: true}
 }
 
-func (d *dockerInstance) Run(ctx context.Context, shellCmd string, out io.Writer) error {
-	cmd := exec.CommandContext(ctx, "docker", "exec", d.name, "sh", "-c", shellCmd)
+func (d *dockerInstance) Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error {
+	envs, secrets := envArgs(env)
+	args := append(append([]string{"exec"}, envs...), d.name, "sh", "-c", shellCmd)
+	cmd := command(ctx, secrets, "docker", args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
 }
 
-func (d *dockerInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (int, error) {
+func (d *dockerInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error) {
 	args := []string{"exec", "-i"}
 	if stdio.TTY {
 		args = append(args, "-t")
 	}
-	args = append(append(args, d.name), argv...)
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	envs, secrets := envArgs(env)
+	args = append(append(args, envs...), d.name)
+	cmd := command(ctx, secrets, "docker", append(args, argv...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	return exitCode(cmd.Run())
 }

@@ -187,7 +187,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 ## Build order
 
 1. **Write the guide for setup 2.** Done: [running on one cloud server](../cloud-server.md).
-2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before.
+2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before. Done on 2026-12-26, with `TestProvidersConform`, which every provider must pass.
 3. **Run the AWS trial.** Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands.
 5. **Build the provider,** behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
@@ -218,7 +218,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 - **The edge's password:** which tools ignore a password in the proxy setting? `npm`, `pip` and `git` are in the trial.
 - **Checkpoints:** how often, and are only changed files sent? Measured in the trial.
 - **Images:** who builds and stores them for each service? RFC 0024 plans published images, which this would use.
-- **Warm sessions** ([RFC 0032](0032-warm-sessions.md)): supported from the start, or refused until later? Suspending could make them cheap.
+- **Warm sessions** ([RFC 0032](0032-warm-sessions.md)): supported from the start, or refused until later? A later turn is given new inputs and skills by writing them to the server's own folders, which a sandbox elsewhere would not see: the one place that still counts on a shared disk. Suspending could make these sessions cheap.
 - **The name:** `--sandbox lambda`?
 
 ## Implementation status

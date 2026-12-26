@@ -29,7 +29,7 @@ type Waiting struct {
 
 // checkShim says so plainly when a sandbox image was built before aw-shim.
 func checkShim(ctx context.Context, inst sandbox.Instance) error {
-	if err := inst.Run(ctx, "command -v aw-shim", io.Discard); err != nil {
+	if err := inst.Run(ctx, "command -v aw-shim", nil, io.Discard); err != nil {
 		return errors.New("sharing.join needs aw-shim in the sandbox image: build the images again with `make image`")
 	}
 	return nil
@@ -37,7 +37,7 @@ func checkShim(ctx context.Context, inst sandbox.Instance) error {
 
 // runShared runs the agent on a terminal the shim holds inside the sandbox,
 // and keeps the relay attached to it. It returns when the agent exits.
-func runShared(ctx context.Context, inst sandbox.Instance, id string, argv []string, rl *relay.Relay, log io.Writer) (int, error) {
+func runShared(ctx context.Context, inst sandbox.Instance, id string, argv []string, env map[string]string, rl *relay.Relay, log io.Writer) (int, error) {
 	socket := filepath.Join("/tmp/aw-"+id, "pty.sock")
 	actx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -57,7 +57,7 @@ func runShared(ctx context.Context, inst sandbox.Instance, id string, argv []str
 			}
 		}
 	}()
-	code, err := inst.Exec(ctx, append([]string{"aw-shim", "run", "--socket", socket, "--"}, argv...), sandbox.Stdio{Out: log, Err: log})
+	code, err := inst.Exec(ctx, append([]string{"aw-shim", "run", "--socket", socket, "--"}, argv...), env, sandbox.Stdio{Out: log, Err: log})
 	close(exited)
 	select {
 	case <-detached: // the last output has been shown and recorded
@@ -85,7 +85,7 @@ func attach(ctx context.Context, inst sandbox.Instance, socket string, rl *relay
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
-		_, _ = inst.Exec(ctx, []string{"aw-shim", "attach", "--socket", socket}, sandbox.Stdio{In: inR, Out: outW, Err: io.Discard})
+		_, _ = inst.Exec(ctx, []string{"aw-shim", "attach", "--socket", socket}, nil, sandbox.Stdio{In: inR, Out: outW, Err: io.Discard})
 		inR.Close()
 		outW.Close()
 	}()

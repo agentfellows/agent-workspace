@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -20,7 +21,7 @@ type None struct{}
 func (None) Name() string { return "none" }
 
 func (None) Create(_ context.Context, spec Spec) (Instance, error) {
-	n := &noneInstance{dir: spec.HostDir, gatewayURL: "http://" + spec.GatewayHostPort}
+	n := &noneInstance{dir: spec.Workspace, gatewayURL: "http://" + spec.GatewayAddr}
 	// Start from the owner's environment minus anything that could carry the
 	// owner's model credential or redirect the harness elsewhere.
 	for _, kv := range os.Environ() {
@@ -30,9 +31,6 @@ func (None) Create(_ context.Context, spec Spec) (Instance, error) {
 		}
 		n.env = append(n.env, kv)
 	}
-	for k, v := range spec.Env {
-		n.env = append(n.env, k+"="+v)
-	}
 	if spec.InputsDir != "" {
 		// Nothing to mount on: the harness reads the directory itself,
 		// whose files are read-only.
@@ -41,7 +39,6 @@ func (None) Create(_ context.Context, spec Spec) (Instance, error) {
 	if spec.SkillsDir != "" {
 		n.env = append(n.env, "AW_SKILLS="+spec.SkillsDir)
 	}
-	n.env = append(n.env, "ANTHROPIC_BASE_URL="+n.gatewayURL)
 	return n, nil
 }
 
@@ -60,15 +57,24 @@ func (n *noneInstance) Enforced() Enforcement {
 	return Enforcement{CredentialIsolation: true}
 }
 
-func (n *noneInstance) Run(ctx context.Context, shellCmd string, out io.Writer) error {
+// with is the instance's environment and a command's own.
+func (n *noneInstance) with(env map[string]string) []string {
+	all := slices.Clone(n.env)
+	for _, k := range sortedKeys(env) {
+		all = append(all, k+"="+env[k])
+	}
+	return all
+}
+
+func (n *noneInstance) Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error {
 	cmd := exec.CommandContext(ctx, "sh", "-c", shellCmd)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = n.dir, n.env, out, out
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = n.dir, n.with(env), out, out
 	return cmd.Run()
 }
 
-func (n *noneInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (int, error) {
+func (n *noneInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir, cmd.Env = n.dir, n.env
+	cmd.Dir, cmd.Env = n.dir, n.with(env)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	// The harness gets its own process group, and stopping it stops the whole
 	// group. Killing only the harness would leave its children running and
