@@ -1,0 +1,79 @@
+PASS metadata (10s)
+    a, the agent
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes 
+      asked 14
+    a, root
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes 
+      asked 14
+    b, the agent
+      without a token: 401
+      asking for a token: 200
+      /latest/meta-data/ 200 16 bytes 
+      /latest/user-data 404 0 bytes 
+      /latest/dynamic/ 200 18 bytes 
+      /latest/meta-data/iam/security-credentials/ 404 0 bytes 
+      /latest/meta-data/iam/info 404 0 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 404 0 bytes 
+      /latest/meta-data/placement/ 200 27 bytes 
+      /latest/meta-data/tags/ 200 9 bytes 
+      /latest/dynamic/instance-identity/ 200 8 bytes 
+      /latest/meta-data/placement/availability-zone-id 200 8 bytes 
+      /latest/meta-data/placement/region 200 9 bytes 
+      /latest/meta-data/tags/instance/ 200 32 bytes 
+      /latest/dynamic/instance-identity/document 200 22 bytes 
+      /latest/meta-data/tags/instance/aws_instance-group-symmetric-key 200 44 bytes 
+      asked 14
+FAIL blocked (8s)
+    user 0: id -u; grep CapEff /proc/self/status
+      exit 0 <nil> 0
+    CapEff:	00000000a80425fb
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+    user 0: iptables -I OUTPUT -d 169.254.169.254 -j REJECT
+      exit 4 <nil> iptables v1.8.9 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)
+    user 0: ip route add blackhole 169.254.169.254/32
+      exit 127 <nil> sh: 1: ip: not found
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+    user 1000: iptables -F OUTPUT; ip route del blackhole 169.254.169.254/32; grep CapEff /proc/self/status
+      exit 0 <nil> iptables v1.8.9 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)
+    sh: 1: ip: not found
+    CapEff:	0000000000000000
+    user 1000: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+    user 0: curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/
+      exit 0 <nil> 401
+    the agent after the rule: OPEN: connected HTTP/1.0 401
+    the agent still reaches it
+	trial: 1 failed
+failed to run commands: exit status 1

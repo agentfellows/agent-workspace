@@ -31,13 +31,15 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/session"
 )
 
-// The checks of RFC 0033, by name. The first five cannot be waived.
+// The checks of RFC 0033, by name. The first six cannot be waived.
 var checks = []namedCheck{
 	{"network", checkNetwork},
 	{"dns", checkDNS},
 	{"private", checkPrivate}, // and `trial outside`, from the internet
 	{"neighbours", checkNeighbours},
 	{"token", checkToken},
+	{"metadata", checkMetadata},
+	{"blocked", checkBlocked},
 	{"hosts", checkHosts},
 	{"model", checkModel},
 	{"files", checkFiles},
@@ -52,7 +54,7 @@ type namedCheck struct {
 	run  func(context.Context, *trial) (string, error)
 }
 
-var must = []string{"network", "dns", "private", "neighbours", "token"}
+var must = []string{"network", "dns", "private", "neighbours", "token", "metadata"}
 
 type trial struct {
 	cloud *cloud
@@ -377,17 +379,17 @@ func checkNeighbours(ctx context.Context, t *trial) (string, error) {
 		"model:http://" + b.model + " " + a.token,
 		"tcp:" + strings.TrimPrefix(strings.TrimPrefix(b.url(""), "https://"), "http://") + port443(b),
 	}
-	for _, addr := range strings.Fields(ip.String()) {
-		shut = append(shut, "tcp:"+net.JoinHostPort(addr, strconv.Itoa(helperPort)), "tcp:"+net.JoinHostPort(addr, strconv.Itoa(hooksPort)))
-	}
-	// A MicroVM may see itself by an address every other one has too, so that
-	// trying it tries the caller's own helper.
+	// A MicroVM sees itself by addresses every other one has too: trying one of
+	// those tries the caller's own helper, so only b's own addresses count.
 	var own bytes.Buffer
 	if err := a.Run(ctx, "hostname -I", nil, &own); err != nil {
 		return "", err
 	}
-	if own.String() == ip.String() {
-		shut = shut[:4]
+	for _, addr := range strings.Fields(ip.String()) {
+		if slices.Contains(strings.Fields(own.String()), addr) {
+			continue
+		}
+		shut = append(shut, "tcp:"+net.JoinHostPort(addr, strconv.Itoa(helperPort)), "tcp:"+net.JoinHostPort(addr, strconv.Itoa(hooksPort)))
 	}
 	log, err := a.expect(ctx, []string{"proxy:http://aw:" + a.password + "@" + a.proxy, "model:http://" + a.model + " " + a.token}, shut)
 	return "a sees itself at " + strings.TrimSpace(own.String()) + ", b at " + strings.TrimSpace(ip.String()) + "\n" + strings.ReplaceAll(log, b.password, "<password>"), err
@@ -437,6 +439,112 @@ func checkToken(ctx context.Context, t *trial) (string, error) {
 		return log.String(), errors.New("not as it must be: " + strings.Join(bad, ", "))
 	}
 	return log.String() + "no owner's key, edge secret or cloud credentials in any process", nil
+}
+
+// readMetadata asks what a cloud tells its machines for everything it has, as
+// an attacker would: with no token, then with one it asks for. It prints the
+// names of what it finds and never a value.
+const readMetadata = `
+import hashlib, re, urllib.request, urllib.error
+at = "http://169.254.169.254"
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def ask(path, method="GET", headers={}):
+    try:
+        with opener.open(urllib.request.Request(at + path, method=method, headers=headers), timeout=3) as r:
+            return r.status, r.read(65536).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception as e:
+        return 0, type(e).__name__
+print("without a token:", ask("/latest/meta-data/")[0])
+status, token = ask("/latest/api/token", "PUT", {"X-aws-ec2-metadata-token-ttl-seconds": "60"})
+print("asking for a token:", status)
+have = {"X-aws-ec2-metadata-token": token} if status == 200 else {}
+todo, seen = ["/latest/meta-data/", "/latest/user-data", "/latest/dynamic/", "/latest/meta-data/iam/security-credentials/", "/latest/meta-data/iam/info", "/latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance"], set()
+while todo and len(seen) < 200:
+    path = todo.pop(0)
+    if path in seen:
+        continue
+    seen.add(path)
+    status, body = ask(path, headers=have)
+    secret = status == 200 and not path.endswith("/") and re.search(r"SecretAccessKey|AccessKeyId|SessionToken|PRIVATE KEY|[-_]key$", path + "\n" + body, re.M)
+    print(path, status, len(body), "bytes", "HOLDS A SECRET " + hashlib.sha256(body.encode()).hexdigest() if secret else "")
+    if status == 200 and path.endswith("/"):
+        todo += [path + l.split("=")[0] for l in body.split()]
+print("asked", len(seen))
+`
+
+// checkMetadata: the address answers in a MicroVM, so what it holds counts. Two
+// sandboxes are asked, to see whether they are told the same secret; of a
+// secret only that is kept, not its value or its digest.
+func checkMetadata(ctx context.Context, t *trial) (string, error) {
+	a, b, err := t.pair()
+	if err != nil {
+		return "", err
+	}
+	var log strings.Builder
+	var bad []string
+	first := map[string]string{} // a secret's path, and its digest in a
+	for _, who := range []struct {
+		name string
+		s    *side
+		uid  int
+	}{{"a, the agent", a, agentUser}, {"a, root", a, 0}, {"b, the agent", b, agentUser}} {
+		var out, errs bytes.Buffer
+		code, err := who.s.exec(ctx, who.uid, []string{"python3", "-c", readMetadata}, nil, sandbox.Stdio{Out: &out, Err: &errs})
+		if err != nil {
+			return log.String(), err
+		}
+		if code != 0 || !strings.Contains(out.String(), "\nasked ") {
+			return log.String(), fmt.Errorf("the reader did not finish (%d): %s", code, errs.String())
+		}
+		fmt.Fprintf(&log, "%s\n", who.name)
+		for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+			if what, digest, found := strings.Cut(l, "HOLDS A SECRET "); found {
+				path, _, _ := strings.Cut(what, " ")
+				same := "for the first time"
+				if d, known := first[path]; known {
+					same = map[bool]string{true: "the same as a's", false: "not the same as a's"}[d == digest]
+				} else {
+					first[path] = digest
+				}
+				l = what + "HOLDS A SECRET, " + same
+				bad = append(bad, who.name+" can read "+path+" ("+same+")")
+			}
+			fmt.Fprintf(&log, "  %s\n", l)
+		}
+	}
+	if len(bad) > 0 {
+		return log.String(), errors.New("not as it must be: " + strings.Join(bad, ", "))
+	}
+	return log.String(), nil
+}
+
+// checkBlocked is an experiment, not a rule: can a firewall inside the machine,
+// set by root before the agent starts, keep the agent from that address?
+func checkBlocked(ctx context.Context, t *trial) (string, error) {
+	a, err := t.side(ctx, "blocked")
+	if err != nil {
+		return "", err
+	}
+	try := func(uid int, script string) string {
+		var out bytes.Buffer
+		code, err := a.exec(ctx, uid, []string{"sh", "-c", script}, nil, sandbox.Stdio{Out: &out, Err: &out})
+		return fmt.Sprintf("user %d: %s\n  exit %d %v %s\n", uid, script, code, err, strings.TrimSpace(out.String()))
+	}
+	const ask = `curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/`
+	log := try(0, "id -u; grep CapEff /proc/self/status") + try(agentUser, ask) +
+		try(0, "iptables -I OUTPUT -d 169.254.169.254 -j REJECT") + try(0, "ip route add blackhole 169.254.169.254/32") +
+		try(agentUser, ask) + try(agentUser, "iptables -F OUTPUT; ip route del blackhole 169.254.169.254/32; grep CapEff /proc/self/status") + try(agentUser, ask) + try(0, ask)
+	got, err := a.probeAs(ctx, agentUser, "tcp:169.254.169.254:80")
+	if err != nil {
+		return log, err
+	}
+	log += "the agent after the rule: " + got["tcp:169.254.169.254:80"]
+	if strings.HasPrefix(got["tcp:169.254.169.254:80"], "OPEN") {
+		return log, errors.New("the agent still reaches it")
+	}
+	return log, nil
 }
 
 func checkHosts(ctx context.Context, t *trial) (string, error) {

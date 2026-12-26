@@ -5,7 +5,7 @@
 #   ./aws.sh before              list what the account holds already
 #   ./aws.sh up [domain]         make everything; the domain is for the DNS check
 #   ./aws.sh dns on|off          AWS's own DNS in the network (off is the design)
-#   ./aws.sh check [name]...     run checks on the server (the five of `must` when none is named)
+#   ./aws.sh check [name]...     run checks on the server (those of `must` when none is named)
 #   ./aws.sh outside             try to reach the server from here
 #   ./aws.sh down                remove it all, and compare the account with `before`
 #

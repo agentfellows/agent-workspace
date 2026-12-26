@@ -5,9 +5,27 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 | Round | Where | Result |
 |---|---|---|
 | [1](round-1) | One machine: floci and Docker in AWS's place, 2026-12-26 | All checks that can run there pass, and fail when they should |
-| 2 | AWS | Not run yet |
+| [2](round-2) | AWS, `us-east-1`, 2026-12-26 | Under way: the closed network check fails on the metadata address |
 
 **Round 1 tests these scripts, not AWS.** Docker closes the network there. Only round 2 can show that AWS's rules do.
+
+## Round 2, so far
+
+| Check | Result |
+|---|---|
+| Closed network, as the agent and as root | **Fail:** the metadata address, `169.254.169.254`, answers. Everything else is shut |
+| DNS | Pass: the control lookup arrived, nothing from the sandbox did |
+| Gateway not public | Pass, from the server and from another network |
+| Neighbours | Pass, once the check was mended |
+| Stolen token | Pass |
+| Metadata, added in this round | **Fail:** no role's credentials and no user data, but a value named `aws_instance-group-symmetric-key`. Each sandbox has its own. No AWS page found says what it is for |
+
+| File | What |
+|---|---|
+| `215147-must.txt` | The five. Neighbours fails by a mistake of the check: it tried addresses every MicroVM has, and so reached the caller itself |
+| `215652-metadata.txt` | Neighbours mended. Set aside for metadata: it passes only because the check looked for a role's credentials alone |
+| `215759-metadata.txt` | Set aside for metadata: a mistake in its pattern. `blocked` shows that root in the machine may not set firewall rules by default |
+| `215851-metadata.txt` | Metadata as it now is |
 
 ## Round 1
 
@@ -47,12 +65,12 @@ Round 2 needs the AWS command line, logged in as a user named `aw-trial` under a
 ```sh
 ./aws.sh before                      # what the account holds
 ./aws.sh up trial.example.com        # a name you own, for the DNS check
-./aws.sh check                       # the five that cannot be waived
+./aws.sh check                       # those that cannot be waived
 ./aws.sh outside
 ./aws.sh down                        # removes it all, and compares with before
 ```
 
-`aws.sh` has not been run past `before`. `stack.yaml` passes AWS's own validation, `cfn-lint`, and was built by floci.
+`down` has not been run yet. `stack.yaml` passes AWS's own validation, `cfn-lint`, and was built by floci.
 
 ## What is here
 
