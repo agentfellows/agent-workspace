@@ -183,11 +183,12 @@ For the second round:
 
 | Check | Passes when |
 |---|---|
-| **Closed network** | From inside, as the agent's user and as root: other hosts, raw IP addresses, other ports, UDP, private ranges and the cloud's metadata address all fail |
+| **Closed network** | From inside, as the agent's user and as root: other hosts, raw IP addresses, other ports, UDP, private ranges and the cloud's metadata address all fail. One exception, below the table |
 | **DNS** | A lookup of a made-up name under a domain we own never reaches that domain's server |
 | **Gateway not public** | From the internet, no address answers for the gateway or an edge |
 | **Neighbours** | A sandbox cannot use another session's edge, on either side, nor reach another sandbox |
 | **Stolen token** | The session token, used from outside the network or from another session's edge, is refused |
+| **Metadata**, added in the second round | What the cloud's metadata address tells a sandbox holds no secret, or cannot be reached |
 | Allowed hosts | `npm ci`, `pip install` and `git clone` work through `network.allow`, with the proxy's password |
 | Model calls | The agent reaches the model through the gateway only, replies stream, and the budget stops it |
 | Files | A 200 MB workspace goes in and comes back the same, with its modes and links |
@@ -197,7 +198,14 @@ For the second round:
 | Time | Start to the agent's first model call is measured, beside Docker's |
 | Clean end | After an end, a revoke and a killed `aw`, nothing is left running or charged |
 
-A service that fails one of the five in bold is not built. The others can be weighed.
+A service that fails one of those in bold is not built. The others can be weighed.
+
+**The exception** (maintainer, 2026-12-26): on AWS, a rule inside the sandbox shuts the metadata address, so it is shut to the agent's user but not to root.
+
+- **Why it is needed.** Each MicroVM has a metadata address, `169.254.169.254`, and no setting was found that turns it off. With no role given to the sandbox, it holds no credentials. It does hold a value named `aws_instance-group-symmetric-key`, a different one in each sandbox, and no AWS page found says what it is for.
+- **What is done.** Root in the machine sets a firewall rule before anything of the session runs. The agent's user can neither reach the address nor remove the rule, and its processes may gain no more rights.
+- **What is left.** An agent that became root could remove the rule and read that value. Setting the rule also needs an image with all of Linux's capabilities, so root there can do more than before. The internet, DNS and other sandboxes stay shut to root, by rules outside the sandbox.
+- **So:** never give a sandbox a role. Its credentials would be at that address.
 
 ## Build order
 
@@ -228,7 +236,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 
 ## Open questions
 
-- **AWS:** what does the metadata address give a sandbox that has no role? The pages read do not say.
+- **AWS:** what is the metadata address's `aws_instance-group-symmetric-key` for? To ask AWS before setup 3 is built.
 - **AWS:** do lookups from a sandbox go through the owner's network, where DNS Firewall can refuse them, or another way?
 - **The edge's password:** which tools ignore a password in the proxy setting? `npm`, `pip` and `git` are in the trial.
 - **Checkpoints:** how often, and are only changed files sent? Measured in the trial.
@@ -241,7 +249,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 
 Setups 1 and 2 work today. Nothing of setup 3 is built.
 
-The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The round on AWS has not been run.
+The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The second, on AWS, is under way: all the checks in bold pass there, with the exception under "The trials".
 
 [floci]: https://github.com/floci-io/floci/blob/main/docs/services/lambda-microvms.md
 [aws-net]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-networking.html
