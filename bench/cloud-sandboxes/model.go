@@ -57,7 +57,7 @@ func fakeModel() *httptest.Server {
 		stop := "end_turn"
 		if m := runWord.FindStringSubmatch(talk.String()); m != nil && shell && !strings.Contains(talk.String(), "tool_result") {
 			stop = "tool_use"
-			in, _ := json.Marshal(o{"command": strings.TrimSpace(m[1]), "description": "What the prompt asked for", "timeout": 1_200_000})
+			in, _ := json.Marshal(o{"command": strings.TrimSpace(m[1]), "description": "What the prompt asked for", "timeout": 10_800_000})
 			send("content_block_start", o{"type": "content_block_start", "index": 0, "content_block": o{"type": "tool_use", "id": "toolu_1", "name": "bash", "input": o{}}})
 			send("content_block_delta", o{"type": "content_block_delta", "index": 0, "delta": o{"type": "input_json_delta", "partial_json": string(in)}})
 		} else {
