@@ -1,6 +1,6 @@
 # ADR 0010: Keep the sandbox interface free of Docker's assumptions
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-26)
 - **Date:** 2026-10-04
 
 ## Context

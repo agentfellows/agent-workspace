@@ -11,7 +11,7 @@
 
 Both can already be in the cloud: rent a server, and run `aw serve` with Docker on it. That holds as many sessions as the server has memory for. This RFC covers what comes after: `aw serve` stays on one small cloud server, and each session's sandbox is a small virtual machine started by the cloud when needed and paid for by the second. The two talk over the owner's private network, so the gateway, which holds the model key, is never open to the internet.
 
-Two services are compared. **AWS Lambda MicroVMs fits this shape and is tried first.** Cloudflare Containers comes second, because `aw serve` cannot run there itself. Either is built only after its trial passes. Docker stays the default.
+Two services are compared. **AWS Lambda MicroVMs fits this shape and is tried first** (maintainer, 2026-12-26). Cloudflare Containers comes second, because `aw serve` cannot run there itself. Either is built only after its trial passes. Docker stays the default.
 
 **What this RFC says about the two services comes from their documentation, read on 2026-12-25 and 2026-12-26. Neither has been tried.**
 
@@ -43,7 +43,7 @@ If we do nothing, owners who outgrow one server must run several and divide the 
 | The edge is a container on a network shared with the sandbox | The sandbox is on the cloud's network, not Docker's |
 | Commands are started with `docker exec` | There is no Docker to ask |
 
-ADR 0010, still Proposed, takes these assumptions out of `sandbox.Provider`. **This RFC needs it accepted first.**
+ADR 0010, accepted on 2026-12-26, takes these assumptions out of `sandbox.Provider`. That change comes before the rest of this RFC.
 
 ## Design
 
@@ -187,7 +187,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 ## Build order
 
 1. **Write the guide for setup 2:** `aw serve` with Docker on one cloud server, with a certificate, gVisor, and backups of its disk. It needs no new code and helps owners now.
-2. **Accept ADR 0010,** and change `sandbox.Provider` to match, Docker behaving as before.
+2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before.
 3. **Run the AWS trial.** Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands.
 5. **Build the provider,** behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
