@@ -115,12 +115,12 @@ func benchRound(t *testing.T, p Provider, image, gateway, secret string, out map
 	vmsBefore := vmProcesses()
 	start := time.Now()
 	inst, err := p.Create(ctx, Spec{
-		SessionID:       fmt.Sprintf("B%X", time.Now().UnixNano()),
-		Image:           image,
-		HostDir:         t.TempDir(),
-		GatewayHostPort: gateway,
-		Network:         Network{Egress: "deny"},
-		EdgeSecret:      secret,
+		SessionID:   fmt.Sprintf("B%X", time.Now().UnixNano()),
+		Image:       image,
+		Workspace:   t.TempDir(),
+		GatewayAddr: gateway,
+		Network:     Network{Egress: "deny"},
+		EdgeSecret:  secret,
 	})
 	if err != nil {
 		t.Fatalf("%s: %v", p.Name(), err)
@@ -138,7 +138,7 @@ func benchRound(t *testing.T, p Provider, image, gateway, secret string, out map
 	run := func(script string) (time.Duration, string) {
 		var buf bytes.Buffer
 		s := time.Now()
-		err := inst.Run(ctx, script, &buf)
+		err := inst.Run(ctx, script, nil, &buf)
 		d := time.Since(s)
 		if err != nil {
 			t.Fatalf("%s: %q: %v: %s", p.Name(), script, err, buf.String())

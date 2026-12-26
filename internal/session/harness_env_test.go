@@ -52,7 +52,8 @@ func TestHarnessEnv(t *testing.T) {
 		t.Errorf("unknown harness got %v", env)
 	}
 	// The session's own token always wins over anything the harness settings hold.
-	if e := sessionEnv("aw-sess-1", "claude-code", manifest.Agent{}, nil); e["ANTHROPIC_API_KEY"] != "aw-sess-1" || e[SessionTokenEnv] != "aw-sess-1" {
+	if e := sessionEnv("aw-sess-1", "http://edge:8080", "claude-code", manifest.Agent{}, nil); e["ANTHROPIC_API_KEY"] != "aw-sess-1" || e[SessionTokenEnv] != "aw-sess-1" ||
+		e["ANTHROPIC_BASE_URL"] != "http://edge:8080" {
 		t.Errorf("session env: %v", e)
 	}
 }

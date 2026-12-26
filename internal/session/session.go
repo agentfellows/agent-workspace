@@ -445,10 +445,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	}
 
 	gatewayAddr := o.GatewayAddr
-	if p, ok := o.Sandbox.(interface {
-		GatewayAddr(context.Context, string) string
-	}); ok && harness != TalkHarness {
-		gatewayAddr = p.GatewayAddr(ctx, gatewayAddr)
+	if harness != TalkHarness {
+		gatewayAddr = sandbox.ListenAddr(ctx, o.Sandbox, gatewayAddr)
 	}
 	ln, err := net.Listen("tcp", gatewayAddr)
 	if err != nil {
@@ -464,16 +462,15 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		inst = newTalk("http://"+ln.Addr().String(), token, edgeSecret, m.Agent.Model, m.Tools.Services)
 	} else {
 		inst, err = o.Sandbox.Create(ctx, sandbox.Spec{
-			SessionID:       id,
-			Image:           m.Workspace.Image,
-			HostDir:         ws,
-			InputsDir:       inputsDir,
-			SkillsDir:       skillsDir,
-			CommandsDir:     commandsDir,
-			Env:             sessionEnv(token, harness, m.Agent, m.Tools.Services),
-			GatewayHostPort: ln.Addr().String(),
-			Network:         sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
-			EdgeSecret:      edgeSecret,
+			SessionID:   id,
+			Image:       m.Workspace.Image,
+			Workspace:   ws,
+			InputsDir:   inputsDir,
+			SkillsDir:   skillsDir,
+			CommandsDir: commandsDir,
+			GatewayAddr: ln.Addr().String(),
+			Network:     sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
+			EdgeSecret:  edgeSecret,
 		})
 	}
 	if err != nil {
@@ -529,14 +526,17 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	}
 	reportUnenforced(m, harness, inst.Enforced(), permsApplied, emit, o.Log)
 
+	// What the harness is given, and the setup commands with it. The sandbox
+	// itself knows nothing of models (ADR 0010).
+	env := sessionEnv(token, inst.GatewayURL(), harness, m.Agent, m.Tools.Services)
 	for _, c := range m.Workspace.Setup {
 		logf(o.Log, "setup: %s", c)
-		if err := inst.Run(ctx, c, o.Log); err != nil {
+		if err := inst.Run(ctx, c, env, o.Log); err != nil {
 			return fail(fmt.Errorf("setup %q: %w", c, err))
 		}
 	}
 	if !headless && harness == "claude-code" && inst.Enforced().FilesystemIsolation {
-		if err := inst.Run(ctx, claudeFirstRun, o.Log); err != nil {
+		if err := inst.Run(ctx, claudeFirstRun, env, o.Log); err != nil {
 			return fail(fmt.Errorf("answering Claude Code's first-run questions: %w", err))
 		}
 	}
@@ -700,7 +700,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		var code int
 		var execErr error
 		if share == nil {
-			code, execErr = inst.Exec(hctx, argv, stdio)
+			code, execErr = inst.Exec(hctx, argv, env, stdio)
 		} else {
 			recordTo := filepath.Join(dir, RecordingFile)
 			if off(m.Observers.Record) {
@@ -712,7 +712,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 					CostUSD: t.CostUSD, CostBudget: tm.Budget.CostUSD}
 			})
 			if execErr == nil {
-				code, execErr = runShared(hctx, inst, id, argv, share, o.Log)
+				code, execErr = runShared(hctx, inst, id, argv, env, share, o.Log)
 			}
 		}
 		emit(ledger.HarnessExited, map[string]any{"code": code})
@@ -999,14 +999,16 @@ const SessionTokenEnv = "AW_SESSION_TOKEN"
 
 // sessionEnv is the harness's environment: its session token in place of a
 // model key, and the harness settings from the manifest.
-func sessionEnv(token, harness string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
+func sessionEnv(token, gatewayURL, harness string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
 	env := harnessEnv(harness, a, tools...)
 	if env == nil {
 		env = map[string]string{}
 	}
-	// Last, so nothing can replace them. The second name is for a
-	// harness that will not read the first into its own settings.
+	// Last, so nothing can replace them.
+	env["ANTHROPIC_BASE_URL"] = gatewayURL
 	env["ANTHROPIC_API_KEY"] = token
+	// The token again, for a harness that will not read the name above
+	// into its own settings.
 	env[SessionTokenEnv] = token
 	return env
 }

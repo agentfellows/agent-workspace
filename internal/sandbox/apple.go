@@ -63,7 +63,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if _, err := exec.LookPath("container"); err != nil {
 		return nil, errors.New("Apple's container tool was not found on PATH; it needs macOS 26 on Apple silicon (brew install container, then container system start)")
 	}
-	_, port, err := net.SplitHostPort(spec.GatewayHostPort)
+	_, port, err := net.SplitHostPort(spec.GatewayAddr)
 	if err != nil {
 		return nil, fmt.Errorf("gateway address: %w", err)
 	}
@@ -135,11 +135,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	// its proxy both point at the edge, by address: Apple's containers have
 	// no names for each other without a DNS domain the owner must create.
 	env := map[string]string{}
-	for k, v := range spec.Env {
-		env[k] = v
-	}
 	proxy := "http://" + net.JoinHostPort(edgeIn, edgeProxyPort)
-	env["ANTHROPIC_BASE_URL"] = a.gatewayURL
 	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
 		env[k] = proxy
 	}
@@ -155,7 +151,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--cap-drop", "ALL",
 		"--cap-add", "CAP_NET_ADMIN",
 		"--memory", "4G",
-		"-v", spec.HostDir + ":/workspace",
+		"-v", spec.Workspace + ":/workspace",
 		"-w", "/workspace",
 	}
 	if spec.InputsDir != "" {
@@ -321,19 +317,22 @@ func (a *appleInstance) Enforced() Enforcement {
 	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: true, CredentialIsolation: true}
 }
 
-func (a *appleInstance) Run(ctx context.Context, shellCmd string, out io.Writer) error {
-	cmd := exec.CommandContext(ctx, "container", "exec", a.name, "sh", "-c", shellCmd)
+func (a *appleInstance) Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error {
+	envs, secrets := envArgs(env)
+	args := append(append([]string{"exec"}, envs...), a.name, "sh", "-c", shellCmd)
+	cmd := command(ctx, secrets, "container", args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
 }
 
-func (a *appleInstance) Exec(ctx context.Context, argv []string, stdio Stdio) (int, error) {
+func (a *appleInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error) {
 	args := []string{"exec", "-i"}
 	if stdio.TTY {
 		args = append(args, "-t")
 	}
-	args = append(append(args, a.name), argv...)
-	cmd := exec.CommandContext(ctx, "container", args...)
+	envs, secrets := envArgs(env)
+	args = append(append(args, envs...), a.name)
+	cmd := command(ctx, secrets, "container", append(args, argv...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	return exitCode(cmd.Run())
 }
