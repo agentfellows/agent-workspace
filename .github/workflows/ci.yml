@@ -70,10 +70,12 @@ jobs:
           docker info --format '{{json .Runtimes}}'
       - run: make edge-image
       - run: docker pull -q alpine:3
-      - name: A sandbox under runsc
+      # What every sandbox must do (ADR 0010), under Docker's own runtime too.
+      - name: Sandboxes under runc and runsc
         env:
+          AW_TEST_DOCKER: "1"
           AW_TEST_DOCKER_RUNTIME: runsc
-        run: go test ./internal/sandbox -run TestASessionUnderARuntime -v
+        run: go test ./internal/sandbox -run 'TestProvidersConform|TestASessionUnderARuntime' -v
 
   # Step 2 of RFC 0026, by hand only (gh workflow run ci -f measure=true):
   # the same steps timed under Docker's default runtime, gVisor, and Kata

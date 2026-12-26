@@ -31,6 +31,8 @@ agent is instructed to break them.
 
 ## Design
 
+**What every provider must do, and what is Docker's way of doing it** ([ADR 0010](../decisions/0010-sandbox-interface-free-of-docker-assumptions.md)). The contract is: no way out of the sandbox, name lookups included, but to the gateway and to the hosts allowed (sections 2, 3 and 5), what is recorded (6), and what is reported as enforced (9). The networks and containers of section 1 and the DNS of section 4 are how the Docker provider meets it. `TestProvidersConform` in `internal/sandbox` checks the contract on real sandboxes.
+
 ### 1. Topology
 
 ```text

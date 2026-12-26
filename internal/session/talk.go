@@ -51,7 +51,7 @@ func newTalk(gatewayURL, token, edgeSecret, model string, tools []manifest.ToolS
 
 func (t *talk) GatewayURL() string { return t.gatewayURL }
 
-func (t *talk) Run(context.Context, string, io.Writer) error {
+func (t *talk) Run(context.Context, string, map[string]string, io.Writer) error {
 	return errors.New("a talk session has no shell: it cannot run setup commands")
 }
 
@@ -95,7 +95,7 @@ type tool struct {
 // JSON lines, {"type":"text","text":...} for each text the model wrote, and
 // the exit code 0 when the model answered. An answer cut off by its length
 // limit is an error: the text so far is printed, but it is not whole.
-func (t *talk) Exec(ctx context.Context, _ []string, stdio sandbox.Stdio) (int, error) {
+func (t *talk) Exec(ctx context.Context, _ []string, _ map[string]string, stdio sandbox.Stdio) (int, error) {
 	if stdio.In == nil {
 		return 2, errors.New("a talk session needs a prompt")
 	}

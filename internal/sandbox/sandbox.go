@@ -11,26 +11,30 @@ import (
 	"io"
 )
 
-// Spec describes a workspace to provision.
+// Spec describes a sandbox to provision. Its directories are on the machine
+// aw runs on. How their contents get into the sandbox is the provider's
+// business: a mount where the two share a disk, a copy where they do not
+// (ADR 0010).
 type Spec struct {
 	SessionID string
 	Image     string
-	// HostDir is the prepared workspace on the host, mounted at /workspace.
-	HostDir string
-	// InputsDir, when set, holds the session's inputs (RFC 0018), mounted
-	// read-only at /inputs; $AW_INPUTS names where the harness finds them.
+	// Workspace is the prepared workspace. The sandbox has its contents at
+	// /workspace, and once Remove returns this directory has the sandbox's
+	// final ones.
+	Workspace string
+	// InputsDir, when set, holds the session's inputs (RFC 0018), read-only
+	// at /inputs; $AW_INPUTS names where the harness finds them.
 	InputsDir string
-	// SkillsDir, when set, holds the session's skills (RFC 0023), mounted
-	// read-only at /skills; $AW_SKILLS names where the harness finds them.
+	// SkillsDir, when set, holds the session's skills (RFC 0023), read-only
+	// at /skills; $AW_SKILLS names where the harness finds them.
 	SkillsDir string
 	// CommandsDir, when set, holds Claude Code's managed settings that check
-	// the shell's commands (RFC 0027), mounted read-only at /etc/claude-code.
+	// the shell's commands (RFC 0027), read-only at /etc/claude-code.
 	CommandsDir string
-	// Env is the complete harness environment added on top of the image's.
-	Env map[string]string
-	// GatewayHostPort is the host:port the gateway listens on; the provider
-	// rewrites it into an address reachable from inside the sandbox.
-	GatewayHostPort string
+	// GatewayAddr is the host:port the gateway listens on, on the machine aw
+	// runs on. The provider makes a way to it from inside the sandbox, which
+	// Instance.GatewayURL names, or fails to create one.
+	GatewayAddr string
 	// Network is the manifest's egress policy. A provider that enforces it
 	// reports NetworkEgressDeny.
 	Network Network
@@ -68,16 +72,18 @@ type Stdio struct {
 type Instance interface {
 	// GatewayURL is the base URL the harness should use to reach the gateway.
 	GatewayURL() string
-	// Run executes a non-interactive command in the workspace.
-	Run(ctx context.Context, shellCmd string, out io.Writer) error
+	// Run executes a non-interactive command in the workspace. env is added
+	// to the sandbox's own environment, for this command only.
+	Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error
 	// Exec runs an interactive command attached to the given terminal and
-	// returns its exit code.
-	Exec(ctx context.Context, argv []string, stdio Stdio) (int, error)
+	// returns its exit code. env is as for Run.
+	Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error)
 	// Stop ends every process in the sandbox but its own first one, so
 	// nothing an agent started runs on between a warm session's turns
 	// (RFC 0032). The sandbox and its files stay.
 	Stop(ctx context.Context) error
-	// Remove destroys the sandbox. Safe to call more than once.
+	// Remove destroys the sandbox, leaving its final files in
+	// Spec.Workspace. Safe to call more than once.
 	Remove(ctx context.Context) error
 	// Enforced reports which manifest policies this sandbox actually enforces.
 	Enforced() Enforcement
@@ -90,10 +96,24 @@ type Enforcement struct {
 	CredentialIsolation bool
 }
 
-// Provider creates instances.
+// Provider creates instances. It knows nothing of models or harnesses: the
+// session gives each command the environment it needs. One is supported when
+// it passes TestProvidersConform.
 type Provider interface {
 	Name() string
 	Create(ctx context.Context, spec Spec) (Instance, error)
+}
+
+// ListenAddr is where a session's gateway must listen for p's sandboxes to
+// reach it, given where the owner asked for it. Most providers reach any
+// address; one that cannot has a GatewayAddr method that names another.
+func ListenAddr(ctx context.Context, p Provider, addr string) string {
+	if l, ok := p.(interface {
+		GatewayAddr(ctx context.Context, addr string) string
+	}); ok {
+		return l.GatewayAddr(ctx, addr)
+	}
+	return addr
 }
 
 // New returns the provider with the given name.
