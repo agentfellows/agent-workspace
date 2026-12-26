@@ -232,6 +232,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 - **AWS:** do lookups from a sandbox go through the owner's network, where DNS Firewall can refuse them, or another way?
 - **The edge's password:** which tools ignore a password in the proxy setting? `npm`, `pip` and `git` are in the trial.
 - **Checkpoints:** how often, and are only changed files sent? Measured in the trial.
+- **Links that leave the workspace:** section 3 refuses an archive that holds one. The first round of the trial showed that this is too strict: Python's `venv` links to `/usr/bin/python3`, so a session that made one would never be copied back again. Keeping such a link as it is, and never following it on the server, may be the answer. To settle before the files part is built.
 - **Images:** who builds and stores them for each service? RFC 0024 plans published images, which this would use.
 - **Warm sessions** ([RFC 0032](0032-warm-sessions.md)): supported from the start, or refused until later? A later turn is given new inputs and skills by writing them to the server's own folders, which a sandbox elsewhere would not see: the one place that still counts on a shared disk. Suspending could make these sessions cheap.
 - **The name:** `--sandbox lambda`?
@@ -239,6 +240,8 @@ A service that fails one of the five in bold is not built. The others can be wei
 ## Implementation status
 
 Setups 1 and 2 work today. Nothing of setup 3 is built.
+
+The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The round on AWS has not been run.
 
 [floci]: https://github.com/floci-io/floci/blob/main/docs/services/lambda-microvms.md
 [aws-net]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-networking.html
