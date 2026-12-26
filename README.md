@@ -211,7 +211,7 @@ curl -s -H "Authorization: Bearer $KEY" $API/sessions/$ID/output
 
 The SDKs in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust) do the same from code. [How the service API works](docs/service-api.md) has every request and answer.
 
-To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls).
+To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls), or [running on one cloud server](docs/cloud-server.md) for the whole setup, step by step.
 
 ## Let someone else use a session
 
@@ -234,6 +234,7 @@ A session can be shared: you send a link, and someone uses the agent from their 
 - [Architecture](docs/architecture.md): the parts, the boundaries and what each trusts
 - [How a headless session works](docs/headless-sessions.md) and [how a sandbox reaches the network](docs/edge.md)
 - [Sharing a session](docs/sharing-a-session.md) with someone in a browser
+- [Running on one cloud server](docs/cloud-server.md)
 - [Pricing](docs/pricing.md): how a reply becomes dollars, and pricing a model yourself
 - [Decisions](docs/decisions/), [RFCs](docs/rfcs/) and [milestones](docs/milestones/)
 

@@ -20,7 +20,7 @@ Two services are compared. **AWS Lambda MicroVMs fits this shape and is tried fi
 | | Where `aw serve` runs | Where sandboxes run | Good for | Status |
 |---|---|---|---|---|
 | **1. All local** | Your machine | Docker or Apple's containers, on it | Trying it, one person | Works today |
-| **2. One cloud server** | A cloud server | Docker, on it | A team, a steady number of sessions | Works today, with no guide yet |
+| **2. One cloud server** | A cloud server | Docker, on it | A team, a steady number of sessions | Works today: [the guide](../cloud-server.md) |
 | **3. Cloud, growing** | A small cloud server | One virtual machine a session, in the same cloud | Many sessions, or a number that jumps | **This RFC** |
 
 Not covered: `aw serve` on your own machine with sandboxes in the cloud. The gateway would have to be reached from another network. It is kept as a feature request, [#77](https://github.com/agentfellows/agent-workspace/issues/77).
@@ -186,7 +186,7 @@ A service that fails one of the five in bold is not built. The others can be wei
 
 ## Build order
 
-1. **Write the guide for setup 2:** `aw serve` with Docker on one cloud server, with a certificate, gVisor, and backups of its disk. It needs no new code and helps owners now.
+1. **Write the guide for setup 2.** Done: [running on one cloud server](../cloud-server.md).
 2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before.
 3. **Run the AWS trial.** Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands.
