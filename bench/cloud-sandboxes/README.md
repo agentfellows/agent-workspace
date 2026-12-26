@@ -5,7 +5,7 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 | Round | Where | Result |
 |---|---|---|
 | [1](round-1) | One machine: floci and Docker in AWS's place, 2026-12-26 | All checks that can run there pass, and fail when they should |
-| [2](round-2) | AWS, `us-east-1`, 2026-12-26 | Under way: the closed network check fails on the metadata address |
+| [2](round-2) | AWS, `us-east-1`, 2026-12-26 | Under way: the metadata address answers; with a firewall rule in the machine, all that must pass does |
 
 **Round 1 tests these scripts, not AWS.** Docker closes the network there. Only round 2 can show that AWS's rules do.
 
@@ -26,6 +26,11 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 | `215652-metadata.txt` | Neighbours mended. Set aside for metadata: it passes only because the check looked for a role's credentials alone |
 | `215759-metadata.txt` | Set aside for metadata: a mistake in its pattern. `blocked` shows that root in the machine may not set firewall rules by default |
 | `215851-metadata.txt` | Metadata as it now is |
+| `220910-blocked.txt` | The second image: root may shut the address, and the agent's user can neither reach it nor undo that |
+| `220931-must-caps.txt` | All that must pass, on the second image with the rule set: pass |
+| `caps-outside.txt` | The same image, from another network: nothing answers |
+
+**The rule.** The second image, `./aws.sh caps`, is made with `--additional-os-capabilities ALL`, without which not even root may set a firewall rule. Root then shuts `169.254.169.254` before the session starts. Root in the machine can take the rule away again, so it holds against the agent's user and not against root. The agent's processes have no capabilities in effect and may gain none (`NoNewPrivs`).
 
 ## Round 1
 

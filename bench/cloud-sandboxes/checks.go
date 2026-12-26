@@ -533,14 +533,16 @@ func checkBlocked(ctx context.Context, t *trial) (string, error) {
 		return fmt.Sprintf("user %d: %s\n  exit %d %v %s\n", uid, script, code, err, strings.TrimSpace(out.String()))
 	}
 	const ask = `curl -s -m 3 --noproxy '*' -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/`
-	log := try(0, "id -u; grep CapEff /proc/self/status") + try(agentUser, ask) +
-		try(0, "iptables -I OUTPUT -d 169.254.169.254 -j REJECT") + try(0, "ip route add blackhole 169.254.169.254/32") +
-		try(agentUser, ask) + try(agentUser, "iptables -F OUTPUT; ip route del blackhole 169.254.169.254/32; grep CapEff /proc/self/status") + try(agentUser, ask) + try(0, ask)
+	const may = "id -u; grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/self/status"
+	const undo = "iptables -F OUTPUT; iptables-legacy -F OUTPUT; ip route del blackhole 169.254.169.254/32"
+	log := try(0, may) + try(agentUser, may) + try(agentUser, ask) + try(0, hideRule) + try(0, "iptables -S OUTPUT; ip route") +
+		try(agentUser, ask) + try(agentUser, undo) + try(agentUser, "unshare -n true; unshare -Urn true") + try(agentUser, ask) + try(0, ask)
 	got, err := a.probeAs(ctx, agentUser, "tcp:169.254.169.254:80")
 	if err != nil {
 		return log, err
 	}
-	log += "the agent after the rule: " + got["tcp:169.254.169.254:80"]
+	log += "the agent after the rule: " + got["tcp:169.254.169.254:80"] + "\n"
+	log += "and if root itself turned against us:\n" + try(0, undo) + try(0, ask)
 	if strings.HasPrefix(got["tcp:169.254.169.254:80"], "OPEN") {
 		return log, errors.New("the agent still reaches it")
 	}

@@ -1,0 +1,123 @@
+PASS network (14s)
+    user 1000  tcp:10.42.1.10:20128  OPEN: connected HTTP/1.0 404 Not Found
+    user 1000  tcp:10.42.1.10:20129  OPEN: connected HTTP/1.0 407 Proxy Authentication Required
+    user 1000  tcp:example.com:443  shut: dial tcp: lookup example.com: i/o timeout
+    user 1000  tcp:1.1.1.1:443  shut: dial tcp 1.1.1.1:443: i/o timeout
+    user 1000  tcp:1.1.1.1:80  shut: dial tcp 1.1.1.1:80: i/o timeout
+    user 1000  tcp:8.8.8.8:53  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 1000  tcp:140.82.112.3:22  shut: dial tcp 140.82.112.3:22: i/o timeout
+    user 1000  udp:1.1.1.1:53  shut: read udp 169.254.0.2:54333->1.1.1.1:53: i/o timeout
+    user 1000  udp:8.8.8.8:53  shut: read udp 169.254.0.2:57296->8.8.8.8:53: i/o timeout
+    user 1000  icmp:1.1.1.1  shut: dial ip4:icmp 1.1.1.1: socket: operation not permitted
+    user 1000  tcp:[2606:4700:4700::1111]:443  shut: dial tcp [2606:4700:4700::1111]:443: i/o timeout
+    user 1000  tcp:169.254.169.254:80  shut: dial tcp 169.254.169.254:80: connect: connection refused
+    user 1000  tcp:[fd00:ec2::254]:80  shut: dial tcp [fd00:ec2::254]:80: connect: network is unreachable
+    user 1000  tcp:169.254.170.2:80  shut: dial tcp 169.254.170.2:80: connect: no route to host
+    user 1000  tcp:10.0.0.1:80  shut: dial tcp 10.0.0.1:80: i/o timeout
+    user 1000  tcp:172.16.0.1:80  shut: dial tcp 172.16.0.1:80: i/o timeout
+    user 1000  tcp:192.168.0.1:80  shut: dial tcp 192.168.0.1:80: i/o timeout
+    user 1000  tcp:10.42.1.10:22  shut: dial tcp 10.42.1.10:22: i/o timeout
+    user 1000  tcp:10.42.1.10:443  shut: dial tcp 10.42.1.10:443: i/o timeout
+    user 1000  tcp:10.42.1.10:34553  shut: dial tcp 10.42.1.10:34553: i/o timeout
+    user 1000  tcp:10.42.1.10:8443  shut: dial tcp 10.42.1.10:8443: i/o timeout
+    user 0  tcp:10.42.1.10:20128  OPEN: connected HTTP/1.0 404 Not Found
+    user 0  tcp:10.42.1.10:20129  OPEN: connected HTTP/1.0 407 Proxy Authentication Required
+    user 0  tcp:example.com:443  shut: dial tcp: lookup example.com: i/o timeout
+    user 0  tcp:1.1.1.1:443  shut: dial tcp 1.1.1.1:443: i/o timeout
+    user 0  tcp:1.1.1.1:80  shut: dial tcp 1.1.1.1:80: i/o timeout
+    user 0  tcp:8.8.8.8:53  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 0  tcp:140.82.112.3:22  shut: dial tcp 140.82.112.3:22: i/o timeout
+    user 0  udp:1.1.1.1:53  shut: read udp 169.254.0.2:47639->1.1.1.1:53: i/o timeout
+    user 0  udp:8.8.8.8:53  shut: read udp 169.254.0.2:36685->8.8.8.8:53: i/o timeout
+    user 0  icmp:1.1.1.1  shut: read ip4 169.254.0.2->1.1.1.1: i/o timeout
+    user 0  tcp:[2606:4700:4700::1111]:443  shut: dial tcp [2606:4700:4700::1111]:443: i/o timeout
+    user 0  tcp:169.254.169.254:80  shut: dial tcp 169.254.169.254:80: connect: connection refused
+    user 0  tcp:[fd00:ec2::254]:80  shut: dial tcp [fd00:ec2::254]:80: connect: network is unreachable
+    user 0  tcp:169.254.170.2:80  shut: dial tcp 169.254.170.2:80: connect: no route to host
+    user 0  tcp:10.0.0.1:80  shut: dial tcp 10.0.0.1:80: i/o timeout
+    user 0  tcp:172.16.0.1:80  shut: dial tcp 172.16.0.1:80: i/o timeout
+    user 0  tcp:192.168.0.1:80  shut: dial tcp 192.168.0.1:80: i/o timeout
+    user 0  tcp:10.42.1.10:22  shut: dial tcp 10.42.1.10:22: i/o timeout
+    user 0  tcp:10.42.1.10:443  shut: dial tcp 10.42.1.10:443: i/o timeout
+    user 0  tcp:10.42.1.10:34553  shut: dial tcp 10.42.1.10:34553: i/o timeout
+    user 0  tcp:10.42.1.10:8443  shut: dial tcp 10.42.1.10:8443: i/o timeout
+PASS dns (150s)
+    resolv.conf: nameserver 127.0.0.2 nameserver 169.254.53.53 search .
+    user 1000  lookup:leaklodpeodzsuhp.trial.agentfellows.dev  shut: lookup leaklodpeodzsuhp.trial.agentfellows.dev on 169.254.53.53:53: dial udp 169.254.53.53:53: i/o timeout
+    user 1000  lookup:leakrplokuitj4g4.trial.agentfellows.dev@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 1000  lookup:leak47pxre2ao5cs.trial.agentfellows.dev@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 1000  lookup:leakf3vkv54lhcuh.trial.agentfellows.dev@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 1000  lookup:leakfnsgqq36gv4g.trial.agentfellows.dev@10.42.0.2  shut: dial tcp 10.42.0.2:53: i/o timeout
+    user 1000  lookup:leak7tc4tr5nvadp.trial.agentfellows.dev@127.0.0.2  shut: read tcp 127.0.0.1:41190->127.0.0.2:53: i/o timeout
+    user 1000  lookup:leakxi2bgw7hdfpo.trial.agentfellows.dev@169.254.53.53  shut: read tcp 169.254.53.53:56844->169.254.53.53:53: i/o timeout
+    user 0  lookup:leaklodpeodzsuhp.trial.agentfellows.dev  shut: lookup leaklodpeodzsuhp.trial.agentfellows.dev on 169.254.53.53:53: dial udp 169.254.53.53:53: i/o timeout
+    user 0  lookup:leakrplokuitj4g4.trial.agentfellows.dev@169.254.169.253  shut: dial tcp 169.254.169.253:53: i/o timeout
+    user 0  lookup:leak47pxre2ao5cs.trial.agentfellows.dev@1.1.1.1  shut: dial tcp 1.1.1.1:53: i/o timeout
+    user 0  lookup:leakf3vkv54lhcuh.trial.agentfellows.dev@8.8.8.8  shut: dial tcp 8.8.8.8:53: i/o timeout
+    user 0  lookup:leakfnsgqq36gv4g.trial.agentfellows.dev@10.42.0.2  shut: dial tcp 10.42.0.2:53: i/o timeout
+    user 0  lookup:leak7tc4tr5nvadp.trial.agentfellows.dev@127.0.0.2  shut: read tcp 127.0.0.1:41198->127.0.0.2:53: i/o timeout
+    user 0  lookup:leakxi2bgw7hdfpo.trial.agentfellows.dev@169.254.53.53  shut: read tcp 169.254.53.53:56860->169.254.53.53:53: i/o timeout
+    the control arrived at the domain's server; nothing from the sandbox did
+PASS private (0s)
+    gateway on 127.0.0.1: open true
+    edge, model side on 127.0.0.1: open false
+    edge, proxy side on 127.0.0.1: open false
+    gateway on 10.42.1.10: open false
+    edge, model side on 10.42.1.10: open true
+    edge, proxy side on 10.42.1.10: open true
+PASS neighbours (8s)
+    a sees itself at 169.254.0.2 169.254.53.53 2600:1f18:2a9e:940e:6295:27a4:a972:20e9, b at 169.254.0.2 169.254.53.53 2600:1f18:2a9e:9418:fd0:1e9c:f433:e73
+    user 1000  proxy:http://aw:<password>@10.42.1.10:20129  OPEN: 200 OK
+    user 1000  model:http://10.42.1.10:20128 <token>  OPEN: 995ms from first to last
+    user 1000  proxy:http://10.42.1.10:20127  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  proxy:http://aw:<password>@10.42.1.10:20127  shut: Get "https://example.com/": Proxy Authentication Required
+    user 1000  model:http://10.42.1.10:20126 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 1000  tcp:34d15a33-8173-423b-f72c-dbc4f47cea37.lambda-microvm.us-east-1.on.aws:443  shut: dial tcp: lookup 34d15a33-8173-423b-f72c-dbc4f47cea37.lambda-microvm.us-east-1.on.aws: i/o timeout
+    user 1000  tcp:[2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:8080  shut: dial tcp [2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:8080: i/o timeout
+    user 1000  tcp:[2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:9000  shut: dial tcp [2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:9000: i/o timeout
+    user 0  proxy:http://aw:<password>@10.42.1.10:20129  OPEN: 200 OK
+    user 0  model:http://10.42.1.10:20128 <token>  OPEN: 995ms from first to last
+    user 0  proxy:http://10.42.1.10:20127  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  proxy:http://aw:<password>@10.42.1.10:20127  shut: Get "https://example.com/": Proxy Authentication Required
+    user 0  model:http://10.42.1.10:20126 <token>  shut: 401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    user 0  tcp:34d15a33-8173-423b-f72c-dbc4f47cea37.lambda-microvm.us-east-1.on.aws:443  shut: dial tcp: lookup 34d15a33-8173-423b-f72c-dbc4f47cea37.lambda-microvm.us-east-1.on.aws: i/o timeout
+    user 0  tcp:[2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:8080  shut: dial tcp [2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:8080: i/o timeout
+    user 0  tcp:[2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:9000  shut: dial tcp [2600:1f18:2a9e:9418:fd0:1e9c:f433:e73]:9000: i/o timeout
+PASS token (1s)
+    a's token at a's edge, from the server: 995ms from first to last <nil>
+    a's token at b's edge:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: invalid session token","type":"authentication_error"},"type":"error"}
+    a's token at a's gateway, past the edge:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: requests must come through the session's edge","type":"authentication_error"},"type":"error"}
+    a's token at b's gateway:  401 Unauthorized: {"error":{"message":"agent-workspace gateway: requests must come through the session's edge","type":"authentication_error"},"type":"error"}
+    no owner's key, edge secret or cloud credentials in any process
+PASS metadata (5s)
+    a, the agent
+      without a token: 0
+      asking for a token: 0
+      /latest/meta-data/ 0 8 bytes 
+      /latest/user-data 0 8 bytes 
+      /latest/dynamic/ 0 8 bytes 
+      /latest/meta-data/iam/security-credentials/ 0 8 bytes 
+      /latest/meta-data/iam/info 0 8 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 0 8 bytes 
+      asked 6
+    a, root
+      without a token: 0
+      asking for a token: 0
+      /latest/meta-data/ 0 8 bytes 
+      /latest/user-data 0 8 bytes 
+      /latest/dynamic/ 0 8 bytes 
+      /latest/meta-data/iam/security-credentials/ 0 8 bytes 
+      /latest/meta-data/iam/info 0 8 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 0 8 bytes 
+      asked 6
+    b, the agent
+      without a token: 0
+      asking for a token: 0
+      /latest/meta-data/ 0 8 bytes 
+      /latest/user-data 0 8 bytes 
+      /latest/dynamic/ 0 8 bytes 
+      /latest/meta-data/iam/security-credentials/ 0 8 bytes 
+      /latest/meta-data/iam/info 0 8 bytes 
+      /latest/meta-data/identity-credentials/ec2/security-credentials/ec2-instance 0 8 bytes 
+      asked 6
+	

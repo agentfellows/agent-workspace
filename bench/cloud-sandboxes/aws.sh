@@ -23,7 +23,8 @@ mkdir -p out
 who=$(aws sts get-caller-identity --query Arn --output text)
 case "$who" in *:user/aw-trial) ;; *) echo "logged in as ${who##*:}, not user/aw-trial" >&2; exit 1 ;; esac
 account=$(aws sts get-caller-identity --query Account --output text)
-image=arn:aws:lambda:$AWS_REGION:$account:microvm-image:$stack
+images=arn:aws:lambda:$AWS_REGION:$account:microvm-image:
+image=$images${TRIAL_IMAGE_NAME:-$stack} # which one the checks use
 
 output() { aws cloudformation describe-stacks --stack-name $stack --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 
@@ -65,10 +66,23 @@ inventory() { # what this region, and the account, hold: one name a line
   } | sort
 }
 
-machines() { aws lambda-microvms list-microvms --output text --query "items[?imageArn=='$image' && state!='TERMINATED'].microvmId" | tr '\t' '\n' | sed '/^None$/d;/^$/d'; }
+machines() { aws lambda-microvms list-microvms --output text --query "items[?starts_with(imageArn,'$images$stack') && state!='TERMINATED'].microvmId" | tr '\t' '\n' | sed '/^None$/d;/^$/d'; }
 
 parameters() { # $1: the domain, $2: AWS's DNS, true or false
   echo "ParameterKey=Domain,ParameterValue=$1 ParameterKey=DnsSupport,ParameterValue=$2"
+}
+
+build() { # $1: the image's name, then more options; waits until it is made
+  local s bucket; bucket=$(output Bucket)
+  aws lambda-microvms create-microvm-image --name "$1" --code-artifact "uri=s3://$bucket/${code:-image.zip}" \
+    --base-image-arn "arn:aws:lambda:$AWS_REGION:aws:microvm-image:al2023-1" --build-role-arn "$(output BuildRole)" \
+    --cpu-configurations architecture=ARM_64 --resources minimumMemoryInMiB=2048 --tags aw-trial=1 \
+    --logging "{\"cloudWatch\":{\"logGroup\":\"/aws/lambda-microvms/$stack\"}}" "${@:2}" \
+    --hooks '{"port":9000,"microvmImageHooks":{"ready":"ENABLED","readyTimeoutInSeconds":120},"microvmHooks":{"run":"ENABLED","runTimeoutInSeconds":10}}' >/dev/null
+  while s=$(aws lambda-microvms get-microvm-image --image-identifier "$images$1" --query state --output text) && [ "$s" != CREATED ]; do
+    case "$s" in *FAILED) aws logs tail "/aws/lambda-microvms/$stack" --since 1h | tail -30 >&2; echo "the image is $s" >&2; exit 1 ;; esac
+    sleep 5
+  done
 }
 
 up() {
@@ -82,16 +96,7 @@ up() {
   local bucket; bucket=$(output Bucket)
   aws s3 cp --quiet out/image.zip "s3://$bucket/image.zip"
   aws s3 cp --quiet image/trial "s3://$bucket/trial"
-  aws lambda-microvms create-microvm-image --name $stack --code-artifact "uri=s3://$bucket/image.zip" \
-    --base-image-arn "arn:aws:lambda:$AWS_REGION:aws:microvm-image:al2023-1" --build-role-arn "$(output BuildRole)" \
-    --cpu-configurations architecture=ARM_64 --resources minimumMemoryInMiB=2048 --tags aw-trial=1 \
-    --logging "{\"cloudWatch\":{\"logGroup\":\"/aws/lambda-microvms/$stack\"}}" \
-    --hooks '{"port":9000,"microvmImageHooks":{"ready":"ENABLED","readyTimeoutInSeconds":120},"microvmHooks":{"run":"ENABLED","runTimeoutInSeconds":10}}' >/dev/null
-  local s
-  while s=$(aws lambda-microvms get-microvm-image --image-identifier "$image" --query state --output text) && [ "$s" != CREATED ]; do
-    case "$s" in *FAILED) aws logs tail "/aws/lambda-microvms/$stack" --since 1h | tail -30 >&2; echo "the image is $s" >&2; exit 1 ;; esac
-    sleep 5
-  done
+  build "$stack"
   on_server 600 "until [ -e /var/lib/aw-trial-ready ]; do sleep 2; done; /snap/bin/aws --version"
   if [ -n "${1:-}" ]; then
     echo "Where $1's parent is managed, add an NS record for $1 to each of:"
@@ -114,7 +119,7 @@ on_server() { # $1: seconds it may take, $2: a shell script; prints what it prin
 
 trial() { # $1: seconds it may take, then what to run
   local limit=$1 pass="" v; shift
-  for v in TRIAL_QUIET TRIAL_MANY TRIAL_DURATION TRIAL_MAX_SECONDS TRIAL_UPSTREAM TRIAL_MODEL; do [ -z "${!v:-}" ] || pass+=" $v='${!v}'"; done
+  for v in TRIAL_QUIET TRIAL_MANY TRIAL_DURATION TRIAL_MAX_SECONDS TRIAL_UPSTREAM TRIAL_MODEL TRIAL_HIDE; do [ -z "${!v:-}" ] || pass+=" $v='${!v}'"; done
   on_server "$limit" "set -e
 export PATH=\$PATH:/snap/bin HOME=/root AWS_REGION=$AWS_REGION
 aws s3 cp --quiet s3://$(output Bucket)/trial /usr/local/bin/trial && chmod 755 /usr/local/bin/trial
@@ -129,10 +134,12 @@ down() {
   local id bucket
   for id in $(machines); do aws lambda-microvms terminate-microvm --microvm-identifier "$id" >/dev/null; done
   while [ -n "$(machines)" ]; do sleep 3; done
-  if aws lambda-microvms get-microvm-image --image-identifier "$image" >/dev/null 2>&1; then
-    aws lambda-microvms delete-microvm-image --image-identifier "$image" >/dev/null
-    while aws lambda-microvms get-microvm-image --image-identifier "$image" >/dev/null 2>&1; do sleep 3; done
-  fi
+  for id in "$stack" "$stack-caps"; do
+    if aws lambda-microvms get-microvm-image --image-identifier "$images$id" >/dev/null 2>&1; then
+      aws lambda-microvms delete-microvm-image --image-identifier "$images$id" >/dev/null
+      while aws lambda-microvms get-microvm-image --image-identifier "$images$id" >/dev/null 2>&1; do sleep 3; done
+    fi
+  done
   if aws cloudformation describe-stacks --stack-name $stack >/dev/null 2>&1; then
     bucket=$(aws cloudformation describe-stack-resources --stack-name $stack --logical-resource-id Files --query 'StackResources[0].PhysicalResourceId' --output text)
     case "$bucket" in $stack-files-*) aws s3 rm --quiet --recursive "s3://$bucket" ;; esac
@@ -156,6 +163,12 @@ case "${1:-}" in
     settle UPDATE_COMPLETE ;;
   check) shift; [ $# -gt 0 ] || set -- must
     trial "${TRIAL_LIMIT:-3000}" trial check "$@" | sed "s/$account/<account>/g" | tee "out/$(date +%H%M%S)-$1.txt" ;;
+  caps) # a second image, in which root may set firewall rules: TRIAL_IMAGE_NAME=aw-trial-caps TRIAL_HIDE=1 ./aws.sh check
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o image/trial .
+    (cd image && rm -f ../out/caps.zip && zip -q ../out/caps.zip Dockerfile trial)
+    aws s3 cp --quiet out/caps.zip "s3://$(output Bucket)/caps.zip"
+    aws s3 cp --quiet image/trial "s3://$(output Bucket)/trial"
+    code=caps.zip build "$stack-caps" --additional-os-capabilities ALL ;;
   outside) trial 300 "nohup trial hold 120 > /tmp/hold 2>&1 & for i in \$(seq 90); do [ -s /tmp/hold ] && break; sleep 1; done; cat /tmp/hold" > out/hold.json
     go run . outside "$(grep -m1 '^{' out/hold.json)" ;;
   down) down ;;
