@@ -29,8 +29,9 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | M2 Evidence | timeline and summary data, sandbox activity capture, tamper-evident ledger | Planned |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
 
-Next RFCs to write: 0006 sandbox network policy (also evaluates a
-hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
+Next: the AWS Lambda MicroVMs trial of [RFC 0033](docs/rfcs/0033-running-in-the-cloud.md),
+which is a draft. `aw serve` and its sandboxes run in the same place, both local or both in
+the cloud. Next RFC to write: 0007 timeline and summary.
 
 ## Conventions
 
@@ -45,8 +46,14 @@ hosted sandbox provider as a `sandbox.Provider`), 0007 timeline and summary.
 - The Rust SDK is `sdk/rust` (crate `agent-workspace`). Its contract tests build `aw` and run
   a real `aw serve --sandbox none`; run them with `cargo test` there.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
+- **Nothing outside `internal/sandbox` assumes Docker,** or a disk shared with the sandbox, and
+  nothing in it knows about models (ADR 0010). After changing it, run what every provider must
+  pass on real sandboxes: `make edge-image`, then
+  `AW_TEST_DOCKER=1 go test ./internal/sandbox -run TestProvidersConform`, and with
+  `AW_TEST_APPLE=1` on a Mac that has Apple's containers.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
-- License: Apache 2.0, provisional until the repository is made public.
+- License: Apache 2.0. The repository is public: nothing private goes in it, its issues or its
+  pull requests.
 
 ## Commit messages
 
