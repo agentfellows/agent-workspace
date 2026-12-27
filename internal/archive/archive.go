@@ -76,7 +76,11 @@ func packOne(tw *tar.Writer, root *os.Root, name string) (fs.FileMode, error) {
 	switch {
 	case info.IsDir():
 	case info.Mode()&fs.ModeSymlink != 0:
-		if link, err = root.Readlink(name); err != nil {
+		link, err = root.Readlink(name)
+		if errors.Is(err, syscall.EINVAL) {
+			return 0, nil // no longer a link
+		}
+		if err != nil {
 			return 0, err
 		}
 	case info.Mode().IsRegular():
