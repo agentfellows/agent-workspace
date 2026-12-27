@@ -324,3 +324,23 @@ func TestPackOfAFolderThatIsNotThere(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestFillLeavesNothingOfBefore(t *testing.T) {
+	from := temp(t)
+	write(t, from, "new", "new", 0o644)
+	dir := filepath.Join(temp(t), "not/there/yet")
+	for range 2 {
+		var a bytes.Buffer
+		if err := Pack(&a, from); err != nil {
+			t.Fatal(err)
+		}
+		if err := Fill(&a, dir, Options{ReadOnly: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := listing(t, dir); got != "new -r--r--r-- new\n" {
+			t.Errorf("got %q", got)
+		}
+		write(t, dir, "old/file", "old", 0o444)
+		os.Chmod(filepath.Join(dir, "old"), 0o555)
+	}
+}

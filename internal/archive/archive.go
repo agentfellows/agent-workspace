@@ -261,3 +261,27 @@ func removeAll(dir string) error {
 	})
 	return os.RemoveAll(dir)
 }
+
+// Fill makes dir hold an archive's contents and nothing else, inside a
+// sandbox. It keeps the folder itself, which may be a mount or part of the
+// image, where a rename would fail.
+func Fill(r io.Reader, dir string, o Options) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	old, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range old {
+		if err := removeAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	if o.Owner > 0 {
+		if err := os.Chown(dir, o.Owner, o.Owner); err != nil {
+			return err
+		}
+	}
+	return Unpack(r, dir, o)
+}
