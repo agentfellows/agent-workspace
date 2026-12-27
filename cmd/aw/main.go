@@ -52,6 +52,7 @@ Usage:
   aw manifest validate <file>         check a manifest
   aw prices [model-id]                show the price table, or the price of one model
   aw serve [--addr 127.0.0.1:7171]    run the service API for applications
+  aw serve --end-sessions             end the sessions a stopped aw serve left running, and exit
   aw version
 
 Headless sessions also take the prompt from --prompt-file, or from stdin when
@@ -498,8 +499,15 @@ func serveCmd(ctx context.Context, args []string) error {
 	dockerRuntime := fs.String("docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
 	publicURL := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
 	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
+	endSessions := fs.Bool("end-sessions", false, "end the sessions a stopped aw serve left running, their files and records saved, and exit (RFC 0034)")
 	fs.Parse(args)
+	// Which signal stops the service matters, and ctx does not say.
+	sigs := make(chan os.Signal, 2)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 
+	if *endSessions {
+		return endLeftSessions(*sb)
+	}
 	pub, origins, err := shareFlags(*publicURL, *embed)
 	if err != nil {
 		return err
@@ -572,6 +580,10 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The address is ours, and nothing on it is answered yet.
+	if err := srv.PickUp(); err != nil {
+		fmt.Fprintln(os.Stderr, "aw: looking for sessions an earlier aw serve left:", err)
+	}
 	scheme := "http"
 	if certs != nil {
 		ln = tls.NewListener(ln, tlsConfig(certs))
@@ -585,13 +597,64 @@ func serveCmd(ctx context.Context, args []string) error {
 	select {
 	case err := <-errc:
 		return err
-	case <-ctx.Done():
+	case sig := <-sigs:
+		return stopServing(hs, srv, sig)
 	}
-	fmt.Fprintln(os.Stderr, "aw: stopping; interrupting running sessions")
+}
+
+// stopServing lets shared sessions run on for the next aw serve when a service
+// manager stops this one, and ends every session when a person pressed Ctrl-C
+// (RFC 0034).
+func stopServing(hs *http.Server, srv *controlplane.Server, sig os.Signal) error {
+	stop := srv.Shutdown
+	if sig == syscall.SIGTERM {
+		stop = srv.LetGo
+		fmt.Fprintln(os.Stderr, "aw: stopping; shared sessions run on for the next aw serve, others are interrupted")
+	} else {
+		fmt.Fprintln(os.Stderr, "aw: stopping; interrupting running sessions")
+	}
 	sctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	_ = hs.Shutdown(sctx)
-	return srv.Shutdown(sctx)
+	// Both at once: whoever follows a session's events is answered until the
+	// session stops, and hs waits for them.
+	closed := make(chan struct{})
+	go func() { _ = hs.Shutdown(sctx); close(closed) }()
+	err := stop(sctx)
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second): // someone follows a session run elsewhere
+		_ = hs.Close()
+	}
+	return err
+}
+
+// endLeftSessions is aw serve --end-sessions. It needs no model key.
+func endLeftSessions(sb string) error {
+	if sb == "lambda" {
+		return errors.New("--end-sessions is for docker and apple: aw serve --sandbox lambda leaves nothing running when it is stopped, and ends what a crash left when it starts")
+	}
+	provider, err := sandbox.New(sb)
+	if err != nil {
+		return err
+	}
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	srv := controlplane.New(controlplane.Config{Home: home(), Store: st, Sandbox: provider, Log: os.Stderr})
+	ended, held, failed, err := srv.EndLeft()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "aw: ended %d sessions\n", ended)
+	if held > 0 {
+		fmt.Fprintf(os.Stderr, "aw: %d more are run by an aw that is still working, and were left alone\n", held)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d sessions could not be ended", failed)
+	}
+	return nil
 }
 
 // shareFlags reads --public-url and --embed-origin.

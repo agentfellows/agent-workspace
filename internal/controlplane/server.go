@@ -153,8 +153,14 @@ func (s *Server) Handler() http.Handler { return s.handler }
 
 // Shutdown interrupts every session the server is running and waits for them
 // to end, or for ctx.
-func (s *Server) Shutdown(ctx context.Context) error {
-	s.cancel(errShutdown)
+func (s *Server) Shutdown(ctx context.Context) error { return s.stop(ctx, errShutdown) }
+
+// LetGo is Shutdown for a service that will start again: shared sessions are
+// left running, for PickUp to find (RFC 0034). The others end.
+func (s *Server) LetGo(ctx context.Context) error { return s.stop(ctx, session.ErrLetGo) }
+
+func (s *Server) stop(ctx context.Context, why error) error {
+	s.cancel(why)
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
 	select {
@@ -299,7 +305,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
-	logFile, err := os.OpenFile(filepath.Join(dir, "aw.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	logFile, err := openLog(dir)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
@@ -312,6 +318,21 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		rn.turns = make(chan session.Turn)
 		opts.Turns = rn.turns
 	}
+	s.launch(id, rn, logFile, func() (session.Result, error) { return session.Run(ctx, opts) })
+	fmt.Fprintf(s.cfg.Log, "session %s: created (%s)\n", id, m.Name)
+
+	created := rn.created
+	w.Header().Set("Location", "/v1/sessions/"+id)
+	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
+		Status: aw.StatusCreated, Workspace: m.Workspace.Name, CreatedAt: &created})
+}
+
+func openLog(dir string) (*os.File, error) {
+	return os.OpenFile(filepath.Join(dir, "aw.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
+// launch has the server run a session, until it is over.
+func (s *Server) launch(id string, rn *run, logFile *os.File, do func() (session.Result, error)) {
 	s.mu.Lock()
 	s.running[id] = rn
 	s.mu.Unlock()
@@ -320,8 +341,8 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		defer s.wg.Done()
 		defer close(rn.done)
 		defer logFile.Close()
-		defer cancel(nil)
-		res, err := session.Run(ctx, opts)
+		defer rn.cancel(nil)
+		res, err := do()
 		if err != nil {
 			fmt.Fprintf(s.cfg.Log, "session %s: %v\n", id, err)
 		} else {
@@ -331,12 +352,6 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		delete(s.running, id)
 		s.mu.Unlock()
 	}()
-	fmt.Fprintf(s.cfg.Log, "session %s: created (%s)\n", id, m.Name)
-
-	created := rn.created
-	w.Header().Set("Location", "/v1/sessions/"+id)
-	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
-		Status: aw.StatusCreated, Workspace: m.Workspace.Name, CreatedAt: &created})
 }
 
 // newID returns a session ID not used before.

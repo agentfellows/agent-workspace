@@ -102,6 +102,21 @@ func (s *shared) run(ctx context.Context, argv []string, env map[string]string) 
 	}
 }
 
+// rejoin is run for an agent that another aw started.
+func (s *shared) rejoin(ctx context.Context) (int, error) {
+	rctx, stop := context.WithCancel(ctx)
+	defer stop()
+	exited, detached := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(detached)
+		s.keepAttached(rctx, exited)
+	}()
+	code, err := s.wait(rctx)
+	close(exited)
+	s.lastOutput(detached, stop)
+	return code, err
+}
+
 // lastOutput waits until the agent's last output has been shown and recorded.
 func (s *shared) lastOutput(detached <-chan struct{}, stop func()) {
 	select {

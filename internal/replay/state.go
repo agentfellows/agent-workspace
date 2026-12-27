@@ -80,6 +80,12 @@ func (s *State) Apply(ev ledger.Event) {
 		if ev.Decode(&w) == nil {
 			s.Status, s.JoinBy = StatusWaiting, w.JoinBy
 		}
+	case ledger.SessionResumed:
+		// Its status is what it was; its totals may have a guess in them.
+		var r session.Resumed
+		if ev.Decode(&r) == nil {
+			s.Totals = r.Totals
+		}
 	case ledger.SessionExpired:
 		s.Status = StatusExpired
 	case ledger.SessionEnded:
