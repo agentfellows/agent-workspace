@@ -174,6 +174,9 @@ func runCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("upstream: %w", err)
 	}
+	if *sb == "lambda" {
+		return errors.New("--sandbox lambda is for aw serve")
+	}
 	provider, err := sandbox.New(*sb)
 	if err != nil {
 		return err
@@ -488,7 +491,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on: loopback only, unless --tls-cert and --tls-key are given")
 	tlsCert := fs.String("tls-cert", "", "the certificate to serve HTTPS with, PEM (RFC 0025); with --tls-key, any address may be used")
 	tlsKey := fs.String("tls-key", "", "the certificate's private key, PEM")
-	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
+	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | lambda (AWS Lambda MicroVMs, docs/aws-lambda.md) | none (no isolation, for local experiments)")
 	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
 	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
@@ -540,6 +543,16 @@ func serveCmd(ctx context.Context, args []string) error {
 			return fmt.Errorf("--docker-runtime: %w", err)
 		}
 		provider = d
+	}
+	if l, ok := provider.(sandbox.Lambda); ok {
+		if err := l.Check(ctx); err != nil {
+			return err
+		}
+		n, err := l.EndLeftovers(ctx)
+		if err != nil {
+			return fmt.Errorf("ending the machines an earlier aw serve left: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "aw: the sandboxes' network is closed; ended %d machines left from before\n", n)
 	}
 	if *sb == "none" {
 		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs every harness on this machine with no isolation")

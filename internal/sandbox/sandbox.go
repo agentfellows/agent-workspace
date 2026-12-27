@@ -1,8 +1,10 @@
 // Package sandbox provisions the isolated workspace a participant's harness
 // runs in: Docker driven through the docker CLI, Apple's containers driven
-// through the container CLI on macOS 26, and an unisolated "none" for local
-// experiments. See docs/decisions/0005-docker-cli-sandbox-for-m0.md and
-// docs/rfcs/0016-apple-container-sandbox.md.
+// through the container CLI on macOS 26, AWS Lambda MicroVMs driven through the
+// aws CLI, and an unisolated "none" for local experiments. See
+// docs/decisions/0005-docker-cli-sandbox-for-m0.md,
+// docs/rfcs/0016-apple-container-sandbox.md and
+// docs/rfcs/0033-running-in-the-cloud.md.
 package sandbox
 
 import (
@@ -10,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
 
 // Spec describes a sandbox to provision. Its directories are on the machine
@@ -42,6 +45,10 @@ type Spec struct {
 	// EdgeSecret is a per-session secret for a provider that routes traffic
 	// through an edge. The gateway requires it when egress is enforced.
 	EdgeSecret string
+	// Longest is the most time the session may need the sandbox for, from
+	// Create on, but for its set-up commands. 0 means nobody knows. A
+	// provider whose sandboxes live only so long refuses a longer one.
+	Longest time.Duration
 }
 
 // InputsMount is where a sandbox that isolates the filesystem mounts the
@@ -134,7 +141,9 @@ func New(name string) (Provider, error) {
 		return Apple{}, nil
 	case "none":
 		return None{}, nil
+	case "lambda":
+		return NewLambda()
 	default:
-		return nil, fmt.Errorf("unknown sandbox %q (want docker, apple or none)", name)
+		return nil, fmt.Errorf("unknown sandbox %q (want docker, apple, lambda or none)", name)
 	}
 }

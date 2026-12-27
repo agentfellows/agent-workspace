@@ -471,6 +471,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			GatewayAddr: ln.Addr().String(),
 			Network:     sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
 			EdgeSecret:  edgeSecret,
+			Longest:     longest(m, o.JoinBy),
 		})
 	}
 	if err != nil {
@@ -1081,4 +1082,22 @@ func toolServices(in []manifest.ToolService) []gateway.ToolService {
 		out = append(out, gateway.ToolService{Name: t.Name, URL: u, Token: t.Token})
 	}
 	return out
+}
+
+// longest is the most time a session may need its sandbox for: a turn may
+// begin at the end of a warm session's life, and a shared session waits for
+// its participant first.
+func longest(m *manifest.Manifest, joinBy time.Time) time.Duration {
+	d := m.Duration.Duration
+	if m.IsWarm() {
+		d += m.WarmLife()
+	}
+	if m.Sharing.Join {
+		if joinBy.IsZero() {
+			d += JoinWait
+		} else {
+			d += max(0, time.Until(joinBy))
+		}
+	}
+	return d
 }
