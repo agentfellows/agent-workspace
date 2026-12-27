@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 // secretEnv are the variables whose values are secrets. Their values never go
@@ -24,6 +25,19 @@ func envArgs(env map[string]string) (args, secrets []string) {
 		}
 	}
 	return args, secrets
+}
+
+// connecting makes cmd, which connects aw to a command in a sandbox, a process
+// group of its own that is killed at once. Then a signal meant for aw does not
+// reach it, and it is never asked to stop: Apple's waits for the agent when it
+// is (RFC 0034). A command on aw's own terminal must stay in aw's group, or it
+// could not read from it.
+func connecting(cmd *exec.Cmd, stdio Stdio) *exec.Cmd {
+	if !stdio.TTY {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
+	return cmd
 }
 
 // command is program with secrets in its environment.

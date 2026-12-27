@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -89,7 +91,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 
 	// 2. The relay from the Mac to the gateway on its loopback. It answers no
 	// one until the edge's address is known.
-	a.relay, err = newRelay("127.0.0.1:" + port)
+	a.relay, err = newRelay(ctx, "0", "127.0.0.1:"+port)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +179,81 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	}
 	ok = true
 	return a, nil
+}
+
+// Reopen finds the containers by their names, and opens the relay the edge
+// calls at the port it was given.
+func (Apple) Reopen(ctx context.Context, sessionID, gatewayAddr string) (_ Instance, err error) {
+	_, port, err := net.SplitHostPort(gatewayAddr)
+	if err != nil {
+		return nil, fmt.Errorf("gateway address: %w", err)
+	}
+	a := newAppleInstance(sessionID)
+	if raw, err := appleCLI(ctx, "inspect", a.name); err != nil {
+		return nil, fmt.Errorf("the sandbox is gone: %w", err)
+	} else if _, err := parseRunning(raw); err != nil {
+		return nil, fmt.Errorf("the sandbox: %w", err)
+	}
+	raw, err := appleCLI(ctx, "inspect", a.edge)
+	if err != nil {
+		return nil, fmt.Errorf("the sandbox's edge is gone: %w", err)
+	}
+	env, err := parseRunning(raw)
+	if err != nil {
+		return nil, fmt.Errorf("the sandbox's edge: %w", err)
+	}
+	gateway, err := url.Parse(env["AW_EDGE_GATEWAY"])
+	if err != nil || gateway.Port() == "" {
+		return nil, errors.New("the sandbox's edge does not say which port it calls")
+	}
+	edgeOut, edgeIn, err := parseEdgeAddresses(raw, a.network)
+	if err != nil {
+		return nil, err
+	}
+	if a.relay, err = newRelay(ctx, gateway.Port(), "127.0.0.1:"+port); err != nil {
+		return nil, err
+	}
+	a.relay.allow(edgeOut)
+	a.gatewayURL = "http://" + net.JoinHostPort(edgeIn, edgeModelPort)
+	return a, nil
+}
+
+// LetGo closes the relay, whose port another aw will open again.
+func (a *appleInstance) LetGo() { a.relay.close() }
+
+// RemoveLeft removes the containers and the network by their names.
+func (Apple) RemoveLeft(ctx context.Context, sessionID string) error {
+	return newAppleInstance(sessionID).Remove(ctx)
+}
+
+// parseRunning reads a container's environment, and fails when the container
+// does not run.
+func parseRunning(raw string) (env map[string]string, err error) {
+	var cs []struct {
+		Configuration struct {
+			InitProcess struct {
+				Environment []string `json:"environment"`
+			} `json:"initProcess"`
+		} `json:"configuration"`
+		Status struct {
+			State string `json:"state"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cs); err != nil {
+		return nil, fmt.Errorf("reading its state: %w", err)
+	}
+	if len(cs) == 0 {
+		return nil, errors.New("it is gone")
+	}
+	if cs[0].Status.State != "running" {
+		return nil, fmt.Errorf("it has stopped (%s)", cs[0].Status.State)
+	}
+	env = map[string]string{}
+	for _, kv := range cs[0].Configuration.InitProcess.Environment {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	return env, nil
 }
 
 // newAppleInstance names a session's sandbox, edge and network. Apple's
@@ -332,7 +409,7 @@ func (a *appleInstance) Exec(ctx context.Context, argv []string, env map[string]
 	}
 	envs, secrets := envArgs(env)
 	args = append(append(args, envs...), a.name)
-	cmd := command(ctx, secrets, "container", append(args, argv...)...)
+	cmd := connecting(command(ctx, secrets, "container", append(args, argv...)...), stdio)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	return exitCode(cmd.Run())
 }
@@ -363,7 +440,7 @@ func (a *appleInstance) Remove(ctx context.Context) error {
 		if _, err := appleCLI(ctx, "delete", "--force", a.edge); !gone(err) {
 			errs = append(errs, err)
 		}
-		if _, err := appleCLI(ctx, "network", "delete", a.network); !gone(err) {
+		if _, err := appleCLI(ctx, "network", "delete", a.network); err != nil && !a.networkGone(ctx) {
 			errs = append(errs, err)
 		}
 		if a.relay != nil {
@@ -372,6 +449,13 @@ func (a *appleInstance) Remove(ctx context.Context) error {
 		a.removeErr = errors.Join(errs...)
 	})
 	return a.removeErr
+}
+
+// networkGone is for a failed deletion, which does not say that there was no
+// such network.
+func (a *appleInstance) networkGone(ctx context.Context) bool {
+	names, err := appleCLI(ctx, "network", "list", "--quiet")
+	return err == nil && !slices.Contains(strings.Fields(names), a.network)
 }
 
 // missingImage says how to get an image Apple's tool does not have. Its
@@ -395,8 +479,9 @@ type relay struct {
 	peer   atomic.Value // string: the only address answered; none until set
 }
 
-func newRelay(target string) (*relay, error) {
-	ln, err := net.Listen("tcp", ":0")
+// newRelay listens on a port, "0" for any.
+func newRelay(ctx context.Context, port, target string) (*relay, error) {
+	ln, err := ListenAgain(ctx, ":"+port)
 	if err != nil {
 		return nil, fmt.Errorf("relay to the gateway: %w", err)
 	}
