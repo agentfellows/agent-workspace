@@ -446,3 +446,6 @@ func pipe(c net.Conn, target string) {
 func (r *relay) close() {
 	_ = r.ln.Close()
 }
+
+// Refresh has nothing to do: the sandbox reads the folders themselves.
+func (*appleInstance) Refresh(context.Context) error { return nil }

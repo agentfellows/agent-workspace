@@ -356,3 +356,6 @@ func sortedKeys(m map[string]string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// Refresh has nothing to do: the sandbox reads the folders themselves.
+func (*dockerInstance) Refresh(context.Context) error { return nil }

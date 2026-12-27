@@ -75,7 +75,7 @@ jobs:
         env:
           AW_TEST_DOCKER: "1"
           AW_TEST_DOCKER_RUNTIME: runsc
-        run: go test ./internal/sandbox -run 'TestProvidersConform|TestASessionUnderARuntime' -v
+        run: go test ./internal/sandbox -run 'TestProvidersConform|TestASessionUnderARuntime|TestRemote' -v
 
   # Step 2 of RFC 0026, by hand only (gh workflow run ci -f measure=true):
   # the same steps timed under Docker's default runtime, gVisor, and Kata

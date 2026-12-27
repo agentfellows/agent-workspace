@@ -458,6 +458,8 @@ func (i *instance) exec(ctx context.Context, uid int, argv []string, env map[str
 // Stop is not in the trial: it is for warm sessions, an open question.
 func (*instance) Stop(context.Context) error { return errors.New("not in the trial") }
 
+func (*instance) Refresh(context.Context) error { return errors.New("not in the trial") }
+
 func (i *instance) Remove(ctx context.Context) error {
 	var err error
 	i.removed.Do(func() {
