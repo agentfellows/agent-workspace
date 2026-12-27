@@ -90,6 +90,23 @@ func (b *notebook) update(change func(*note)) {
 	b.write()
 }
 
+// kept is whether another aw could carry the session on from the note.
+func (b *notebook) kept() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.open
+}
+
+// close leaves the note as it is, for another aw.
+func (b *notebook) close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.open = false
+}
+
 // end removes the note.
 func (b *notebook) end() {
 	if b == nil {
@@ -184,7 +201,7 @@ func (s *running) beginNote(joinBy time.Time) {
 		logf(s.o.Log, "the session's note cannot be written, so it will not last through a restart: %v", err)
 		return
 	}
-	s.after(s.notes.end)
+	s.atEnd(s.notes.end)
 	s.notes.begin(note{
 		Manifest: string(m), Harness: s.p.harness, Sandbox: s.o.Sandbox.Name(), Upstream: s.o.UpstreamName,
 		Gateway: s.ln.Addr().String(), Token: s.token, EdgeSecret: s.edgeSecret, JoinBy: joinBy,

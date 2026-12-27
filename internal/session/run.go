@@ -89,12 +89,30 @@ type running struct {
 	totals     gateway.Totals // of every turn so far
 	lifeEndsAt time.Time      // of a warm session
 
+	// Another aw's part in a session (RFC 0034): pickedUp is set when this
+	// one took it over, rejoined when its agent ran already, until when its
+	// time is up, and counted what it had used. letGo is set when this one
+	// leaves it to the next.
+	pickedUp, rejoined, letGo bool
+	expiresAt                 time.Time
+	counted                   gateway.Recounted
+
 	cleanups []func()
 }
 
 // after registers what to do when Run returns, however it returns. As with
 // defer, the last registered runs first.
 func (s *running) after(f func()) { s.cleanups = append(s.cleanups, f) }
+
+// atEnd is after for what is done only when the session has ended, and not
+// when it was let go for another aw to carry on (RFC 0034).
+func (s *running) atEnd(f func()) {
+	s.after(func() {
+		if !s.letGo {
+			f()
+		}
+	})
+}
 
 func (s *running) cleanUp() {
 	for i := len(s.cleanups) - 1; i >= 0; i-- {
@@ -137,7 +155,7 @@ func (s *running) openRecord(stop context.CancelCauseFunc) error {
 		return err
 	}
 	s.led = &recorder{Writer: writer, stop: stop}
-	s.after(func() { s.endShare(OutcomeError) }) // for a return that did not say
+	s.atEnd(func() { s.endShare(OutcomeError) }) // for a return that did not say
 	return nil
 }
 
@@ -192,16 +210,21 @@ func (s *running) create() error {
 		if o.Share == nil {
 			logf(o.Log, "sharing.join is for sessions of aw serve: this one is not shared")
 		} else {
-			notes := &notebook{path: filepath.Join(s.dir, noteFile), log: o.Log}
-			s.share = relay.New(relay.Config{SessionID: s.id, Name: m.Name,
-				Emit:        func(typ string, data any) { _, _ = s.led.Append("relay", typ, data) },
-				KeysChanged: func() { notes.update(nil) },
-				Paste:       !off(m.Sharing.Paste), ShowObservers: !off(m.Sharing.ShowObservers)})
-			notes.keys, s.notes = s.share.Keys, notes
+			s.newShare()
 			o.Share(s.share)
 		}
 	}
 	return nil
+}
+
+// newShare makes the session's relay, and the note that keeps its keys.
+func (s *running) newShare() {
+	notes := &notebook{path: filepath.Join(s.dir, noteFile), log: s.o.Log}
+	s.share = relay.New(relay.Config{SessionID: s.id, Name: s.m.Name,
+		Emit:        func(typ string, data any) { _, _ = s.led.Append("relay", typ, data) },
+		KeysChanged: func() { notes.update(nil) },
+		Paste:       !off(s.m.Sharing.Paste), ShowObservers: !off(s.m.Sharing.ShowObservers)})
+	notes.keys, s.notes = s.share.Keys, notes
 }
 
 // prepareWorkspace makes the folder the agent works in.
@@ -218,19 +241,12 @@ func (s *running) prepareWorkspace(ctx context.Context) error {
 		lease, err := store.Acquire(ctx, workspace.Request{
 			Name: name, SessionID: s.id, Repository: m.Workspace.Repository, Commit: m.Workspace.Commit,
 			Init: func(d string) error { return prepareWorkspace(ctx, m.Workspace, d, o.Log) },
+			Away: func(id string) bool { return hasNote(o.Home, id) },
 		})
 		if err != nil {
 			return err
 		}
-		// Registered before the sandbox exists, so it runs after the sandbox is
-		// removed: the workspace is never handed back while something can
-		// still write to it.
-		s.after(func() {
-			if rerr := lease.Release(); rerr == nil {
-				s.emit(ledger.WorkspaceReleased, map[string]string{"name": name})
-			}
-		})
-		s.ws = lease.Dir()
+		s.holdWorkspace(lease)
 		info := lease.Info()
 		s.emit(ledger.WorkspaceAttached, WorkspaceAttached{Name: name, Created: lease.Created(), PriorSessions: info.Sessions})
 		if !lease.Created() && m.Workspace.Repository != "" && m.Workspace.Repository != info.Repository {
@@ -240,6 +256,21 @@ func (s *running) prepareWorkspace(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// holdWorkspace has the workspace given back when the session has ended.
+// Called before the sandbox exists, so that this is done after the sandbox is
+// removed: a workspace is never handed back while something can still write
+// to it.
+func (s *running) holdWorkspace(lease workspace.Lease) {
+	s.after(func() {
+		if s.letGo {
+			lease.LetGo()
+		} else if err := lease.Release(); err == nil {
+			s.emit(ledger.WorkspaceReleased, map[string]string{"name": lease.Info().Name})
+		}
+	})
+	s.ws = lease.Dir()
 }
 
 // prepareFiles fetches what else the sandbox is given: the session's inputs,
@@ -255,11 +286,7 @@ func (s *running) prepareFiles(ctx context.Context) error {
 	// (RFC 0032).
 	if len(m.Inputs.Files) > 0 || m.IsWarm() {
 		s.inputsDir = InputsDir(o.Home, s.id)
-		s.after(func() {
-			if !o.Keep {
-				_ = removeReadOnlyTree(s.inputsDir)
-			}
-		})
+		s.removeAtEnd(s.inputsDir)
 		if len(m.Inputs.Files) == 0 {
 			if err := os.MkdirAll(s.inputsDir, 0o755); err != nil {
 				return err
@@ -275,11 +302,7 @@ func (s *running) prepareFiles(ctx context.Context) error {
 	// same moment as its inputs, and removed with them.
 	if len(m.Skills.Files) > 0 || m.IsWarm() {
 		s.skillsDir = SkillsDir(o.Home, s.id)
-		s.after(func() {
-			if !o.Keep {
-				_ = removeReadOnlyTree(s.skillsDir)
-			}
-		})
+		s.removeAtEnd(s.skillsDir)
 		if len(m.Skills.Files) == 0 {
 			if err := os.MkdirAll(s.skillsDir, 0o755); err != nil {
 				return err
@@ -295,16 +318,21 @@ func (s *running) prepareFiles(ctx context.Context) error {
 	// by a tool service (RFC 0027), removed with the session.
 	if m.Agent.Commands.Check != "" && s.p.harness == "claude-code" {
 		s.commandsDir = CommandsDir(o.Home, s.id)
-		s.after(func() {
-			if !o.Keep {
-				_ = removeReadOnlyTree(s.commandsDir)
-			}
-		})
+		s.removeAtEnd(s.commandsDir)
 		if err := writeCommandSettings(m.Agent.Commands, s.commandsDir); err != nil {
 			return fmt.Errorf("writing the settings that check commands: %w", err)
 		}
 	}
 	return nil
+}
+
+// removeAtEnd has a folder made for this session removed with it.
+func (s *running) removeAtEnd(dir string) {
+	s.atEnd(func() {
+		if !s.o.Keep {
+			_ = removeReadOnlyTree(dir)
+		}
+	})
 }
 
 // createSandbox opens the gateway's port and creates the sandbox, whose edge
@@ -343,17 +371,32 @@ func (s *running) createSandbox(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.holdSandbox()
 	// The edge calls from now on: it reports what set-up commands reach, and
 	// closes when nobody answers it (RFC 0034). The model is out of reach
 	// until the agent runs.
 	s.newGateway(m, time.Time{}).Idle()
+	s.serve()
+	return nil
+}
+
+func (s *running) holdSandbox() {
+	s.after(func() {
+		if s.letGo {
+			sandbox.LetGo(s.inst)
+		}
+	})
+}
+
+// serve answers the edge, with whichever gateway is the current one, and has
+// the sandbox removed at the end.
+func (s *running) serve() {
 	s.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.current.Load().ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 10 * time.Second}
 	go s.srv.Serve(s.ln)
 	s.after(func() { s.srv.Close() })
-	s.after(s.removeSandbox) // before the gateway closes, for the edge's last report
-	return nil
+	s.atEnd(s.removeSandbox) // before the gateway closes, for the edge's last report
 }
 
 // removeSandbox removes the sandbox, once. That also lets its edge report its
@@ -410,9 +453,11 @@ func (s *running) checkSandbox(ctx context.Context) error {
 		if s.shimWaits, err = checkShim(ctx, s.inst); err != nil {
 			return err
 		}
+		if _, ok := o.Sandbox.(sandbox.Keeper); !ok || !s.shimWaits {
+			s.notes = nil // no other aw could find the sandbox, or learn how the agent ended
+		}
 		if !s.shimWaits {
-			s.notes = nil // it cannot be picked up without the exit code
-			logf(o.Log, "the sandbox image has an older aw-shim. Sharing works, but lasting through a restart (RFC 0034) will need the images built again, with `make image`")
+			logf(o.Log, "the sandbox image has an older aw-shim. Sharing works, but the session ends when aw serve stops. Build the images again with `make image` for sessions that last through a restart (RFC 0034)")
 		}
 	}
 	reportUnenforced(m, s.p.harness, s.inst.Enforced(), s.p.permsApplied, s.emit, o.Log)
@@ -458,6 +503,8 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 		ToolServices:  toolServices(tm.Tools.Services),
 		Effort:        m.Agent.Effort,
 		Calls:         &s.calls,
+		Used:          s.counted.Used,
+		Refused:       s.counted.Refused,
 	})
 	s.current.Store(gw)
 	return gw
@@ -466,8 +513,12 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 // watch runs the agent until the session is over: once, or once for each turn
 // of a warm session.
 func (s *running) watch(ctx context.Context) (Result, error) {
-	if s.share != nil {
-		if ended, joined := s.waitForParticipant(ctx); !joined {
+	if s.share != nil && !s.rejoined {
+		ended, joined := s.waitForParticipant(ctx)
+		if s.lettingGo(ctx) {
+			return s.detach()
+		}
+		if !joined {
 			return s.finish(ended, nil)
 		}
 	}
@@ -478,6 +529,9 @@ func (s *running) watch(ctx context.Context) (Result, error) {
 			return s.fail(ctx, err)
 		}
 		ended, err := s.runTurn(ctx, t)
+		if s.letGo {
+			return s.detach()
+		}
 		// A turn that did not complete ends the session, so a sandbox in an
 		// unknown state is never used again (RFC 0032).
 		if !s.m.IsWarm() || ended.Outcome != OutcomeCompleted {
@@ -505,11 +559,16 @@ func (s *running) waitForParticipant(ctx context.Context) (ended Ended, joined b
 	if until.IsZero() {
 		until = time.Now().Add(JoinWait)
 	}
-	s.beginNote(until)
-	s.emit(ledger.SessionWaiting, Waiting{JoinBy: until})
+	if !s.pickedUp {
+		s.beginNote(until)
+		s.emit(ledger.SessionWaiting, Waiting{JoinBy: until})
+	}
 	err := s.share.Wait(ctx, until)
 	if err == nil {
 		return Ended{}, true
+	}
+	if s.lettingGo(ctx) {
+		return Ended{}, false
 	}
 	s.removeSandbox()
 	ended.Outcome = OutcomeInterrupted
@@ -579,9 +638,16 @@ func (s *running) prepareTurn(n int, next Turn) (*turn, error) {
 func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	// The clock starts when the harness does.
 	expiresAt := time.Now().Add(t.Manifest.Duration.Duration)
-	s.notes.update(func(n *note) { n.ExpiresAt = &expiresAt })
-	gw := s.newGateway(t.Manifest, expiresAt)
-	if t.n == 1 {
+	gw := s.current.Load()
+	if s.rejoined {
+		expiresAt = s.expiresAt // and it did not stop while aw was away
+	} else {
+		s.notes.update(func(n *note) { n.ExpiresAt = &expiresAt })
+		gw = s.newGateway(t.Manifest, expiresAt)
+	}
+	if s.rejoined {
+		// Its start is in the record.
+	} else if t.n == 1 {
 		s.emit(ledger.SessionStarted, Started{ExpiresAt: expiresAt})
 		s.lifeEndsAt = time.Now().Add(s.m.WarmLife())
 	} else {
@@ -610,7 +676,9 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 		}
 	}()
 
-	s.emit(ledger.HarnessStarted, t.started)
+	if !s.rejoined {
+		s.emit(ledger.HarnessStarted, t.started)
+	}
 	code, execErr := s.runHarness(hctx, t, gw, expiresAt)
 	// Decided here: time that runs out while the sandbox is being removed
 	// does not make a harness that was done in time late.
@@ -618,6 +686,9 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	expired := errors.Is(hctx.Err(), context.DeadlineExceeded)
 	if expired {
 		<-recorded
+	} else if s.lettingGo(ctx) {
+		s.letGo = true // the agent runs on, or its end is there to be read
+		return Ended{}, nil
 	}
 	s.emit(ledger.HarnessExited, map[string]any{"code": code})
 	t.close()
@@ -678,15 +749,20 @@ func (s *running) runHarness(ctx context.Context, t *turn, gw *gateway.Gateway, 
 		recordTo = ""
 	}
 	budget := t.Manifest.Budget
-	err := s.share.Start(recordTo, func() relay.Status {
+	status := func() relay.Status {
 		used := gw.Totals()
 		return relay.Status{ExpiresAt: expiresAt, Tokens: used.Tokens, TokenBudget: budget.Tokens,
 			CostUSD: used.CostUSD, CostBudget: budget.CostUSD}
-	})
-	if err != nil {
+	}
+	if s.rejoined {
+		s.share.Continue(status)
+	} else if err := s.share.Start(recordTo, status); err != nil {
 		return -1, err
 	}
 	sh := shared{inst: s.inst, socket: filepath.Join("/tmp/aw-"+s.id, "pty.sock"), relay: s.share, log: s.o.Log, waits: s.shimWaits}
+	if s.rejoined {
+		return sh.rejoin(ctx)
+	}
 	return sh.run(ctx, s.p.argv, s.env)
 }
 
