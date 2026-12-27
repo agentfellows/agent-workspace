@@ -66,6 +66,7 @@ type running struct {
 
 	share     *relay.Relay // nil unless the session is shared
 	shimWaits bool         // checkShim's
+	notes     *notebook    // nil unless the session may outlast this aw
 
 	// The folders the sandbox is given. All but ws are empty when it is
 	// given none.
@@ -83,6 +84,7 @@ type running struct {
 	// request to the current one.
 	srv     *http.Server
 	current atomic.Pointer[gateway.Gateway]
+	calls   atomic.Int64 // the model calls of every turn so far
 
 	totals     gateway.Totals // of every turn so far
 	lifeEndsAt time.Time      // of a warm session
@@ -116,6 +118,11 @@ func (s *running) openRecord(stop context.CancelCauseFunc) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return err
 	}
+	lock, err := lockSession(s.dir)
+	if err != nil {
+		return err
+	}
+	s.after(func() { lock.Close() })
 	store := s.o.Ledger
 	if store == nil {
 		st, err := OpenStore(s.o.Home)
@@ -185,9 +192,12 @@ func (s *running) create() error {
 		if o.Share == nil {
 			logf(o.Log, "sharing.join is for sessions of aw serve: this one is not shared")
 		} else {
+			notes := &notebook{path: filepath.Join(s.dir, noteFile), log: o.Log}
 			s.share = relay.New(relay.Config{SessionID: s.id, Name: m.Name,
-				Emit:  func(typ string, data any) { _, _ = s.led.Append("relay", typ, data) },
-				Paste: !off(m.Sharing.Paste), ShowObservers: !off(m.Sharing.ShowObservers)})
+				Emit:        func(typ string, data any) { _, _ = s.led.Append("relay", typ, data) },
+				KeysChanged: func() { notes.update(nil) },
+				Paste:       !off(m.Sharing.Paste), ShowObservers: !off(m.Sharing.ShowObservers)})
+			notes.keys, s.notes = s.share.Keys, notes
 			o.Share(s.share)
 		}
 	}
@@ -401,6 +411,7 @@ func (s *running) checkSandbox(ctx context.Context) error {
 			return err
 		}
 		if !s.shimWaits {
+			s.notes = nil // it cannot be picked up without the exit code
 			logf(o.Log, "the sandbox image has an older aw-shim. Sharing works, but lasting through a restart (RFC 0034) will need the images built again, with `make image`")
 		}
 	}
@@ -446,6 +457,7 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 		SessionID:     s.id,
 		ToolServices:  toolServices(tm.Tools.Services),
 		Effort:        m.Agent.Effort,
+		Calls:         &s.calls,
 	})
 	s.current.Store(gw)
 	return gw
@@ -493,6 +505,7 @@ func (s *running) waitForParticipant(ctx context.Context) (ended Ended, joined b
 	if until.IsZero() {
 		until = time.Now().Add(JoinWait)
 	}
+	s.beginNote(until)
 	s.emit(ledger.SessionWaiting, Waiting{JoinBy: until})
 	err := s.share.Wait(ctx, until)
 	if err == nil {
@@ -566,6 +579,7 @@ func (s *running) prepareTurn(n int, next Turn) (*turn, error) {
 func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	// The clock starts when the harness does.
 	expiresAt := time.Now().Add(t.Manifest.Duration.Duration)
+	s.notes.update(func(n *note) { n.ExpiresAt = &expiresAt })
 	gw := s.newGateway(t.Manifest, expiresAt)
 	if t.n == 1 {
 		s.emit(ledger.SessionStarted, Started{ExpiresAt: expiresAt})
