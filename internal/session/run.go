@@ -161,9 +161,6 @@ func (s *running) start(ctx context.Context) error {
 			return err
 		}
 	}
-	s.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.current.Load().ServeHTTP(w, r)
-	}), ReadHeaderTimeout: 10 * time.Second}
 	return nil
 }
 
@@ -335,7 +332,16 @@ func (s *running) createSandbox(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.after(s.removeSandbox)
+	// The edge calls from now on: it reports what set-up commands reach, and
+	// closes when nobody answers it (RFC 0034). The model is out of reach
+	// until the agent runs.
+	s.newGateway(m, time.Time{}).Idle()
+	s.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.current.Load().ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 10 * time.Second}
+	go s.srv.Serve(s.ln)
+	s.after(func() { s.srv.Close() })
+	s.after(s.removeSandbox) // before the gateway closes, for the edge's last report
 	return nil
 }
 
@@ -557,8 +563,6 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	expiresAt := time.Now().Add(t.Manifest.Duration.Duration)
 	gw := s.newGateway(t.Manifest, expiresAt)
 	if t.n == 1 {
-		go s.srv.Serve(s.ln)
-		s.after(func() { s.srv.Close() })
 		s.emit(ledger.SessionStarted, Started{ExpiresAt: expiresAt})
 		s.lifeEndsAt = time.Now().Add(s.m.WarmLife())
 	} else {

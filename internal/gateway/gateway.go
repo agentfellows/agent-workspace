@@ -203,7 +203,7 @@ func (g *Gateway) Totals() Totals {
 }
 
 // Idle refuses every request but the edge's from now on: the turn this
-// gateway served has ended (RFC 0032).
+// gateway served has ended (RFC 0032), or the agent has not started yet.
 func (g *Gateway) Idle() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -267,7 +267,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !g.begin() {
-		reason := "the session is idle between turns"
+		reason := "no agent is running in this session now"
 		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
 		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 		return
