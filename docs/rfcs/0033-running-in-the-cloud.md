@@ -13,7 +13,7 @@ Both can already be in the cloud: rent a server, and run `aw serve` with Docker 
 
 Two services are compared. **AWS Lambda MicroVMs fits this shape and is tried first** (maintainer, 2026-12-26). Cloudflare Containers comes second, because `aw serve` cannot run there itself. Either is built only after its trial passes. Docker stays the default.
 
-**What this RFC says about the two services comes from their documentation, read on 2026-12-25 and 2026-12-26. Neither has been tried.**
+**What this RFC says about the two services comes from their documentation,** read on 2026-12-25 and 2026-12-26, but for what the trial on AWS showed. Cloudflare has not been tried.
 
 ## The setups
 
@@ -80,20 +80,26 @@ It is today's design with the sandbox moved off the server. The gateway and the 
 - **The network closes every other way out.** The sandbox can open connections to the edges and to nothing else. These are the cloud's own rules, set outside the sandbox.
 - **A sandbox could try another session's edge,** since all of them are on one network. Today Docker prevents this by giving each session its own network. Here each edge must ask who is calling:
   - The model side already does: the gateway refuses any token but that session's.
-  - The proxy side does not. **It gets a password of its own for each session,** put in the sandbox's proxy setting. This is new.
+  - The proxy side does not. **It gets a password of its own for each session,** put in the sandbox's proxy setting. `aw` makes it at random; no person sees or types it.
 
 ### 3. Files
 
 - **In:** the provider packs the workspace, inputs, skills and command settings, and unpacks them in the sandbox before `setup` runs. Inputs, skills and command settings must be read-only to the agent there too.
-- **Checkpoints:** the workspace is copied back at an interval while the session runs, and once more when the harness has exited. A cloud may stop a machine without asking, so only what was copied back is safe.
-- **Out:** the last checkpoint replaces the workspace on the server, whole or not at all.
-- **An archive from a sandbox is hostile.** Unpacking refuses absolute paths, `..`, links that leave the workspace, device files, and anything over a size and file-count limit.
+- **Checkpoints:** the workspace is copied back while the session runs, 30 seconds after the last copy ended, and once more when the harness has exited and the agent's processes are stopped. A cloud may stop a machine without asking, so only what was copied back is safe.
+- **Out:** each checkpoint replaces the workspace on the server, whole or not at all.
+- **When the last copy fails,** the session ends as `error`, and says how old the workspace is. The agent may have done its work, but its owner does not have it.
+- **An archive from a sandbox is hostile.** Unpacking refuses absolute paths, `..`, hard links, device files, and anything over 200,000 files or 4 GiB.
+- **A link that leaves the workspace is kept as it is and never followed** on the server. Python's `venv` makes one to `/usr/bin/python3`, and refusing it would lose the work of every session that made one.
 
 ### 4. Commands and the terminal
 
 `aw-shim` (RFC 0005) is already in the images and holds the terminal of a shared session. Here it is also the sandbox's first process: it takes files, starts commands, passes their output, and reports their exit codes. `aw serve` always calls the shim; the shim never calls `aw serve`.
 
-The agent shares the machine with the shim. The shim runs as another user, so that the agent can neither stop it nor speak as it.
+The agent shares the machine with the shim:
+
+- **The shim runs as root and the agent as another user,** so the agent can neither stop it nor speak as it. The agent's processes may gain no more rights.
+- **The shim obeys one key.** Its port is open to the agent too, and it can run commands as root, so without a key the agent could become root by asking. `aw serve` makes the key and gives it as the first call, before anything of the session runs. The shim takes no other after that. No secret needs to be in the image.
+- **A quiet command says it is alive** every 15 seconds. When nothing arrives for a minute, the sandbox is lost.
 
 ### 5. When something stops
 
@@ -212,7 +218,7 @@ A service that fails one of those in bold is not built. The others can be weighe
 1. **Write the guide for setup 2.** Done: [running on one cloud server](../cloud-server.md).
 2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before. Done on 2026-12-26, with `TestProvidersConform`, which every provider must pass.
 3. **Run the AWS trial,** its scripts tried on one machine first. Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
-4. **Build the shared parts:** files, the edge's password, the shim's commands.
+4. **Build the shared parts:** files, the edge's password, the shim's commands. Done on 2026-12-27.
 5. **Build the provider,** behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
 
 ## Alternatives considered
@@ -239,15 +245,25 @@ A service that fails one of those in bold is not built. The others can be weighe
 - **AWS:** what is the metadata address's `aws_instance-group-symmetric-key` for? To ask AWS before setup 3 is built.
 - **AWS:** do lookups from a sandbox go through the owner's network, where DNS Firewall can refuse them, or another way?
 - **The edge's password:** which tools ignore a password in the proxy setting? `npm`, `pip` and `git` are in the trial.
-- **Checkpoints:** how often, and are only changed files sent? Measured in the trial.
-- **Links that leave the workspace:** section 3 refuses an archive that holds one. The first round of the trial showed that this is too strict: Python's `venv` links to `/usr/bin/python3`, so a session that made one would never be copied back again. Keeping such a link as it is, and never following it on the server, may be the answer. To settle before the files part is built.
+- **Checkpoints:** every one sends the whole workspace. Is sending only what changed worth its complexity?
 - **Images:** who builds and stores them for each service? RFC 0024 plans published images, which this would use.
-- **Warm sessions** ([RFC 0032](0032-warm-sessions.md)): supported from the start, or refused until later? A later turn is given new inputs and skills by writing them to the server's own folders, which a sandbox elsewhere would not see: the one place that still counts on a shared disk. Suspending could make these sessions cheap.
+- **Warm sessions** ([RFC 0032](0032-warm-sessions.md)) work: a later turn's inputs and skills are copied in before it starts. Could suspending the machine between turns make them cheap?
 - **The name:** `--sandbox lambda`?
 
 ## Implementation status
 
-Setups 1 and 2 work today. Nothing of setup 3 is built.
+Setups 1 and 2 work today. Of setup 3, the parts that every cloud needs are built (2026-12-27), and no provider yet uses them, so there is no new `--sandbox` to choose:
+
+| Part | Where |
+|---|---|
+| Files, packed and unpacked | `internal/archive` |
+| The link: files and commands, both ends | `internal/remote`, `aw-shim serve` |
+| The edge's password | `internal/edge` |
+| Checkpoints, the last copy, the edge outside the sandbox | `internal/sandbox/remote.go` |
+
+They pass `TestProvidersConform` with a container in the machine's place that shares no folder with `aw`. That says nothing of a cloud's network.
+
+**Left out:** a terminal for `aw run` in such a sandbox. Headless and shared sessions work.
 
 The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The second, on AWS, was run the same day: all the checks in bold pass there, with the exception under "The trials", and so does a 45-minute session. Still to run: two hours, 50 at once and a real model.
 

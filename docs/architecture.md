@@ -85,6 +85,8 @@ Pages with pictures for each part:
 | `internal/gateway` | Credential swap, usage metering, budget and expiry enforcement | ledger | filesystems, UI, harness type |
 | `internal/workspace` | Workspaces that outlive a session: one holder at a time, names that cannot be paths | — | sessions, sandboxes |
 | `internal/edge` | The sandbox's only way out: model forwarder and allow-list proxy | manifest (rules), gateway (wire names) | provider keys, budgets |
+| `internal/archive` | A folder packed and unpacked, trusting nothing in it | — | sessions, sandboxes |
+| `internal/remote` | The link to a sandbox on another machine: files and commands, both ends | archive | sessions, clouds, models |
 | `internal/sandbox` | Provision/exec/destroy an isolated workspace and its network; declare what it enforces | — | models, billing |
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
 | `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |

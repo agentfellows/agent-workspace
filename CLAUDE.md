@@ -29,8 +29,10 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | M2 Evidence | timeline and summary data, sandbox activity capture, tamper-evident ledger | Planned |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
 
-Next: the AWS Lambda MicroVMs trial of [RFC 0033](docs/rfcs/0033-running-in-the-cloud.md),
-which is a draft. `aw serve` and its sandboxes run in the same place, both local or both in
+Next: the AWS Lambda MicroVMs provider, step 5 of
+[RFC 0033](docs/rfcs/0033-running-in-the-cloud.md). Its trial passed, and the parts every
+cloud needs are built (`internal/archive`, `internal/remote`, `internal/sandbox/remote.go`).
+`aw serve` and its sandboxes run in the same place, both local or both in
 the cloud. Next RFC to write: 0007 timeline and summary.
 
 ## Conventions
