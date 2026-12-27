@@ -133,7 +133,11 @@ type Relay struct {
 	recFile string
 	// redraw is set when the terminal has a screen this relay never saw.
 	redraw bool
-	away   bool // let go: the session goes on, with another relay
+	// early is what the participant typed while the agent ran and its
+	// terminal was not attached: at the start, and after a restart, when
+	// they see the screen before that.
+	early []byte
+	away  bool // let go: the session goes on, with another relay
 }
 
 // New returns the relay of a session that has not started yet. People may
@@ -253,6 +257,15 @@ func (r *Relay) LetGo() {
 // called again with a new conn when one is lost.
 func (r *Relay) Attach(conn *shim.Conn) error {
 	r.mu.Lock()
+	for len(r.early) > 0 { // before anything typed from now on
+		p := r.early
+		r.early = nil
+		r.mu.Unlock()
+		if _, err := conn.Write(p); err != nil {
+			return err
+		}
+		r.mu.Lock()
+	}
 	r.term = conn
 	size, redraw := r.size, r.redraw
 	r.redraw = false
@@ -510,6 +523,9 @@ func (r *Relay) disconnect(c *client) {
 	}
 }
 
+// maxEarly bounds what is held for a terminal that is not attached.
+const maxEarly = 64 << 10
+
 // input types p in the terminal, if c is the one who may. The check is here
 // and not in the page: a page can be changed by whoever holds it.
 func (r *Relay) input(c *client, p []byte) {
@@ -517,6 +533,8 @@ func (r *Relay) input(c *client, p []byte) {
 	term := r.term
 	if r.controller != c {
 		term = nil
+	} else if term == nil && r.phase == "running" && len(r.early)+len(p) <= maxEarly {
+		r.early = append(r.early, p...)
 	}
 	r.mu.Unlock()
 	if term != nil {

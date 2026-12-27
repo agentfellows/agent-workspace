@@ -2,10 +2,14 @@ package relay
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/agentfellows/agent-workspace/internal/shim"
 )
 
 func TestARecordingIsWrittenOnAfterACrash(t *testing.T) {
@@ -49,4 +53,43 @@ func TestARecordingIsWrittenOnAfterACrash(t *testing.T) {
 			t.Errorf("%s: the file was changed to %q", name, b)
 		}
 	}
+}
+
+// Someone back after a restart sees the screen before the terminal is attached
+// again, and types.
+func TestWhatIsTypedBeforeTheTerminalIsAttachedIsNotLost(t *testing.T) {
+	r := New(Config{SessionID: "S"})
+	if err := r.Restore(Restored{Joined: true, Running: true}); err != nil {
+		t.Fatal(err)
+	}
+	r.redraw = false
+	me, other := &client{}, &client{}
+	r.controller = me
+	r.input(me, []byte("fir"))
+	r.input(other, []byte("not mine"))
+	r.input(me, []byte("st"))
+	r.input(me, make([]byte, maxEarly)) // more than is held
+
+	relaySide, shimSide := net.Pipe()
+	done := make(chan struct{})
+	go func() { defer close(done); _ = r.Attach(shim.NewConn(relaySide, relaySide)) }()
+	_ = shimSide.SetReadDeadline(time.Now().Add(10 * time.Second))
+	far := shim.NewConn(shimSide, shimSide)
+	var typed string
+	for sized := false; !sized; {
+		kind, p, err := far.Read()
+		if err != nil {
+			t.Fatalf("%v, after %q", err, typed)
+		}
+		if kind == shim.Data {
+			typed += string(p)
+		} else {
+			sized = true
+		}
+	}
+	if typed != "first" {
+		t.Errorf("the terminal was given %q", typed)
+	}
+	shimSide.Close()
+	<-done
 }
