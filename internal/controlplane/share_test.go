@@ -201,6 +201,23 @@ func TestASharedSession(t *testing.T) {
 		t.Errorf("the clock runs before anyone has joined: %+v", st)
 	}
 
+	// What another aw would need to carry the session on (RFC 0034).
+	note := func() string {
+		b, err := os.ReadFile(filepath.Join(session.Dir(f.home, s.ID), "resume.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for what, secret := range map[string]string{"the model key": "sk-owner", "a link": strings.TrimPrefix(link.Token, "aw-join-")} {
+			if strings.Contains(string(b), secret) {
+				t.Errorf("the note holds %s", what)
+			}
+		}
+		return string(b)
+	}
+	if n := note(); strings.Contains(n, "expires_at") || !strings.Contains(n, "aw-edge-") || strings.Contains(n, "leases") {
+		t.Errorf("the note of a waiting session: %s", n)
+	}
+
 	// The service's own page: the token becomes a cookie.
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar}
@@ -223,6 +240,10 @@ func TestASharedSession(t *testing.T) {
 	me.sees("ready")
 	me.typed("hello\r")
 	me.sees("got <hello>")
+
+	if n := note(); !strings.Contains(n, "expires_at") || !strings.Contains(n, "leases") {
+		t.Errorf("the note of a running session: %s", n)
+	}
 
 	watch, err := f.client.CreateObserverToken(ctx, s.ID)
 	if err != nil {
@@ -254,6 +275,9 @@ func TestASharedSession(t *testing.T) {
 	final, err := f.client.Wait(ctx, s.ID)
 	if err != nil || final.Outcome != aw.OutcomeCompleted {
 		t.Fatalf("final %+v, %v", final, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(session.Dir(f.home, s.ID), "resume.json*")); len(left) != 0 {
+		t.Errorf("the note outlived the session: %v", left)
 	}
 	types := eventTypes(t, f, s.ID)
 	at := -1

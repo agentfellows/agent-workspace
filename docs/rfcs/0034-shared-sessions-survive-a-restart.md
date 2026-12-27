@@ -115,7 +115,7 @@ To end what a stopped `aw` left, run `aw serve --end-sessions`. It ends those se
 
 ### Decision 4: the budget is counted on the high side
 
-**Chosen:** the ledger already has the total after every finished call, so `aw` starts from the last one. A call that had started and has no end in the ledger was cut by a crash. Nobody knows its real cost, so we count a guess that is deliberately high: a token for every 3 bytes sent, and the longest answer the call allowed.
+**Chosen:** the ledger already has what every finished call used, so `aw` adds those up. A call that had started and has no end in the ledger was cut by a crash. Nobody knows its real cost, so we count a guess that is deliberately high: a token for every 3 bytes sent, and the longest answer the call allowed. Its price is the highest that fits: the model asked for, or one that has answered this session, whichever costs more.
 
 **Why:** a limit an agent can pass by having `aw` crash is no limit. Counting too much costs the person a little of their budget. Counting too little costs the owner money.
 
@@ -223,7 +223,7 @@ One pull request each, and each leaves `main` working:
 1. **Split `session.Run`** into start, watch and finish, with no change in what it does. It was one function of about 550 lines, and picking up a session needs only the last two parts. Built: `internal/session/run.go`.
 2. **The edge:** closing when `aw` is away, and keeping its list of connections. Built: `internal/edge`. `aw` now answers the edge from the moment there is a sandbox. It used to begin when the agent did, so a long set-up, or a long wait for a participant, would have looked like an absence.
 3. **The shim:** `aw-shim wait` and the exit code, used by every shared session. Built: `internal/shim`, `internal/session/share.go`. While the agent runs, the shim holds a lock on a file, which the system frees if the shim is killed. So whoever waits learns of that too, and does not wait for ever.
-4. **The ledger and the note:** numbered calls, counting the budget again, `resume.json`, the locks.
+4. **The ledger and the note:** numbered calls, counting the budget again, `resume.json`, the locks. Built: `internal/gateway/recount.go`, `internal/session/note.go`. Two things the design had wrong. The last total in the ledger is not always the highest, since two calls that end together may be recorded in either order, so each call is added up. And a note that can no longer be written is removed, since an old one could let in a browser whose place another has taken.
 5. **Letting go and picking up,** with Docker, then Apple containers. `--end-sessions`, the clean-up at start, the guides.
 
 **It is finished when these pass,** on both kinds of container:
