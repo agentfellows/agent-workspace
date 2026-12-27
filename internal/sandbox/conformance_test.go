@@ -25,6 +25,8 @@ const fetch = `fetch() { if command -v curl >/dev/null; then curl -sf -m 5 "$@";
 //	                          that stands for a machine elsewhere
 //	AW_TEST_DOCKER_RUNTIME=X  Docker with the runtime X, such as runsc
 //	AW_TEST_APPLE=1           Apple's containers
+//	AW_TEST_LAMBDA=1          AWS, on the server deploy/aws makes, which costs
+//	                          money, or deploy/aws/test-local.sh in its place
 //
 // AW_TEST_IMAGE is Docker's image, alpine by default, and
 // AW_TEST_APPLE_IMAGE Apple's, which needs iptables and a user of its own.
@@ -37,6 +39,10 @@ func TestProvidersConform(t *testing.T) {
 	}
 	dockerImage := or("AW_TEST_IMAGE", "alpine:3")
 	runtime := os.Getenv("AW_TEST_DOCKER_RUNTIME")
+	lambda, lambdaErr := NewLambda()
+	if os.Getenv("AW_TEST_LAMBDA") == "1" && lambdaErr != nil {
+		t.Fatal(lambdaErr)
+	}
 	for _, c := range []struct {
 		name     string
 		provider Provider
@@ -47,6 +53,7 @@ func TestProvidersConform(t *testing.T) {
 		{"docker", Docker{}, dockerImage, unless(os.Getenv("AW_TEST_DOCKER") == "1", "set AW_TEST_DOCKER=1")},
 		{"remote", farDocker{t: t}, dockerImage, unless(os.Getenv("AW_TEST_DOCKER") == "1", "set AW_TEST_DOCKER=1")},
 		{"docker-runtime", Docker{Runtime: runtime}, dockerImage, unless(runtime != "", "set AW_TEST_DOCKER_RUNTIME=runsc")},
+		{"lambda", lambda, or("AW_TEST_LAMBDA_IMAGE", "agent-workspace/pi"), unless(os.Getenv("AW_TEST_LAMBDA") == "1", "set AW_TEST_LAMBDA=1 on the server deploy/aws makes")},
 		{"apple", Apple{}, or("AW_TEST_APPLE_IMAGE", "agent-workspace/pi:latest"), unless(os.Getenv("AW_TEST_APPLE") == "1", "set AW_TEST_APPLE=1")},
 	} {
 		t.Run(c.name, func(t *testing.T) {

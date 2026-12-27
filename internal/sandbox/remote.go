@@ -17,8 +17,7 @@ import (
 
 // What every provider needs whose sandboxes run on another machine (RFC
 // 0033). Such a provider makes the machine and closes its network; the edge,
-// the files and the commands are here. No provider uses it yet but the one in
-// this package's tests.
+// the files and the commands are here. Lambda is one.
 
 // workspaceDir is where a sandbox has the workspace.
 const workspaceDir = "/workspace"
