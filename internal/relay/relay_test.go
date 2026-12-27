@@ -195,7 +195,7 @@ func TestKeysLetTheSameBrowsersIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = New(cfg)
-	if err := r.SetKeys(k); err != nil {
+	if err := r.setKeys(k); err != nil {
 		t.Fatal(err)
 	}
 	if !r.leased(Participant, second) || r.leased(Observer, second) {
@@ -210,7 +210,7 @@ func TestKeysLetTheSameBrowsersIn(t *testing.T) {
 	if _, err := r.Redeem(Observer, watch); err != nil {
 		t.Errorf("a link not opened yet: %v", err)
 	}
-	if err := r.SetKeys(Keys{Leases: []LeaseKey{{Role: Participant, Fingerprint: "abc"}}}); err == nil {
+	if err := r.setKeys(Keys{Leases: []LeaseKey{{Role: Participant, Fingerprint: "abc"}}}); err == nil {
 		t.Error("half a fingerprint was taken")
 	}
 }
