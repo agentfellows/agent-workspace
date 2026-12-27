@@ -1,6 +1,6 @@
 # RFC 0034: Shared sessions survive a restart
 
-- **Status:** Draft
+- **Status:** Accepted · not built yet
 - **Created:** 2026-12-27
 - **Component:** `internal/session`, `internal/controlplane`, `internal/relay`, `internal/shim`, `internal/gateway`, `internal/edge`, `internal/sandbox`, `cmd/aw`, `cmd/aw-shim`
 - **Related:** [RFC 0005](0005-relay-and-joining.md) (sharing a session), [RFC 0006](0006-sandbox-network-policy.md) (the edge), [RFC 0033](0033-running-in-the-cloud.md) (sandboxes in the cloud)
