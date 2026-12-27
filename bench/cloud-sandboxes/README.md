@@ -9,7 +9,7 @@ The trial of [RFC 0033](../../docs/rfcs/0033-running-in-the-cloud.md). Real sess
 
 **Round 1 tests these scripts, not AWS.** Docker closes the network there. Only round 2 can show that AWS's rules do.
 
-## Round 2, so far
+## Round 2
 
 | Check | Result |
 |---|---|
@@ -89,7 +89,7 @@ Round 2 needs the AWS command line, logged in as a user named `aw-trial` under a
 ./aws.sh down                        # removes it all, and compares with before
 ```
 
-`down` has not been run yet. `stack.yaml` passes AWS's own validation, `cfn-lint`, and was built by floci.
+`down` was run on 2026-12-27 and took five minutes. It left one thing, a role that AWS makes by itself with the first connector (`AWSServiceRoleForLambda`). That was deleted by hand, `down` now does it, and the account then held what it held before. That new part of `down` has not met a real role yet. `stack.yaml` passes AWS's own validation, `cfn-lint`, and was built by floci.
 
 ## What is here
 

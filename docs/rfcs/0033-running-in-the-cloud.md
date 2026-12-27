@@ -249,7 +249,7 @@ A service that fails one of those in bold is not built. The others can be weighe
 
 Setups 1 and 2 work today. Nothing of setup 3 is built.
 
-The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The second, on AWS, is under way: all the checks in bold pass there, with the exception under "The trials", and so does a 45-minute session. Still to run: two hours, 50 at once and a real model.
+The trial's first round, on one machine, passed on 2026-12-26: [`bench/cloud-sandboxes`](../../bench/cloud-sandboxes/README.md). It tested the scripts, not AWS. The second, on AWS, was run the same day: all the checks in bold pass there, with the exception under "The trials", and so does a 45-minute session. Still to run: two hours, 50 at once and a real model.
 
 [floci]: https://github.com/floci-io/floci/blob/main/docs/services/lambda-microvms.md
 [aws-net]: https://docs.aws.amazon.com/lambda/latest/dg/microvms-networking.html
