@@ -82,8 +82,8 @@ func (r *Relay) Keys() Keys {
 	return k
 }
 
-// SetKeys gives a new relay the keys of one before it.
-func (r *Relay) SetKeys(k Keys) error {
+// setKeys gives a new relay the keys of one before it.
+func (r *Relay) setKeys(k Keys) error {
 	tokens, leases := map[hash]*token{}, map[hash]Role{}
 	for _, l := range k.Links {
 		h, err := parseHash(l.Fingerprint)

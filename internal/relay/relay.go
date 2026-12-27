@@ -131,6 +131,9 @@ type Relay struct {
 	history history
 	rec     *recording
 	recFile string
+	// redraw is set when the terminal has a screen this relay never saw.
+	redraw bool
+	away   bool // let go: the session goes on, with another relay
 }
 
 // New returns the relay of a session that has not started yet. People may
@@ -173,18 +176,100 @@ func (r *Relay) Start(recordTo string, status func() Status) error {
 	return nil
 }
 
+// Restored is what a relay takes over from the one before it (RFC 0034).
+type Restored struct {
+	Keys Keys
+	// Joined is whether a participant had connected, and LastConnection the
+	// highest number a connection had.
+	Joined         bool
+	LastConnection int64
+	// Running is whether the agent runs already. Recording is then the file
+	// its terminal is recorded in, or empty when it is not.
+	Running   bool
+	Recording string
+}
+
+// Restore makes a new relay the successor of another. The screen comes from
+// the end of the recording. With none, the agent is made to draw it again.
+func (r *Relay) Restore(from Restored) error {
+	if err := r.setKeys(from.Keys); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.everJoined, r.lastID = from.Joined, from.LastConnection
+	if !from.Running {
+		return nil
+	}
+	r.phase = "running"
+	if from.Recording == "" {
+		r.redraw = true
+		return nil
+	}
+	rec, size, err := continueRecording(from.Recording, &r.history)
+	if err != nil {
+		return err
+	}
+	r.rec, r.recFile, r.size = rec, filepath.Base(from.Recording), size.clamp()
+	return nil
+}
+
+// Continue is Start for a restored relay whose agent runs already.
+func (r *Relay) Continue(status func() Status) {
+	r.mu.Lock()
+	r.status = status
+	r.mu.Unlock()
+	go r.sendStatus()
+}
+
+func (r *Relay) isAway() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.away
+}
+
+// LetGo closes everyone's connection without a word, so that their pages
+// connect again, and ends the recording. Links and leases are the next
+// relay's to know.
+func (r *Relay) LetGo() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ended {
+		return
+	}
+	r.ended, r.away = true, true
+	for c := range r.clients {
+		c.bye(letGo)
+	}
+	r.clients, r.controller, r.term = map[*client]bool{}, nil, nil
+	if r.rec != nil {
+		_ = r.rec.close()
+		r.rec = nil
+	}
+	close(r.over)
+}
+
 // Attach shows the terminal conn leads to, until conn ends. It may be
 // called again with a new conn when one is lost.
 func (r *Relay) Attach(conn *shim.Conn) error {
 	r.mu.Lock()
 	r.term = conn
-	size := r.size
+	size, redraw := r.size, r.redraw
+	r.redraw = false
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
 		r.term = nil
 		r.mu.Unlock()
 	}()
+	if redraw {
+		// Most agents draw their whole screen when its size changes, and take
+		// two changes close together for one.
+		if err := conn.Resize(size.Cols, size.Rows-1); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
 	if err := conn.Resize(size.Cols, size.Rows); err != nil {
 		return err
 	}

@@ -1,8 +1,11 @@
 package relay
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 	"unicode/utf8"
@@ -35,6 +38,72 @@ func newRecording(path string, s Size) (*recording, error) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// continueRecording opens a recording to write on where it ends. It gives
+// what was shown to history, and returns the terminal's size. A last line cut
+// short by a crash is removed.
+func continueRecording(path string, h *history) (*recording, Size, error) {
+	f, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, Size{}, err
+	}
+	rec, size, err := readRecording(f, h)
+	if err != nil {
+		f.Close()
+		return nil, Size{}, fmt.Errorf("the recording cannot be continued: %w", err)
+	}
+	return rec, size, nil
+}
+
+func readRecording(f *os.File, h *history) (*recording, Size, error) {
+	in := bufio.NewReaderSize(f, 1<<20)
+	var header struct {
+		Version   int    `json:"version"`
+		Width     uint16 `json:"width"`
+		Height    uint16 `json:"height"`
+		Timestamp int64  `json:"timestamp"`
+	}
+	line, err := in.ReadBytes('\n')
+	if err != nil || json.Unmarshal(line, &header) != nil || header.Version != 2 {
+		return nil, Size{}, errors.New("its first line is damaged")
+	}
+	r := &recording{f: f, start: time.Unix(header.Timestamp, 0), written: int64(len(line))}
+	size, last := Size{Cols: header.Width, Rows: header.Height}, 0.0
+	for {
+		line, err := in.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			break // with nothing in line, or the start of one that was cut
+		}
+		if err != nil {
+			return nil, Size{}, err
+		}
+		var at float64
+		var kind, data string
+		if err := json.Unmarshal(line, &[]any{&at, &kind, &data}); err != nil {
+			return nil, Size{}, fmt.Errorf("the line after byte %d is damaged: %w", r.written, err)
+		}
+		r.written += int64(len(line))
+		last = max(last, at)
+		switch kind {
+		case "o":
+			h.write([]byte(data))
+		case "r":
+			_, _ = fmt.Sscanf(data, "%dx%d", &size.Cols, &size.Rows)
+		}
+	}
+	if err := f.Truncate(r.written); err != nil {
+		return nil, Size{}, err
+	}
+	if _, err := f.Seek(r.written, io.SeekStart); err != nil {
+		return nil, Size{}, err
+	}
+	// The header's time is in whole seconds, and time never runs backwards in
+	// a recording.
+	if past := time.Duration(last * float64(time.Second)); time.Since(r.start) < past {
+		r.start = time.Now().Add(-past)
+	}
+	return r, size, nil
 }
 
 func (r *recording) line(v any) error {

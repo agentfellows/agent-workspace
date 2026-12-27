@@ -70,6 +70,9 @@ func (c *client) queue(m message) bool {
 	}
 }
 
+// letGo is a reason to close that the page is not told (RFC 0034).
+const letGo = "let go"
+
 // bye asks the connection to close, after what is queued. Only the first
 // reason counts.
 func (c *client) bye(reason string) {
@@ -238,6 +241,9 @@ func (h *Handler) attach(path string, role Role) http.HandlerFunc {
 		if err == nil {
 			err = rl.connect(c, first.Size, give)
 		}
+		if err != nil && rl != nil && rl.isAway() {
+			return // not refused: the page tries again, and finds the next relay
+		}
 		if err != nil {
 			b := jsonMessage(map[string]string{"type": "refused", "code": code(err), "message": err.Error()})
 			_ = ws.Write(ctx, websocket.MessageText, b.data)
@@ -304,6 +310,9 @@ func (c *client) write(ctx context.Context, ws *websocket.Conn) {
 				return
 			}
 		case reason := <-c.end:
+			if reason == letGo {
+				return
+			}
 			for reason != "slow" { // the rest of the queue first
 				select {
 				case m := <-c.out:
