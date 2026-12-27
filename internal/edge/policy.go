@@ -21,6 +21,7 @@ const (
 	ReasonIPLiteral      = "ip_literal"
 	ReasonPrivateAddress = "private_address"
 	ReasonUnreachable    = "unreachable"
+	ReasonAway           = "aw_away" // nobody holds the session to its limits now (RFC 0034)
 )
 
 // Policy decides which hosts a sandbox may reach.

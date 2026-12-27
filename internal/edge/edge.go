@@ -32,9 +32,15 @@ type Config struct {
 	ModelAddr, ProxyAddr string
 	// ProxyPassword, when set, is asked of whoever uses the proxy.
 	ProxyPassword string
-	// ReportEvery is how often network events are sent to the gateway.
+	// ReportEvery is how often network events are sent to the gateway, which
+	// also shows that it is there. Zero is 10 seconds.
 	ReportEvery time.Duration
-	Log         io.Writer
+	// AwayAfter is how long the gateway may not answer before the proxy
+	// closes. Zero is a minute.
+	AwayAfter time.Duration
+	Log       io.Writer
+
+	dial func(ctx context.Context, network, addr string) (net.Conn, error) // the proxy's, for tests
 }
 
 // modelForwarder passes model traffic to the gateway, marked with the edge
@@ -82,6 +88,11 @@ func Run(ctx context.Context, cfg Config) error {
 
 // Serve serves on two listeners, and closes them, until ctx is cancelled. It
 // then sends a last report and returns.
+//
+// The session's time limit is kept by aw, not here. So when aw has not
+// answered for a while, the proxy closes until it does (RFC 0034): a sandbox
+// that a stopped aw left behind must not go on using the network for as long
+// as it is left.
 func Serve(ctx context.Context, cfg Config, modelLn, proxyLn net.Listener) error {
 	if cfg.Gateway == nil || cfg.Secret == "" {
 		modelLn.Close()
@@ -90,6 +101,9 @@ func Serve(ctx context.Context, cfg Config, modelLn, proxyLn net.Listener) error
 	}
 	if cfg.ReportEvery <= 0 {
 		cfg.ReportEvery = 10 * time.Second
+	}
+	if cfg.AwayAfter <= 0 {
+		cfg.AwayAfter = time.Minute
 	}
 	logf := func(format string, a ...any) {
 		if cfg.Log != nil {
@@ -104,7 +118,7 @@ func Serve(ctx context.Context, cfg Config, modelLn, proxyLn net.Listener) error
 	if host, _, err := net.SplitHostPort(modelLn.Addr().String()); err == nil {
 		self = append(self, host)
 	}
-	proxy := &Proxy{Policy: cfg.Policy, Recorder: rec, Self: model, SelfHosts: self, Password: cfg.ProxyPassword}
+	proxy := &Proxy{Policy: cfg.Policy, Recorder: rec, Self: model, SelfHosts: self, Password: cfg.ProxyPassword, Dial: cfg.dial}
 
 	modelSrv := &http.Server{Handler: model, ReadHeaderTimeout: 10 * time.Second}
 	proxySrv := &http.Server{Handler: proxy, ReadHeaderTimeout: 10 * time.Second}
@@ -113,9 +127,26 @@ func Serve(ctx context.Context, cfg Config, modelLn, proxyLn net.Listener) error
 	go func() { errc <- proxySrv.Serve(proxyLn) }()
 
 	client := &http.Client{Timeout: 5 * time.Second}
+	// Since the first call that was not answered, not since the last that
+	// was: after a computer has slept, one failed call is no long absence.
+	var failingSince time.Time
 	report := func() {
-		if err := send(context.Background(), client, strings.TrimSuffix(cfg.Gateway.String(), "/"), cfg.Secret, rec.Take()); err != nil {
-			logf("could not report network events: %v", err)
+		err := deliver(client, strings.TrimSuffix(cfg.Gateway.String(), "/"), cfg.Secret, rec)
+		if err == nil {
+			failingSince = time.Time{}
+			if proxy.setAway(false) {
+				logf("aw answers again: the proxy is open")
+			}
+			return
+		}
+		if failingSince.IsZero() {
+			logf("could not report network events, keeping them: %v", err)
+			failingSince = time.Now()
+		}
+		// To the nearest call, or a moment too little would cost a whole
+		// ReportEvery more.
+		if time.Since(failingSince) >= cfg.AwayAfter-cfg.ReportEvery/2 && proxy.setAway(true) {
+			logf("aw has not answered for %v: the proxy is closed until it does", cfg.AwayAfter)
 		}
 	}
 	mode := fmt.Sprintf("%d allow rules", len(cfg.Policy.Rules))
