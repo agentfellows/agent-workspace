@@ -6,6 +6,10 @@
 //
 //	aw-shim run --socket S -- claude     run the agent, and exit as it does
 //	aw-shim attach --socket S            join its terminal to stdin and stdout
+//	aw-shim wait --socket S              print its exit code, once it has ended
+//
+// wait prints "gone" when there is no agent and no exit code. Its own exit
+// code says only whether it could find out (RFC 0034).
 //
 // In a sandbox on another machine it is also the first process, as root, and
 // takes files and commands from aw (RFC 0033):
@@ -20,6 +24,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -33,6 +38,7 @@ import (
 
 const usage = `usage: aw-shim run --socket <path> -- <command>
        aw-shim attach --socket <path>
+       aw-shim wait --socket <path>
        aw-shim serve --addr <host:port> --agent <user>`
 
 func main() {
@@ -48,6 +54,14 @@ func main() {
 		os.Exit(code)
 	case "attach":
 		check(shim.Attach(socketFlag(fs), os.Stdin, os.Stdout))
+	case "wait":
+		code, err := shim.Wait(socketFlag(fs))
+		if errors.Is(err, shim.ErrGone) {
+			fmt.Println(shim.Gone)
+			return
+		}
+		check(err)
+		fmt.Println(code)
 	case "serve":
 		addr := fs.String("addr", ":8080", "where to answer aw")
 		agent := fs.String("agent", "node", "the user the agent runs as, by name or number")
