@@ -149,6 +149,13 @@ down() {
       sleep 5
     done
   fi
+  # AWS makes this role by itself with the first connector, and refuses to
+  # delete it while anything uses it.
+  id=AWSServiceRoleForLambda
+  if ! grep -q "^role $id\$" out/before.txt && aws iam get-role --role-name $id >/dev/null 2>&1; then
+    aws iam delete-service-linked-role --role-name $id >/dev/null
+    for _ in $(seq 30); do aws iam get-role --role-name $id >/dev/null 2>&1 || break; sleep 2; done
+  fi
   inventory > out/after.txt
   if diff out/before.txt out/after.txt; then echo "the account holds what it held before"; else echo "^ not as before" >&2; exit 1; fi
 }
