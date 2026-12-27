@@ -1,6 +1,6 @@
 # RFC 0034: Shared sessions survive a restart
 
-- **Status:** Accepted · not built yet
+- **Status:** Accepted · being built
 - **Created:** 2026-12-27
 - **Component:** `internal/session`, `internal/controlplane`, `internal/relay`, `internal/shim`, `internal/gateway`, `internal/edge`, `internal/sandbox`, `cmd/aw`, `cmd/aw-shim`
 - **Related:** [RFC 0005](0005-relay-and-joining.md) (sharing a session), [RFC 0006](0006-sandbox-network-policy.md) (the edge), [RFC 0033](0033-running-in-the-cloud.md) (sandboxes in the cloud)
@@ -220,7 +220,7 @@ Both go in the ledger like any other event, so the owner sees every gap. In the 
 
 One pull request each, and each leaves `main` working:
 
-1. **Split `session.Run`** into start, watch and finish, with no change in what it does. It is one function of about 550 lines, and picking up a session needs only the last two parts.
+1. **Split `session.Run`** into start, watch and finish, with no change in what it does. It was one function of about 550 lines, and picking up a session needs only the last two parts. Built: `internal/session/run.go`.
 2. **The edge:** closing when `aw` is away, and keeping its list of connections.
 3. **The shim:** `aw-shim wait` and the exit code, used by every shared session.
 4. **The ledger and the note:** numbered calls, counting the budget again, `resume.json`, the locks.
