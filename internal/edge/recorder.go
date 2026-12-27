@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -64,11 +66,26 @@ func NewRecorder() *Recorder {
 	return &Recorder{allowed: map[hostPort]*Allowed{}, blocked: map[blockKey]int{}}
 }
 
+// Limits on what is kept while the gateway is away. The agent chooses the
+// names, so without them it could fill the edge's memory.
+const (
+	maxLines = 1000 // in one report
+	maxKept  = 5000 // of allowed and of blocked each
+	maxHost  = 255  // no real name is longer
+	// others is the host that lines over maxKept are added up under.
+	others = "(others)"
+)
+
+func short(host string) string { return strings.ToValidUTF8(host[:min(len(host), maxHost)], "?") }
+
 func (r *Recorder) entry(host string, port int) *Allowed {
-	k := hostPort{host, port}
+	k := hostPort{short(host), port}
+	if r.allowed[k] == nil && len(r.allowed) >= maxKept {
+		k = hostPort{others, 0}
+	}
 	a := r.allowed[k]
 	if a == nil {
-		a = &Allowed{Host: host, Port: port}
+		a = &Allowed{Host: k.host, Port: k.port}
 		r.allowed[k] = a
 	}
 	return a
@@ -90,8 +107,16 @@ func (r *Recorder) Bytes(host string, port int, in, out int64) {
 
 func (r *Recorder) Block(host string, port int, reason string) {
 	r.mu.Lock()
-	r.blocked[blockKey{hostPort{host, port}, reason}]++
+	r.block(host, port, reason, 1)
 	r.mu.Unlock()
+}
+
+func (r *Recorder) block(host string, port int, reason string, n int) {
+	k := blockKey{hostPort{short(host), port}, reason}
+	if r.blocked[k] == 0 && len(r.blocked) >= maxKept {
+		k.hostPort = hostPort{others, 0}
+	}
+	r.blocked[k] += n
 }
 
 // Take returns everything recorded since the last call and starts again.
@@ -111,11 +136,55 @@ func (r *Recorder) Take() Report {
 	return rep
 }
 
-// send posts a report to the gateway. An empty report is not sent.
-func send(ctx context.Context, client *http.Client, gateway, secret string, rep Report) error {
-	if len(rep.Allowed) == 0 && len(rep.Blocked) == 0 {
-		return nil
+// putBack adds a report that was not delivered to what is recorded since.
+func (r *Recorder) putBack(rep Report) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, a := range rep.Allowed {
+		e := r.entry(a.Host, a.Port)
+		e.Connections += a.Connections
+		e.BytesIn += a.BytesIn
+		e.BytesOut += a.BytesOut
 	}
+	for _, b := range rep.Blocked {
+		r.block(b.Host, b.Port, b.Reason, b.Count)
+	}
+}
+
+// first splits off a report of at most n lines, so that one after a long
+// absence is not larger than the gateway takes.
+func (r Report) first(n int) (head, rest Report) {
+	a := min(n, len(r.Allowed))
+	b := min(n-a, len(r.Blocked))
+	return Report{r.Allowed[:a], r.Blocked[:b]}, Report{r.Allowed[a:], r.Blocked[b:]}
+}
+
+func (r Report) empty() bool { return len(r.Allowed)+len(r.Blocked) == 0 }
+
+// deliver sends what is recorded to the gateway, and keeps what did not
+// arrive for the next time. With nothing recorded it calls all the same, to
+// learn whether the gateway is there.
+//
+// A report whose answer was lost is sent again. The record may then count some
+// traffic twice, which is better than not at all.
+func deliver(client *http.Client, gateway, secret string, rec *Recorder) error {
+	rest := rec.Take()
+	for {
+		var head Report
+		head, rest = rest.first(maxLines)
+		if err := send(context.Background(), client, gateway, secret, head); err != nil {
+			rec.putBack(head)
+			rec.putBack(rest)
+			return err
+		}
+		if rest.empty() {
+			return nil
+		}
+	}
+}
+
+// send posts a report to the gateway.
+func send(ctx context.Context, client *http.Client, gateway, secret string, rep Report) error {
 	body, err := json.Marshal(rep)
 	if err != nil {
 		return err
@@ -132,5 +201,11 @@ func send(ctx context.Context, client *http.Client, gateway, secret string, rep 
 	if err != nil {
 		return err
 	}
-	return resp.Body.Close()
+	resp.Body.Close()
+	// Anything else is not this session's gateway: another program may have
+	// its port by now.
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("the gateway answered %s", resp.Status)
+	}
+	return nil
 }

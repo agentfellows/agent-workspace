@@ -164,12 +164,19 @@ calls. It was refused, and now it is visible.
 | `ip_literal` | An IP address was used instead of a name |
 | `private_address` | The name resolved to a private or local address |
 | `unreachable` | Allowed, but the connection could not be made |
+| `aw_away` | Allowed, but `aw` was not there to hold the session to its limits: see below |
 
 The edge reports every 10 seconds and once more when it stops. To read them:
 
 ```sh
 aw events <ID> | grep network
 ```
+
+**When `aw` stops, the way out closes.** The edge's report also shows it that `aw` is there.
+When nobody has answered for about a minute, the edge refuses every connection to the internet
+and cuts the open ones. Without this, a sandbox left behind by an `aw` that crashed would keep
+its internet access for as long as it is left. The edge opens again if `aw` answers, and
+delivers the reports it kept.
 
 ## 7. One session, start to finish
 
@@ -198,7 +205,7 @@ If any of steps 1 to 4 fails, whatever was created is removed again.
 - **It only helps tools that use a proxy.** `git` and `npm` do. Node's built-in `fetch` does
   not, so it fails even for an allowed host.
 - **It does not exist for `--sandbox=none`.** That mode has no isolation at all.
-- **With `--keep`, the edge is left running** and its last events are not recorded.
+- **With `--keep`, the edge is left running,** closed to the internet, and its last events are not recorded.
 
 ## 9. See it yourself
 

@@ -37,6 +37,41 @@ type Proxy struct {
 
 	once      sync.Once
 	transport *http.Transport
+
+	mu   sync.Mutex
+	open context.Context // ends when the proxy closes; nil before its first use
+	shut context.CancelFunc
+}
+
+// errAway ends what is under way when the proxy closes.
+var errAway = errors.New("the edge has closed: aw does not answer")
+
+// period is the context of the time the proxy is open now. It has ended
+// already while the proxy is closed.
+func (p *Proxy) period() context.Context {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.open == nil {
+		p.open, p.shut = context.WithCancel(context.Background())
+	}
+	return p.open
+}
+
+// setAway closes the proxy, with every connection through it, or opens it
+// again. It reports whether that changed anything.
+func (p *Proxy) setAway(away bool) bool {
+	closed := p.period().Err() != nil
+	if closed == away {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if away {
+		p.shut()
+	} else {
+		p.open, p.shut = context.WithCancel(context.Background())
+	}
+	return true
 }
 
 func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -70,8 +105,12 @@ func (p *Proxy) refuse(w http.ResponseWriter, host string, port int, reason stri
 	p.Recorder.Block(host, port, reason)
 	msg := fmt.Sprintf("agent-workspace edge: %s:%d is not allowed in this session (%s)\n", host, port, reason)
 	status := http.StatusForbidden
-	if reason == ReasonUnreachable {
+	switch reason {
+	case ReasonUnreachable:
 		status = http.StatusBadGateway
+	case ReasonAway:
+		status = http.StatusServiceUnavailable
+		msg = "agent-workspace edge: the network is closed for now, since the service that runs this session does not answer\n"
 	}
 	http.Error(w, msg, status)
 }
@@ -126,6 +165,11 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, host, port, reason)
 		return
 	}
+	open := p.period()
+	if open.Err() != nil {
+		p.refuse(w, host, port, ReasonAway)
+		return
+	}
 	upstream, err := p.dial(r.Context(), "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		p.refuse(w, host, port, dialReason(err))
@@ -143,6 +187,8 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer client.Close()
+	// Both ends are closed when the proxy closes, which ends the copying.
+	defer context.AfterFunc(open, func() { upstream.Close(); client.Close() })()
 	if _, err := client.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
 		return
 	}
@@ -195,7 +241,15 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, host, port, reason)
 		return
 	}
-	out := r.Clone(r.Context())
+	open := p.period()
+	if open.Err() != nil {
+		p.refuse(w, host, port, ReasonAway)
+		return
+	}
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
+	defer context.AfterFunc(open, func() { cancel(errAway) })()
+	out := r.Clone(ctx)
 	out.RequestURI = ""
 	// Count what is read from the request body, since ContentLength is only
 	// what the client declared, and -1 for a chunked upload.
@@ -206,7 +260,11 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := p.roundTripper().RoundTrip(out)
 	if err != nil {
-		p.refuse(w, host, port, dialReason(err))
+		reason := dialReason(err)
+		if open.Err() != nil {
+			reason = ReasonAway
+		}
+		p.refuse(w, host, port, reason)
 		return
 	}
 	defer resp.Body.Close()
