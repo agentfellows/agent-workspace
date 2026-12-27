@@ -12,6 +12,9 @@
 //
 //	aw-shim serve --addr :8080 --agent node
 //
+// A cloud may ask over HTTP, on a port of its own, whether the machine is
+// ready. --hooks answers yes there, to anyone, and does nothing else.
+//
 // serve calls two more itself, as the agent's user: start, which becomes a
 // command, and kill-all, which ends that user's processes.
 package main
@@ -19,6 +22,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -46,14 +50,15 @@ func main() {
 		check(shim.Attach(socketFlag(fs), os.Stdin, os.Stdout))
 	case "serve":
 		addr := fs.String("addr", ":8080", "where to answer aw")
-		agent := fs.String("agent", "node", "the user the agent runs as")
+		agent := fs.String("agent", "node", "the user the agent runs as, by name or number")
+		hooks := fs.String("hooks", "", "where to answer the cloud's own calls, when it makes any")
 		_ = fs.Parse(os.Args[2:])
 		if os.Getpid() == 1 {
 			code, err := remote.Init(append([]string{"/proc/self/exe"}, os.Args[1:]...))
 			check(err)
 			os.Exit(code)
 		}
-		check(serve(*addr, *agent))
+		check(serve(*addr, *hooks, *agent))
 	case "start":
 		_ = fs.Parse(os.Args[2:])
 		fmt.Fprintln(os.Stderr, "aw-shim:", remote.Start(fs.Args()))
@@ -74,7 +79,7 @@ func socketFlag(fs *flag.FlagSet) string {
 	return *socket
 }
 
-func serve(addr, agent string) error {
+func serve(addr, hooks, agent string) error {
 	if os.Getuid() != 0 {
 		return fmt.Errorf("serve must run as root, so that the agent can neither stop it nor speak as it")
 	}
@@ -83,7 +88,19 @@ func serve(addr, agent string) error {
 		return err
 	}
 	srv := &http.Server{Addr: addr, Handler: &remote.Server{Agent: a}, ReadHeaderTimeout: 10 * time.Second}
-	return srv.ListenAndServe()
+	if hooks == "" {
+		return srv.ListenAndServe()
+	}
+	ln, err := net.Listen("tcp", addr) // first, so that ready is true
+	if err != nil {
+		return err
+	}
+	ready := &http.Server{Addr: hooks, ReadHeaderTimeout: 10 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })}
+	errc := make(chan error, 2)
+	go func() { errc <- srv.Serve(ln) }()
+	go func() { errc <- ready.ListenAndServe() }()
+	return <-errc
 }
 
 func check(err error) {

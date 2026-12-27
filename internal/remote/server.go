@@ -29,9 +29,13 @@ type Agent struct {
 	Name, Home string
 }
 
-// LookupAgent finds a user of the sandbox's image by name.
+// LookupAgent finds a user of the sandbox's image, by name or by number.
 func LookupAgent(name string) (*Agent, error) {
-	u, err := user.Lookup(name)
+	find := user.Lookup
+	if _, err := strconv.Atoi(name); err == nil {
+		find = user.LookupId
+	}
+	u, err := find(name)
 	if err != nil {
 		return nil, err
 	}
