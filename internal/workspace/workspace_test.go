@@ -134,3 +134,35 @@ func TestFailedFirstUseLeavesNothingBehind(t *testing.T) {
 		t.Error("the failed attempt's files survived")
 	}
 }
+
+// A session let go of by a stopped service still has its workspace (RFC 0034).
+func TestAWorkspaceWaitsForASessionThatIsAway(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	acquire(t, s, "w", "S1", nil).LetGo()
+	away := true
+	ask := func(id string) (Lease, error) {
+		return s.Acquire(context.Background(), Request{Name: "w", SessionID: id,
+			Init: func(string) error { return errors.New("filled again") },
+			Away: func(holder string) bool { return holder == "S1" && away }})
+	}
+	if _, err := ask("S2"); !errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "S1") {
+		t.Errorf("another session was given it: %v", err)
+	}
+	l, err := ask("S1")
+	if err != nil {
+		t.Fatalf("its own session was refused: %v", err)
+	}
+	l.LetGo()
+	away = false // it ended without giving the workspace back
+	if l, err = ask("S2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Release(); err != nil {
+		t.Fatal(err)
+	}
+	away = true
+	if l, err = ask("S3"); err != nil {
+		t.Fatalf("after a release: %v", err)
+	}
+	l.Release()
+}

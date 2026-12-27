@@ -58,6 +58,10 @@ type Request struct {
 	// Init fills an empty directory the first time the workspace is used. It is
 	// not called again.
 	Init func(dir string) error
+	// Away reports whether a session that never gave the workspace back is to
+	// carry on later (RFC 0034). The workspace is then still its own. Nil
+	// says no.
+	Away func(sessionID string) bool
 }
 
 // Lease is exclusive use of one workspace for one session.
@@ -70,6 +74,9 @@ type Lease interface {
 	Info() Info
 	// Release hands the workspace back. Safe to call more than once.
 	Release() error
+	// LetGo ends the lease without handing the workspace back: the session
+	// carries on later, and asks for it again under its own ID.
+	LetGo()
 }
 
 // Store keeps workspaces. The local store keeps them as directories. A store
@@ -120,10 +127,16 @@ func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 		_ = lock.Close()
 	}
+	// A session that gave the workspace back has taken its name out.
+	last, _ := os.ReadFile(lock.Name())
+	if h := strings.TrimSpace(string(last)); h != "" && h != req.SessionID && req.Away != nil && req.Away(h) {
+		lock.Close()
+		return nil, fmt.Errorf("%w: %q is held by session %s, which waits for aw serve to start again (or run aw serve --end-sessions)", ErrBusy, req.Name, h)
+	}
 	_ = lock.Truncate(0)
 	_, _ = lock.WriteAt([]byte(req.SessionID+"\n"), 0)
 
-	l := &localLease{store: s, sessionID: req.SessionID, dir: filepath.Join(base, "files"), unlock: unlock}
+	l := &localLease{store: s, sessionID: req.SessionID, dir: filepath.Join(base, "files"), unlock: unlock, letGo: func() { _ = lock.Close() }}
 	if _, err := os.Stat(l.dir); errors.Is(err, os.ErrNotExist) {
 		// Fill a scratch directory and move it into place, so a failed first
 		// use leaves no half-made workspace behind.
@@ -235,6 +248,7 @@ type localLease struct {
 	created   bool
 	info      Info
 	unlock    func()
+	letGo     func()
 
 	once sync.Once
 	err  error
@@ -243,6 +257,9 @@ type localLease struct {
 func (l *localLease) Dir() string   { return l.dir }
 func (l *localLease) Created() bool { return l.created }
 func (l *localLease) Info() Info    { return l.info }
+
+// LetGo leaves the session's name in the lock file, for Acquire to find.
+func (l *localLease) LetGo() { l.once.Do(l.letGo) }
 
 func (l *localLease) Release() error {
 	l.once.Do(func() {
