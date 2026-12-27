@@ -127,7 +127,8 @@ someone watched, by connection number and never by name.
 
 - **It does not survive `aw serve` stopping.** The agent runs on inside its sandbox, but the
   service that holds its budget and its links has gone. Sessions end as `interrupted` when the
-  service is stopped.
+  service is stopped. [RFC 0034](rfcs/0034-shared-sessions-survive-a-restart.md) is the design
+  that changes this.
 - **No SSH.** Joining is from a browser.
 - **No sandbox, no sharing.** `--sandbox none` is refused, since the participant would be on
   your own machine.
