@@ -199,7 +199,17 @@ func (s *SQLite) Events(sessionID string, afterSeq int64) ([]Event, error) {
 
 // Sessions returns the IDs of every session with at least one event.
 func (s *SQLite) Sessions() ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT session_id FROM events ORDER BY session_id`)
+	return s.ids(`SELECT DISTINCT session_id FROM events ORDER BY session_id`)
+}
+
+// Unfinished returns the IDs of the sessions with no session.ended.
+func (s *SQLite) Unfinished() ([]string, error) {
+	return s.ids(`SELECT session_id FROM events GROUP BY session_id
+		HAVING SUM(type = '` + SessionEnded + `') = 0 ORDER BY session_id`)
+}
+
+func (s *SQLite) ids(query string) ([]string, error) {
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return nil, err
 	}
