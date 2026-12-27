@@ -21,8 +21,9 @@ const (
 	// attachWait is how long the agent waits for its first attach, and an
 	// attach for the shim.
 	attachWait = 30 * time.Second
-	// lastOutput bounds the wait, once the agent has exited, for output a
-	// process it left behind may still be holding open.
+	// lastOutput bounds two waits once the agent has exited: for output a
+	// process it left behind may still be holding open, and for an attach
+	// to take what it was sent.
 	lastOutput = 2 * time.Second
 )
 
@@ -32,7 +33,11 @@ const (
 // The agent starts only once something has attached, and a second attach is
 // refused while there is one. So the relay, which attaches before there is
 // an agent, is not pushed aside by the agent it is recording.
-func Run(socket string, argv []string) (int, error) {
+//
+// The exit code is there for Wait as soon as the agent has ended. Run itself
+// returns only when somebody has taken the last output, since aw may be away
+// (RFC 0034). What ends it otherwise is the end of the sandbox.
+func Run(socket string, argv []string) (code int, err error) {
 	if len(argv) == 0 {
 		return -1, errors.New("no command")
 	}
@@ -44,6 +49,15 @@ func Run(socket string, argv []string) (int, error) {
 		return -1, err
 	}
 	defer ln.Close()
+	end, err := newEnd(socket)
+	if err != nil {
+		return -1, err
+	}
+	defer func() {
+		if err != nil {
+			_ = end.tell(failedCode)
+		}
+	}()
 
 	ptmx, tty, err := pty.Open()
 	if err != nil {
@@ -82,15 +96,22 @@ func Run(socket string, argv []string) (int, error) {
 	case <-drained:
 	case <-time.After(lastOutput):
 	}
-	s.finish()
+	code = cmd.ProcessState.ExitCode()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
-		if code := ee.ExitCode(); code >= 0 {
-			return code, nil
+		err = nil
+		if code < 0 {
+			code = 1 // ended by a signal
 		}
-		return 1, nil // ended by a signal
 	}
-	return cmd.ProcessState.ExitCode(), err
+	if err != nil {
+		return code, err
+	}
+	if terr := end.tell(code); terr != nil {
+		fmt.Fprintln(os.Stderr, "aw-shim: keeping the exit code:", terr)
+	}
+	s.finish()
+	return code, nil
 }
 
 type server struct {
@@ -191,14 +212,21 @@ func (s *server) output(p []byte) {
 	}
 }
 
-// finish tells the attach that there is no more, and waits for it to have
-// taken what was sent.
+// finish waits until somebody has taken what is held, tells them that there
+// is no more, and waits for them to go.
 func (s *server) finish() {
-	s.mu.Lock()
-	c := s.attached
-	s.mu.Unlock()
-	if c == nil {
-		return
+	var c net.Conn
+	for ; ; time.Sleep(20 * time.Millisecond) {
+		s.mu.Lock()
+		c = s.attached
+		held := len(s.held)
+		s.mu.Unlock()
+		if c != nil {
+			break
+		}
+		if held == 0 {
+			return
+		}
 	}
 	if u, ok := c.(*net.UnixConn); ok {
 		_ = u.CloseWrite()
@@ -214,13 +242,17 @@ func (s *server) finish() {
 }
 
 // Attach carries frames between the socket and in and out, until either
-// side ends. It waits for a shim that is still starting.
+// side ends. It waits for a shim that is still starting, but not for one
+// whose agent has ended and whose output was taken.
 func Attach(socket string, in io.Reader, out io.Writer) error {
 	var c net.Conn
 	for end := time.Now().Add(attachWait); ; time.Sleep(50 * time.Millisecond) {
 		var err error
 		if c, err = net.Dial("unix", socket); err == nil {
 			break
+		}
+		if _, over := ended(socket); over {
+			return nil
 		}
 		if time.Now().After(end) {
 			return err

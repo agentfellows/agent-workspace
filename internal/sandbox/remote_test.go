@@ -273,6 +273,12 @@ func TestRemoteTerminal(t *testing.T) {
 		outW.CloseWithError(err)
 	}()
 	defer inW.Close()
+	var said bytes.Buffer
+	waited := make(chan error, 1)
+	go func() {
+		_, err := i.Exec(context.Background(), []string{"aw-shim", "wait", "--socket", socket}, nil, Stdio{Out: &said})
+		waited <- err
+	}()
 	conn := shim.NewConn(outR, inW)
 	if err := conn.Resize(91, 33); err != nil {
 		t.Fatal(err)
@@ -293,12 +299,17 @@ func TestRemoteTerminal(t *testing.T) {
 	if !bytes.Contains(screen, []byte("33 91")) || !bytes.Contains(screen, []byte("got hello")) {
 		t.Errorf("the terminal showed %q", screen)
 	}
-	select {
-	case err := <-ended:
-		if err != nil {
-			t.Error(err)
+	for what, done := range map[string]chan error{"the agent's command": ended, "aw-shim wait": waited} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s did not end", what)
 		}
-	case <-time.After(20 * time.Second):
-		t.Error("the agent's command did not end")
+	}
+	if said.String() != "5\n" {
+		t.Errorf("aw-shim wait said %q, want 5", said.String())
 	}
 }
