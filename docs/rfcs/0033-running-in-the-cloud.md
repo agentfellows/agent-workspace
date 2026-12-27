@@ -21,7 +21,7 @@ Two services are compared. **AWS Lambda MicroVMs fits this shape and is tried fi
 |---|---|---|---|---|
 | **1. All local** | Your machine | Docker or Apple's containers, on it | Trying it, one person | Works today |
 | **2. One cloud server** | A cloud server | Docker, on it | A team, a steady number of sessions | Works today: [the guide](../cloud-server.md) |
-| **3. Cloud, growing** | A small cloud server | One virtual machine a session, in the same cloud | Many sessions, or a number that jumps | **This RFC** |
+| **3. Cloud, growing** | A small cloud server | One virtual machine a session, in the same cloud | Many sessions, or a number that jumps | Built, still to be run on AWS: [the guide](../aws-lambda.md) |
 
 Not covered: `aw serve` on your own machine with sandboxes in the cloud. The gateway would have to be reached from another network. It is kept as a feature request, [#77](https://github.com/agentfellows/agent-workspace/issues/77).
 
@@ -219,7 +219,7 @@ A service that fails one of those in bold is not built. The others can be weighe
 2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before. Done on 2026-12-26, with `TestProvidersConform`, which every provider must pass.
 3. **Run the AWS trial,** its scripts tried on one machine first. Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands. Done on 2026-12-27.
-5. **Build the provider,** behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
+5. **Build the provider.** Built on 2026-12-27; its check on AWS is still to come. It is behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
 
 ## Alternatives considered
 
@@ -248,11 +248,10 @@ A service that fails one of those in bold is not built. The others can be weighe
 - **Checkpoints:** every one sends the whole workspace. Is sending only what changed worth its complexity?
 - **Images:** who builds and stores them for each service? RFC 0024 plans published images, which this would use.
 - **Warm sessions** ([RFC 0032](0032-warm-sessions.md)) work: a later turn's inputs and skills are copied in before it starts. Could suspending the machine between turns make them cheap?
-- **The name:** `--sandbox lambda`?
 
 ## Implementation status
 
-Setups 1 and 2 work today. Of setup 3, the parts that every cloud needs are built (2026-12-27), and no provider yet uses them, so there is no new `--sandbox` to choose:
+Setups 1 and 2 work today. Setup 3 is built (2026-12-27) as `--sandbox lambda`, and has run only against a stand-in for AWS:
 
 | Part | Where |
 |---|---|
@@ -260,8 +259,14 @@ Setups 1 and 2 work today. Of setup 3, the parts that every cloud needs are buil
 | The link: files and commands, both ends | `internal/remote`, `aw-shim serve` |
 | The edge's password | `internal/edge` |
 | Checkpoints, the last copy, the edge outside the sandbox | `internal/sandbox/remote.go` |
+| The provider, its check of the network and its clean-up of leftovers | `internal/sandbox/lambda.go` |
+| The private network, the server and the images | `deploy/aws` |
 
-They pass `TestProvidersConform` with a container in the machine's place that shares no folder with `aw`. That says nothing of a cloud's network.
+`deploy/aws/test-local.sh` rehearses it all on one machine: the conformance test, two agents at once, and an `aw serve` that is killed. That says nothing of AWS's network. Before anyone relies on this, the same two programs, `TestProvidersConform` and `deploy/aws/rehearse`, are run on the server `deploy/aws` makes.
+
+**AWS is driven through its command line,** as Docker is (ADR 0005): the trial proved these very commands, and AWS's library would be a large new dependency for six calls.
+
+**A session longer than 7 hours 30 minutes is refused** before anything starts. The machine lives 8 hours at most, and half an hour is kept for set-up commands and the last copy.
 
 **Left out:** a terminal for `aw run` in such a sandbox. Headless and shared sessions work.
 

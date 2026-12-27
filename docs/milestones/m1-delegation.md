@@ -33,6 +33,7 @@
 | Network events (`network.allowed`, `network.blocked`, …) | `internal/edge` | RFC 0006 |
 | Evaluate hosted sandbox providers against RFC 0006 §10 criteria | — | RFC 0006; [RFC 0033](../rfcs/0033-running-in-the-cloud.md) sets the trials, AWS first |
 | What every sandbox on another machine needs: files in and out, a password on the edge's proxy, commands through `aw-shim` | `internal/archive`, `internal/remote`, `internal/sandbox`, `internal/edge` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 4 ✅ |
+| Sandboxes as AWS Lambda MicroVMs, `aw serve --sandbox lambda` | `internal/sandbox`, `deploy/aws` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 5: built, its check on AWS to come |
 | Gateway model/MCP policy | `internal/gateway` | RFC 0003 open questions |
 | OpenAI metering adapter | `internal/gateway` | RFC 0003 |
 | TLS for the gateway and relay | — | — |

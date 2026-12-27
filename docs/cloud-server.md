@@ -225,7 +225,7 @@ Restarting Docker restarts `aw` too, so an update of the `docker.io` package als
 ## What this setup does not do
 
 - **It does not survive a restart.** Sessions running when `aw`, Docker or the server stops are over.
-- **It does not grow by itself.** [RFC 0033](rfcs/0033-running-in-the-cloud.md) is the design for that.
+- **It does not grow by itself.** [Sandboxes on AWS](aws-lambda.md) do.
 - **It has one API key,** for everything. Give it to your application only, never to participants.
 
 ## How this page was checked
