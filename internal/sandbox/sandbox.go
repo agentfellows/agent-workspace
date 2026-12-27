@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"syscall"
 	"time"
 )
 
@@ -118,6 +120,45 @@ type Enforcement struct {
 type Provider interface {
 	Name() string
 	Create(ctx context.Context, spec Spec) (Instance, error)
+}
+
+// Keeper is a provider whose sandboxes run on without the aw that made them,
+// so that another aw can find them again (RFC 0034).
+type Keeper interface {
+	Provider
+	// Reopen returns a session's sandbox, made by Create with the same
+	// GatewayAddr, whose agent runs on. It fails when the sandbox or its edge
+	// does not run.
+	Reopen(ctx context.Context, sessionID, gatewayAddr string) (Instance, error)
+	// RemoveLeft removes what there still is of a session's sandbox. Nothing
+	// being left is no error.
+	RemoveLeft(ctx context.Context, sessionID string) error
+}
+
+// LetGo closes what this aw holds open for a sandbox that is to run on.
+func LetGo(inst Instance) {
+	if l, ok := inst.(interface{ LetGo() }); ok {
+		l.LetGo()
+	}
+}
+
+// PortWait is how long ListenAgain waits. Only tests change it.
+var PortWait = 30 * time.Second
+
+// ListenAgain listens on an address that another aw listened on before, which
+// may take a moment to be free.
+func ListenAgain(ctx context.Context, addr string) (net.Listener, error) {
+	for end := time.Now().Add(PortWait); ; {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil || !errors.Is(err, syscall.EADDRINUSE) || time.Now().After(end) {
+			return ln, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // ListenAddr is where a session's gateway must listen for p's sandboxes to

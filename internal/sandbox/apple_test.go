@@ -68,7 +68,7 @@ func TestRelayAnswersOnlyItsPeer(t *testing.T) {
 			c.Close()
 		}
 	}()
-	r, err := newRelay(target.Addr().String())
+	r, err := newRelay(t.Context(), "0", target.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}

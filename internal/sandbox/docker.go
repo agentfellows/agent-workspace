@@ -132,12 +132,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if spec.EdgeSecret == "" {
 		return nil, errors.New("docker sandbox: an edge secret is required")
 	}
-	d := &dockerInstance{
-		name:       "aw-" + spec.SessionID,
-		edge:       "aw-edge-" + spec.SessionID,
-		network:    "aw-net-" + spec.SessionID,
-		gatewayURL: "http://edge:8080",
-	}
+	d := newDockerInstance(spec.SessionID)
 	label := "agent-workspace.session=" + spec.SessionID
 	// From here on, anything created is torn down again if a later step fails.
 	ok := false
@@ -247,6 +242,36 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	return d, nil
 }
 
+func newDockerInstance(sessionID string) *dockerInstance {
+	return &dockerInstance{
+		name:       "aw-" + sessionID,
+		edge:       "aw-edge-" + sessionID,
+		network:    "aw-net-" + sessionID,
+		gatewayURL: "http://edge:8080",
+	}
+}
+
+// Reopen finds the containers by their names. The edge calls the gateway at
+// the port it was given, so there is nothing to tell it.
+func (Docker) Reopen(ctx context.Context, sessionID, _ string) (Instance, error) {
+	d := newDockerInstance(sessionID)
+	for what, name := range map[string]string{"sandbox": d.name, "sandbox's edge": d.edge} {
+		state, err := docker(ctx, "inspect", "-f", "{{.State.Running}}", name)
+		if err != nil {
+			return nil, fmt.Errorf("the %s is gone: %w", what, err)
+		}
+		if state != "true" {
+			return nil, fmt.Errorf("the %s has stopped", what)
+		}
+	}
+	return d, nil
+}
+
+// RemoveLeft removes the containers and the network by their names.
+func (Docker) RemoveLeft(ctx context.Context, sessionID string) error {
+	return newDockerInstance(sessionID).Remove(ctx)
+}
+
 type dockerInstance struct {
 	name, edge, network string
 	gatewayURL          string
@@ -298,7 +323,7 @@ func (d *dockerInstance) Exec(ctx context.Context, argv []string, env map[string
 	}
 	envs, secrets := envArgs(env)
 	args = append(append(args, envs...), d.name)
-	cmd := command(ctx, secrets, "docker", append(args, argv...)...)
+	cmd := connecting(command(ctx, secrets, "docker", append(args, argv...)...), stdio)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	return exitCode(cmd.Run())
 }

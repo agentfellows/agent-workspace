@@ -95,7 +95,7 @@ func conforms(t *testing.T, p Provider, image string) {
 			t.Fatal(err)
 		}
 	}
-	inst, err := p.Create(ctx, Spec{
+	spec := Spec{
 		SessionID:   fmt.Sprintf("C%X", time.Now().UnixNano()),
 		Image:       image,
 		Workspace:   dirs["workspace"],
@@ -104,11 +104,12 @@ func conforms(t *testing.T, p Provider, image string) {
 		GatewayAddr: gw.Addr().String(),
 		Network:     Network{Egress: "deny"},
 		EdgeSecret:  secret,
-	})
+	}
+	inst, err := p.Create(ctx, spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer inst.Remove(context.Background())
+	defer func() { inst.Remove(context.Background()) }()
 	holds := inst.Enforced()
 
 	run := func(script string, env map[string]string) (string, error) {
@@ -162,6 +163,26 @@ func conforms(t *testing.T, p Provider, image string) {
 		refused("an address, past the proxy", direct+fetch+"fetch http://1.1.1.1/")
 	}
 
+	// Another aw finds the sandbox again, with the same gateway (RFC 0034).
+	keeper, keeps := p.(Keeper)
+	if keeps {
+		id := spec.SessionID
+		LetGo(inst)
+		again, err := keeper.Reopen(ctx, id, gw.Addr().String())
+		if err != nil {
+			t.Fatalf("Reopen: %v", err)
+		}
+		if again.GatewayURL() != inst.GatewayURL() {
+			t.Errorf("the gateway's address changed from %s to %s", inst.GatewayURL(), again.GatewayURL())
+		}
+		inst = again
+		want("the gateway, after Reopen", fetch+"fetch "+inst.GatewayURL()+"/v1/messages", "gateway, edge true")
+		want("the workspace, after Reopen", "cat /workspace/given", "given in workspace")
+		if _, err := keeper.Reopen(ctx, "NEVER"+id, gw.Addr().String()); err == nil {
+			t.Error("a sandbox that never was is found")
+		}
+	}
+
 	// Stop ends what a harness left running, and only that.
 	leave := `(while :; do date +%s >> beats; sleep 0.1; done) </dev/null >/dev/null 2>&1 &`
 	if _, err := inst.Exec(ctx, []string{"sh", "-c", leave + " sleep 0.5"}, nil, Stdio{}); err != nil {
@@ -195,6 +216,14 @@ func conforms(t *testing.T, p Provider, image string) {
 	for range 2 {
 		if err := inst.Remove(ctx); err != nil {
 			t.Errorf("Remove: %v", err)
+		}
+	}
+	if keeps {
+		if err := keeper.RemoveLeft(ctx, spec.SessionID); err != nil {
+			t.Errorf("RemoveLeft with nothing left: %v", err)
+		}
+		if _, err := keeper.Reopen(ctx, spec.SessionID, gw.Addr().String()); err == nil {
+			t.Error("Reopen finds a sandbox that was removed")
 		}
 	}
 	for name, content := range map[string]string{"given": "changed\n", "made/file": "new\n"} {
