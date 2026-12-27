@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
@@ -56,6 +57,12 @@ type Config struct {
 	// request to a model that accepts it (RFC 0020). Empty sends the
 	// harness's request as it is.
 	Effort string
+	// Calls numbers the model calls, so that the events of one can be told
+	// from another's. Gateways of one session share it. Nil numbers from 1.
+	Calls *atomic.Int64
+	// Used counts against the budget from the start: what the session had
+	// used before this gateway, when that is not nothing (RFC 0034).
+	Used Totals
 }
 
 // ToolService is one service the agent may call through the gateway.
@@ -86,6 +93,7 @@ type Totals struct {
 
 // Consumed is the payload of a budget.consumed event.
 type Consumed struct {
+	Call         int64   `json:"call"` // its model.request's
 	Model        string  `json:"model"`
 	Usage        Usage   `json:"usage"`
 	Tokens       int64   `json:"tokens"`
@@ -118,6 +126,7 @@ type Gateway struct {
 type ctxKey struct{}
 
 type reqInfo struct {
+	call    int64
 	model   string
 	metered bool
 }
@@ -130,7 +139,11 @@ func New(cfg Config) *Gateway {
 	if cfg.Prices == nil {
 		cfg.Prices = BuiltinPrices()
 	}
-	g := &Gateway{cfg: cfg}
+	if cfg.Calls == nil {
+		cfg.Calls = new(atomic.Int64)
+	}
+	g := &Gateway{cfg: cfg, totals: cfg.Used}
+	g.exhausted = g.overBudget(cfg.Used)
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(cfg.Upstream)
@@ -165,6 +178,7 @@ func New(cfg Config) *Gateway {
 // harness sees the error too, but may end cleanly after it, so the ledger
 // is where the session's owner learns why no answer came.
 type Failed struct {
+	Call    int64  `json:"call"` // its model.request's
 	Model   string `json:"model,omitempty"`
 	Status  int    `json:"status"`
 	Message string `json:"message"`
@@ -174,7 +188,7 @@ func (g *Gateway) failed(info reqInfo, status int, message string) {
 	if !info.metered {
 		return
 	}
-	g.record(ledger.ModelFailed, Failed{Model: info.model, Status: status, Message: message})
+	g.record(ledger.ModelFailed, Failed{Call: info.call, Model: info.model, Status: status, Message: message})
 }
 
 // ErrorMessage is the error's words from a reply: the message in the
@@ -301,8 +315,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var req struct {
-			Model  string
-			Stream bool
+			Model     string
+			Stream    bool
+			MaxTokens int64
 		}
 		// Through a map, whose keys are exact: a struct's fields also match
 		// "MODEL", which the provider ignores, so a request could show one
@@ -311,8 +326,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &fields)
 		_ = json.Unmarshal(fields["model"], &req.Model)
 		_ = json.Unmarshal(fields["stream"], &req.Stream)
-		info.model = req.Model
-		event := map[string]any{"model": req.Model, "stream": req.Stream, "bytes": len(body)}
+		_ = json.Unmarshal(fields["max_tokens"], &req.MaxTokens)
+		info.model, info.call = req.Model, g.cfg.Calls.Add(1)
+		event := map[string]any{"call": info.call, "model": req.Model, "stream": req.Stream, "bytes": len(body)}
+		if req.MaxTokens > 0 {
+			event["max_tokens"] = req.MaxTokens
+		}
 		setBody := func(b []byte) {
 			body = b
 			r.Body = io.NopCloser(bytes.NewReader(body))
@@ -334,7 +353,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.record(ledger.ModelRequest, event)
 		if allowed := g.cfg.AllowedModels; len(allowed) > 0 && !slices.Contains(allowed, req.Model) {
 			reason := fmt.Sprintf("model %q is not allowed in this session (allowed: %s)", req.Model, strings.Join(allowed, ", "))
-			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+			g.record(ledger.GatewayRejected, map[string]any{"call": info.call, "path": r.URL.Path, "reason": reason})
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
@@ -430,12 +449,18 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		if model == "" {
 			model = info.model
 		}
-		g.consume(model, u, estimated)
+		g.consume(info.call, model, u, estimated)
 	})
 	return nil
 }
 
-func (g *Gateway) consume(model string, u Usage, estimated bool) {
+// overBudget is whether t leaves nothing of a budget.
+func (g *Gateway) overBudget(t Totals) bool {
+	return (g.cfg.TokenBudget > 0 && t.Tokens >= g.cfg.TokenBudget) ||
+		(g.cfg.CostBudget > 0 && t.CostUSD >= g.cfg.CostBudget)
+}
+
+func (g *Gateway) consume(call int64, model string, u Usage, estimated bool) {
 	cost, known := g.cfg.Prices.Cost(model, u)
 	tokens := u.BudgetTokens()
 
@@ -444,16 +469,14 @@ func (g *Gateway) consume(model string, u Usage, estimated bool) {
 	g.totals.Tokens += tokens
 	g.totals.CostUSD += cost
 	totals := g.totals
-	newlyExhausted := !g.exhausted &&
-		((g.cfg.TokenBudget > 0 && totals.Tokens >= g.cfg.TokenBudget) ||
-			(g.cfg.CostBudget > 0 && totals.CostUSD >= g.cfg.CostBudget))
+	newlyExhausted := !g.exhausted && g.overBudget(totals)
 	if newlyExhausted {
 		g.exhausted = true
 	}
 	g.mu.Unlock()
 
 	g.record(ledger.BudgetConsumed, Consumed{
-		Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, UsageEstimated: estimated, Totals: totals,
+		Call: call, Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, UsageEstimated: estimated, Totals: totals,
 	})
 	if newlyExhausted {
 		g.record(ledger.BudgetExhausted, totals)
