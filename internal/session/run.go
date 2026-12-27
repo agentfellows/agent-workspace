@@ -64,7 +64,8 @@ type running struct {
 	res Result
 	led *recorder
 
-	share *relay.Relay // nil unless the session is shared
+	share     *relay.Relay // nil unless the session is shared
+	shimWaits bool         // checkShim's
 
 	// The folders the sandbox is given. All but ws are empty when it is
 	// given none.
@@ -395,8 +396,12 @@ func (s *running) checkSandbox(ctx context.Context) error {
 		if !s.inst.Enforced().FilesystemIsolation {
 			return fmt.Errorf("sharing.join needs a sandbox that isolates the filesystem; %q does not", o.Sandbox.Name())
 		}
-		if err := checkShim(ctx, s.inst); err != nil {
+		var err error
+		if s.shimWaits, err = checkShim(ctx, s.inst); err != nil {
 			return err
+		}
+		if !s.shimWaits {
+			logf(o.Log, "the sandbox image has an older aw-shim. Sharing works, but lasting through a restart (RFC 0034) will need the images built again, with `make image`")
 		}
 	}
 	reportUnenforced(m, s.p.harness, s.inst.Enforced(), s.p.permsApplied, s.emit, o.Log)
@@ -667,7 +672,8 @@ func (s *running) runHarness(ctx context.Context, t *turn, gw *gateway.Gateway, 
 	if err != nil {
 		return -1, err
 	}
-	return runShared(ctx, s.inst, s.id, s.p.argv, s.env, s.share, s.o.Log)
+	sh := shared{inst: s.inst, socket: filepath.Join("/tmp/aw-"+s.id, "pty.sock"), relay: s.share, log: s.o.Log, waits: s.shimWaits}
+	return sh.run(ctx, s.p.argv, s.env)
 }
 
 // settle stops what a turn left running, and waits for its last requests to

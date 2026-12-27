@@ -222,7 +222,7 @@ One pull request each, and each leaves `main` working:
 
 1. **Split `session.Run`** into start, watch and finish, with no change in what it does. It was one function of about 550 lines, and picking up a session needs only the last two parts. Built: `internal/session/run.go`.
 2. **The edge:** closing when `aw` is away, and keeping its list of connections. Built: `internal/edge`. `aw` now answers the edge from the moment there is a sandbox. It used to begin when the agent did, so a long set-up, or a long wait for a participant, would have looked like an absence.
-3. **The shim:** `aw-shim wait` and the exit code, used by every shared session.
+3. **The shim:** `aw-shim wait` and the exit code, used by every shared session. Built: `internal/shim`, `internal/session/share.go`. While the agent runs, the shim holds a lock on a file, which the system frees if the shim is killed. So whoever waits learns of that too, and does not wait for ever.
 4. **The ledger and the note:** numbered calls, counting the budget again, `resume.json`, the locks.
 5. **Letting go and picking up,** with Docker, then Apple containers. `--end-sessions`, the clean-up at start, the guides.
 
