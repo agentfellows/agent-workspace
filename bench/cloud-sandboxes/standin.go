@@ -143,7 +143,7 @@ func (s *awsHalf) answer(res *http.Response) error {
 func (s *awsHalf) begin(id string, closed bool) error {
 	name := "aw-trial-" + id
 	if _, err := dockerCmd("run", "-d", "--name", name, "--label", "aw-trial=1", "--network", s.network, "--dns", s.self,
-		"--memory", "2g", "--pids-limit", "512", s.image); err != nil {
+		"--memory", "2g", "--pids-limit", "512", "--cap-add", env("STANDIN_CAPS", "CHOWN"), s.image); err != nil {
 		return err
 	}
 	ip, err := dockerCmd("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", name)
@@ -170,7 +170,7 @@ func (s *awsHalf) begin(id string, closed bool) error {
 	if err != nil {
 		return err
 	}
-	b := &box{ip: ip, endpoint: ln.Addr().String(), ln: ln, tokens: map[string]token{}}
+	b := &box{ip: ip, endpoint: os.Getenv("STANDIN_SCHEME") + ln.Addr().String(), ln: ln, tokens: map[string]token{}}
 	s.mu.Lock()
 	s.machines[id] = b
 	s.mu.Unlock()
