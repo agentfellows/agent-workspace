@@ -55,6 +55,8 @@ the log, not changing every component.
 | `sandbox.removed` | control-plane | — | M0 |
 | `session.revoked` | control-plane | `{by}` | M1 |
 | `session.idle` | control-plane | `{turn, idle_until, life_ends_at}`: a warm session waiting for a turn (RFC 0032) | M1 |
+| `session.detached` | control-plane | —: `aw serve` stopped, and the agent runs on (RFC 0034) | M1 |
+| `session.resumed` | control-plane | `{last_event, guessed, totals}`: another `aw serve` took over; what happened since `last_event` is in no record, and `guessed` is counted for model calls a crash cut (RFC 0034) | M1 |
 | `turn.started` | control-plane | `{turn, prompt_bytes, prompt_sha256, expires_at, budget, idempotency_key?, fingerprint?}` (RFC 0032) | M1 |
 | `turn.ended` | control-plane | `{turn, outcome, harness_exit_code, totals}` (RFC 0032) | M1 |
 | `session.waiting` | control-plane | `{join_by}`: a shared session, ready, with no participant yet (RFC 0005) | M1 |

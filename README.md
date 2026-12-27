@@ -268,7 +268,7 @@ docs/              how it works, decisions, RFCs, milestones
 
 ## Status
 
-Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; stopping `aw serve` ends the sessions it runs. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
+Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; shared sessions go on through a restart of `aw serve`, and the others end with it. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
 
 ## Contributing
 

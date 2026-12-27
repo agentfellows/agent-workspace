@@ -8,7 +8,7 @@
 
 - [ ] The owner creates a session and gets a join code; a participant joins from another machine
       (from a browser first, SSH later) and keeps working through a dropped connection or a relay restart
-      (from a browser, through a dropped connection: built 2026-12-25; a restart of `aw serve` still ends its sessions, [RFC 0034](../rfcs/0034-shared-sessions-survive-a-restart.md) is the design for that)
+      (from a browser, through a dropped connection: built 2026-12-25; through a restart of `aw serve`, with Docker and Apple's containers: built 2026-12-27, [RFC 0034](../rfcs/0034-shared-sessions-survive-a-restart.md))
 - [x] The owner watches the participant's terminal live, read-only (built 2026-12-25)
 - [x] Sessions can be revoked; join tokens are short-lived and single-use (built 2026-12-25)
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
