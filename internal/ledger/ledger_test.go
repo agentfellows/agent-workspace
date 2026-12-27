@@ -210,3 +210,25 @@ func TestImportJSONL(t *testing.T) {
 		t.Errorf("Import over existing events: %v", err)
 	}
 }
+
+func TestUnfinished(t *testing.T) {
+	st, err := OpenSQLite(filepath.Join(t.TempDir(), "aw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for id, types := range map[string][]string{"DONE": {SessionCreated, SessionEnded, SandboxRemoved}, "LEFT": {SessionCreated, SessionDetached}} {
+		w, err := st.Session(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, typ := range types {
+			if _, err := w.Append("test", typ, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if ids, err := st.Unfinished(); err != nil || len(ids) != 1 || ids[0] != "LEFT" {
+		t.Errorf("unfinished: %v, %v", ids, err)
+	}
+}

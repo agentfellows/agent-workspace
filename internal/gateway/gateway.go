@@ -63,6 +63,8 @@ type Config struct {
 	// Used counts against the budget from the start: what the session had
 	// used before this gateway, when that is not nothing (RFC 0034).
 	Used Totals
+	// Refused is how many requests had been refused for the budget by then.
+	Refused int
 }
 
 // ToolService is one service the agent may call through the gateway.
@@ -142,7 +144,7 @@ func New(cfg Config) *Gateway {
 	if cfg.Calls == nil {
 		cfg.Calls = new(atomic.Int64)
 	}
-	g := &Gateway{cfg: cfg, totals: cfg.Used}
+	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused}
 	g.exhausted = g.overBudget(cfg.Used)
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -408,6 +410,9 @@ func (g *Gateway) authorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(tok), []byte(g.cfg.SessionToken)) == 1
 }
 
+// budgetExhausted is in the reason of every refusal for the budget.
+const budgetExhausted = "budget exhausted"
+
 // blocked returns a non-empty reason when no further requests may proceed.
 // Requests already in flight when the budget runs out are allowed to finish,
 // so a session can overshoot by at most its concurrent requests.
@@ -419,11 +424,11 @@ func (g *Gateway) blocked() string {
 	defer g.mu.Unlock()
 	if g.cfg.TokenBudget > 0 && g.totals.Tokens >= g.cfg.TokenBudget {
 		g.budgetRejections++
-		return fmt.Sprintf("token budget exhausted (%d/%d)", g.totals.Tokens, g.cfg.TokenBudget)
+		return fmt.Sprintf("token "+budgetExhausted+" (%d/%d)", g.totals.Tokens, g.cfg.TokenBudget)
 	}
 	if g.cfg.CostBudget > 0 && g.totals.CostUSD >= g.cfg.CostBudget {
 		g.budgetRejections++
-		return fmt.Sprintf("cost budget exhausted (%s/%s)", usd(g.totals.CostUSD), usd(g.cfg.CostBudget))
+		return fmt.Sprintf("cost "+budgetExhausted+" (%s/%s)", usd(g.totals.CostUSD), usd(g.cfg.CostBudget))
 	}
 	return ""
 }

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 )
@@ -15,21 +16,30 @@ const (
 	maxAnswer = 10_000_000
 )
 
+// Recounted is what a session's record says of its model calls.
+type Recounted struct {
+	Used    Totals // Guessed included
+	Guessed Totals
+	Calls   int64 // the highest call number
+	Refused int   // requests refused for the budget
+}
+
 // Recount works out from a session's record what it has used, for a session
 // whose gateway is gone (RFC 0034). A call with a request and no end was cut
 // by a crash and nobody counted it, so it is charged a guess that is meant to
 // be too high: a limit that an agent can pass by having aw crash is no limit.
-// guessed is that part of used.
 //
 // Each call is added up by itself. The totals in the events would not do:
 // those of two calls that end together may be recorded in either order.
-func Recount(evs []ledger.Event, prices *Prices) (used, guessed Totals, err error) {
+func Recount(evs []ledger.Event, prices *Prices) (Recounted, error) {
+	var rc Recounted
 	if prices == nil {
 		prices = BuiltinPrices()
 	}
 	type request struct {
 		Call      int64  `json:"call"`
 		Model     string `json:"model"`
+		Reason    string `json:"reason"`
 		Bytes     int64  `json:"bytes"`
 		MaxTokens int64  `json:"max_tokens"`
 	}
@@ -40,23 +50,27 @@ func Recount(evs []ledger.Event, prices *Prices) (used, guessed Totals, err erro
 		case ledger.ModelRequest:
 			var r request
 			if err := ev.Decode(&r); err != nil {
-				return used, guessed, fmt.Errorf("event %d: %w", ev.Seq, err)
+				return rc, fmt.Errorf("event %d: %w", ev.Seq, err)
 			}
 			open[r.Call] = r
+			rc.Calls = max(rc.Calls, r.Call)
 		case ledger.BudgetConsumed:
 			var c Consumed
 			if err := ev.Decode(&c); err != nil {
-				return used, guessed, fmt.Errorf("event %d: %w", ev.Seq, err)
+				return rc, fmt.Errorf("event %d: %w", ev.Seq, err)
 			}
-			used = used.plus(c.Tokens, c.CostUSD)
+			rc.Used = rc.Used.plus(c.Tokens, c.CostUSD)
 			served[c.Model] = true
 			delete(open, c.Call)
 		case ledger.ModelFailed, ledger.GatewayRejected:
 			var r request
 			if err := ev.Decode(&r); err != nil {
-				return used, guessed, fmt.Errorf("event %d: %w", ev.Seq, err)
+				return rc, fmt.Errorf("event %d: %w", ev.Seq, err)
 			}
 			delete(open, r.Call)
+			if strings.Contains(r.Reason, budgetExhausted) {
+				rc.Refused++
+			}
 		}
 	}
 	for _, r := range open {
@@ -72,12 +86,12 @@ func Recount(evs []ledger.Event, prices *Prices) (used, guessed Totals, err erro
 			c, _ := prices.Cost(model, u)
 			cost = max(cost, c)
 		}
-		guessed = guessed.plus(u.BudgetTokens(), cost)
+		rc.Guessed = rc.Guessed.plus(u.BudgetTokens(), cost)
 	}
-	used.Requests += guessed.Requests
-	used.Tokens += guessed.Tokens
-	used.CostUSD += guessed.CostUSD
-	return used, guessed, nil
+	rc.Used.Requests += rc.Guessed.Requests
+	rc.Used.Tokens += rc.Guessed.Tokens
+	rc.Used.CostUSD += rc.Guessed.CostUSD
+	return rc, nil
 }
 
 // plus is t with one more call.

@@ -22,7 +22,9 @@ const (
 	SessionRevoked = "session.revoked"
 	// A warm session's turns and its idle time between them (RFC 0032).
 	SessionIdle       = "session.idle"
-	SessionWaiting    = "session.waiting" // a shared session with no participant yet (RFC 0005)
+	SessionWaiting    = "session.waiting"  // a shared session with no participant yet (RFC 0005)
+	SessionDetached   = "session.detached" // aw stopped, and the agent runs on (RFC 0034)
+	SessionResumed    = "session.resumed"  // another aw has taken over
 	TurnStarted       = "turn.started"
 	TurnEnded         = "turn.ended"
 	WorkspaceAttached = "workspace.attached"
@@ -83,6 +85,8 @@ type Store interface {
 	Session(sessionID string) (Writer, error)
 	// Sessions returns the IDs of every session with at least one event.
 	Sessions() ([]string, error)
+	// Unfinished returns the IDs of those with no session.ended.
+	Unfinished() ([]string, error)
 	// ReserveSessionKey records that an idempotency key names sessionID, for
 	// a request with the given fingerprint, unless the key is already
 	// recorded (RFC 0015). It returns the key's record, and whether this call

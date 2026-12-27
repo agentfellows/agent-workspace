@@ -47,12 +47,12 @@ func TestRecountAgreesWithTheGateway(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	used, guessed, err := Recount(recorded(t, led), nil)
+	rc, err := Recount(recorded(t, led), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := gw.Config.Handler.(*Gateway).Totals(); !same(used, want) || guessed != (Totals{}) {
-		t.Errorf("recounted %+v, guessed %+v; the gateway had %+v", used, guessed, want)
+	if want := gw.Config.Handler.(*Gateway).Totals(); !same(rc.Used, want) || rc.Guessed != (Totals{}) || rc.Calls != 3 || rc.Refused != 0 {
+		t.Errorf("recounted %+v; the gateway had %+v", rc, want)
 	}
 }
 
@@ -93,10 +93,11 @@ func TestACallCutByACrashIsCountedHigh(t *testing.T) {
 	for end := time.Now().Add(5 * time.Second); g.Totals().Requests == 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
 	}
 
-	used, guessed, err := Recount(atCrash, nil)
+	rc, err := Recount(atCrash, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	used, guessed := rc.Used, rc.Guessed
 	real := g.Totals()
 	if real.Requests != 1 || used.Requests != 1 || used != guessed || used.Tokens < real.Tokens || used.CostUSD < real.CostUSD {
 		t.Errorf("counted %+v, guessed %+v; really used %+v", used, guessed, real)
@@ -130,20 +131,24 @@ func TestRecountGuesses(t *testing.T) {
 			event(ledger.BudgetConsumed, `{"call":1,"tokens":3,"cost_usd":1,"totals":{"requests":1,"tokens":3,"cost_usd":1}}`)}, 8, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			used, _, err := Recount(tc.evs, nil)
+			rc, err := Recount(tc.evs, nil)
+			used := rc.Used
 			if err != nil || used.Tokens != tc.tokens || math.Abs(used.CostUSD-tc.cost) > 1e-9 {
 				t.Errorf("got %+v, %v; want %d tokens, $%v", used, err, tc.tokens, tc.cost)
 			}
 		})
 	}
-	if _, _, err := Recount([]ledger.Event{event(ledger.BudgetConsumed, `{"tokens":"many"}`)}, nil); err == nil {
+	if _, err := Recount([]ledger.Event{event(ledger.BudgetConsumed, `{"tokens":"many"}`)}, nil); err == nil {
 		t.Error("an event that cannot be read was passed over")
 	}
 }
 
 func TestWhatWasUsedBeforeCounts(t *testing.T) {
-	gw, _, _ := setup(t, Config{TokenBudget: 100, Used: Totals{Requests: 3, Tokens: 100}})
+	gw, led, _ := setup(t, Config{TokenBudget: 100, Used: Totals{Requests: 3, Tokens: 100}})
 	if code, body := post(t, gw, "", "aw-session"); code != http.StatusForbidden || !strings.Contains(body, "budget exhausted") {
 		t.Errorf("a spent budget let a call through: %d %s", code, body)
+	}
+	if rc, err := Recount(recorded(t, led), nil); err != nil || rc.Refused != 1 {
+		t.Errorf("the refusal is not counted: %+v, %v", rc, err)
 	}
 }
