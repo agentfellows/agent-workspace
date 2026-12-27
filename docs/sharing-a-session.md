@@ -123,12 +123,45 @@ plays back. It holds what was shown, not the keys pressed. The agent wrote it, s
 evidence; the events are. They say when the participant joined, left and came back, and when
 someone watched, by connection number and never by name.
 
+## When `aw serve` restarts
+
+A shared session goes on, whether `aw serve` was stopped for an update or crashed. This works
+with Docker and Apple's containers ([RFC 0034](rfcs/0034-shared-sessions-survive-a-restart.md)).
+
+**What the participant sees:** "Reconnecting", then the same screen as before. They need no
+new link. What they type while `aw` is away is lost.
+
+**What the agent sees:** its model stops answering. An answer that was half-way is cut. It is
+asked for again, or not, as the agent does:
+
+| Agent | Its model call was cut, and `aw` was back within 4 seconds |
+|---|---|
+| Claude Code, OpenCode, pi | Asked again by itself, and went on |
+| kodelet, goose | Not known. Their images start them for one question, not for a person at a terminal |
+
+An agent gives up after some tries. After a longer stop, the participant may have to type
+"go on".
+
+**What the owner should know:**
+
+- **The time runs on.** If it runs out while `aw` is away, the session ends as `expired` at
+  the next start.
+- **A crash can make the budget look more used than it was.** For a call that a crash cut, `aw`
+  cannot know what it cost, so it counts the most it could have. A planned stop counts it as usual.
+- **After about a minute without `aw`, the sandbox has no internet,** not even the allowed sites.
+- **Ctrl-C ends every session,** as before. `systemctl stop` and `kill` let go of them. To end what was let go: `aw serve --end-sessions`, with the same `--sandbox`.
+- **Build the images again** (`make image`, or `make image-apple`) if they are from before this.
+  With older ones a session ends on a restart, and its log says so.
+- **While a session runs, its folder has a file with its secrets,** `resume.json`, which only
+  the owner can read. It is removed at the end. Give each session a tool token of its own that
+  does not last long.
+
+A session that cannot go on, because its sandbox is gone for example, ends as `interrupted`
+with the reason in `error`.
+
 ## What it does not do
 
-- **It does not survive `aw serve` stopping.** The agent runs on inside its sandbox, but the
-  service that holds its budget and its links has gone. Sessions end as `interrupted` when the
-  service is stopped. [RFC 0034](rfcs/0034-shared-sessions-survive-a-restart.md) is the design
-  that changes this.
+- **It does not survive a restart of Docker or of the machine,** which stops the sandboxes.
 - **No SSH.** Joining is from a browser.
 - **No sandbox, no sharing.** `--sandbox none` is refused, since the participant would be on
   your own machine.

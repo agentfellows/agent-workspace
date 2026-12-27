@@ -80,12 +80,9 @@ Wants=network-online.target
 User=aw
 Environment=AW_HOME=/var/lib/agent-workspace
 EnvironmentFile=/etc/agent-workspace/env
-# Remove sandboxes left behind by a crash.
-ExecStartPre=-/bin/sh -c "docker ps -aq --filter label=agent-workspace.session | xargs -r docker rm -f"
-ExecStartPre=-/usr/bin/docker network prune -f --filter label=agent-workspace.session
 ExecStart=/usr/local/bin/aw serve --docker-runtime runsc --public-url https://aw.example.com
 Restart=on-failure
-# Let aw end its sessions and record it before anything is killed.
+# Let aw let go of shared sessions, and end the others, before anything is killed.
 KillMode=mixed
 TimeoutStopSec=90
 
@@ -181,7 +178,7 @@ tar -C /var/lib/agent-workspace --exclude='./aw.db*' -czf "$to/files.tar.gz" .
 
 - **Do not just copy `aw.db`** while `aw` runs. Its newest entries are in another file beside it, and would be missing. The `sqlite3` command gets them all.
 - **It can run while sessions do.** A file an agent is writing at that moment may be saved half done.
-- **Copy the result off the server,** and treat it as a secret: it holds the API key and the sessions' files. Your model key is not in it.
+- **Copy the result off the server,** and treat it as a secret: it holds the API key and the sessions' files. For a shared session that was running, it also holds the keys to its tools and to the terminal. Your model key is not in it.
 
 To restore, on a server set up as above:
 
@@ -196,11 +193,19 @@ systemctl start aw
 
 ### Update it
 
-**Stopping `aw` ends every running session,** recorded as `interrupted`. Check first that none is running:
+**Shared sessions go on through an update.** The agent keeps working in its sandbox while `aw` is stopped. When `aw` is back, the participant's page connects again by itself, at the screen it had ([RFC 0034](rfcs/0034-shared-sessions-survive-a-restart.md)). While `aw` is away:
+
+- **The agent has no model.** A call that was under way is cut. [What each agent does then](sharing-a-session.md#when-aw-serve-restarts).
+- **After about a minute it has no internet either,** not even the sites you allowed.
+- **The session's time runs on.**
+
+**Other sessions end** when `aw` stops, recorded as `interrupted`: headless ones, warm ones and `aw run`'s. Check first whether one is running:
 
 ```sh
 sudo -u aw AW_HOME=/var/lib/agent-workspace aw sessions
 ```
+
+If your `aw.service` has `ExecStartPre` lines from an older version of this page, **take them out first.** They remove every sandbox at the start, the ones to go on with too. `aw` now removes what a crash left behind by itself.
 
 ```sh
 cd /opt/agent-workspace
@@ -210,7 +215,14 @@ install -m 755 bin/aw /usr/local/bin/aw
 systemctl restart aw
 ```
 
-Restarting Docker restarts `aw` too, so an update of the `docker.io` package also ends the sessions.
+**Restarting Docker, or the server, does end shared sessions,** since it stops their sandboxes. An update of the `docker.io` package does that. They are recorded as `interrupted`, with the reason.
+
+**To stop for good,** end what was left running too:
+
+```sh
+systemctl stop aw
+sudo -u aw AW_HOME=/var/lib/agent-workspace aw serve --end-sessions
+```
 
 ### When something is wrong
 
@@ -220,14 +232,14 @@ Restarting Docker restarts `aw` too, so an update of the `docker.io` package als
 | 502 from Caddy | `aw` is not running. `journalctl -u aw` says why |
 | `aw` stops at once with `--docker-runtime` in the message | gVisor is not registered: step 2 |
 | A session starts, then nothing happens | `ufw` without the `aw-out` rule: step 5 |
-| A session stays at `created` for ever in `aw sessions` | `aw` or the server crashed during it. Its sandbox was removed at the next start; its record stays unfinished |
+| A session ended as `interrupted` after a restart | Its `error` says why it could not go on, such as `the sandbox has stopped`. `journalctl -u aw` shows it, and so does `GET /v1/sessions/{id}` |
 
 ## What this setup does not do
 
-- **It does not survive a restart.** Sessions running when `aw`, Docker or the server stops are over.
+- **It does not carry sessions through a restart of Docker or the server,** only through one of `aw`, and only shared ones.
 - **It does not grow by itself.** [Sandboxes on AWS](aws-lambda.md) do.
 - **It has one API key,** for everything. Give it to your application only, never to participants.
 
 ## How this page was checked
 
-On 2026-12-26, on Ubuntu 24.04 inside a container that ran its own systemd, Docker, Caddy, `ufw` and gVisor: building from source, the service, a session through HTTPS, joining by a link and typing to the agent, the firewall with and without its rule, stopping, a crash, and a backup taken during a session. The model provider was a stand-in, and Caddy used a certificate of its own. **Not yet checked on a rented server,** with a real name and certificate.
+On 2026-12-26, on Ubuntu 24.04 inside a container that ran its own systemd, Docker, Caddy, `ufw` and gVisor: building from source, the service, a session through HTTPS, joining by a link and typing to the agent, the firewall with and without its rule, stopping, a crash, and a backup taken during a session. Shared sessions going on through a restart were checked on 2026-12-27 on a Mac, with Docker and with Apple's containers, not under systemd. The model provider was a stand-in, and Caddy used a certificate of its own. **Not yet checked on a rented server,** with a real name and certificate.

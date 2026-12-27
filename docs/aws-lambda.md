@@ -41,7 +41,7 @@ export AWS_REGION=us-east-1
 On the server, follow [the guide for one cloud server](cloud-server.md), with these differences:
 
 - Leave out Docker, `make image` and gVisor. `make build` is enough.
-- In `aw.service`, leave out `Requires=docker.service`, `docker.service` and both `ExecStartPre` lines. Add `EnvironmentFile=/etc/agent-workspace/lambda.env`, which the set-up wrote, and start `aw` with:
+- In `aw.service`, leave out `Requires=docker.service` and `docker.service`. Add `EnvironmentFile=/etc/agent-workspace/lambda.env`, which the set-up wrote, and start `aw` with:
 
 ```ini
 ExecStart=/usr/local/bin/aw serve --sandbox lambda --public-url https://aw.example.com
@@ -51,6 +51,7 @@ ExecStart=/usr/local/bin/aw serve --sandbox lambda --public-url https://aw.examp
 
 ## What `aw` does by itself
 
+- **Every session ends when `aw` stops.** Shared sessions go on through a restart only with Docker and Apple's containers.
 - **It checks the network each time it starts,** and does not start when a sandbox could reach more than its edges, or AWS's name server. It does not check again while it runs, so restart it after any change to the network.
 - **It ends machines left behind** by an `aw` that was killed. It takes every machine of its stack's images for its own, so **run one `aw serve` for each stack.**
 - **It gives each machine a time limit,** 30 minutes past the longest the session may last. If all else fails, AWS ends it then.

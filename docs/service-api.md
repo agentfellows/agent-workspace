@@ -186,8 +186,11 @@ s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
 | Running in another process, such as `aw run` | `409 conflict`: only its own process can stop it |
 | Unknown | `404 not_found` |
 
-Stopping the service itself (Ctrl-C) interrupts every session it is running. They end as
-`interrupted`, with their sandboxes removed.
+Stopping the service itself with Ctrl-C interrupts every session it is running. They end as
+`interrupted`, with their sandboxes removed. Stopping it with `SIGTERM`, as `systemctl stop`
+does, leaves shared sessions running for the next `aw serve` to go on with, and interrupts the
+others ([RFC 0034](rfcs/0034-shared-sessions-survive-a-restart.md)). `aw serve --end-sessions`
+ends those that were left.
 
 ## 4. Warm sessions
 
@@ -282,8 +285,8 @@ Anyone who can read that file can run sessions on the owner's model credential.
 - **No webhooks.** Follow the stream or poll.
 - **Revoking needs the same process.** A session started by `aw run` can be read here but
   not stopped.
-- **A restart forgets running sessions.** If `aw serve` is killed, its sessions' sandboxes
-  may be left running and their records stay unfinished, as with a killed `aw run`.
+- **Only shared sessions go on after a restart.** Others end with the service. If it was
+  killed, they are ended at its next start, as `interrupted`.
 
 ## 10. See it yourself
 

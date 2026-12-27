@@ -1,6 +1,6 @@
 # RFC 0034: Shared sessions survive a restart
 
-- **Status:** Accepted · being built
+- **Status:** Accepted · built
 - **Created:** 2026-12-27
 - **Component:** `internal/session`, `internal/controlplane`, `internal/relay`, `internal/shim`, `internal/gateway`, `internal/edge`, `internal/sandbox`, `cmd/aw`, `cmd/aw-shim`
 - **Related:** [RFC 0005](0005-relay-and-joining.md) (sharing a session), [RFC 0006](0006-sandbox-network-policy.md) (the edge), [RFC 0033](0033-running-in-the-cloud.md) (sandboxes in the cloud)
@@ -224,9 +224,9 @@ One pull request each, and each leaves `main` working:
 2. **The edge:** closing when `aw` is away, and keeping its list of connections. Built: `internal/edge`. `aw` now answers the edge from the moment there is a sandbox. It used to begin when the agent did, so a long set-up, or a long wait for a participant, would have looked like an absence.
 3. **The shim:** `aw-shim wait` and the exit code, used by every shared session. Built: `internal/shim`, `internal/session/share.go`. While the agent runs, the shim holds a lock on a file, which the system frees if the shim is killed. So whoever waits learns of that too, and does not wait for ever.
 4. **The ledger and the note:** numbered calls, counting the budget again, `resume.json`, the locks. Built: `internal/gateway/recount.go`, `internal/session/note.go`. Two things the design had wrong. The last total in the ledger is not always the highest, since two calls that end together may be recorded in either order, so each call is added up. And a note that can no longer be written is removed, since an old one could let in a browser whose place another has taken.
-5. **Letting go and picking up,** with Docker, then Apple containers. `--end-sessions`, the clean-up at start, the guides.
+5. **Letting go and picking up,** with Docker, then Apple containers. `--end-sessions`, the clean-up at start, the guides. Built: `internal/session/resume.go`, `internal/controlplane/pickup.go`, and `Reopen` in `internal/sandbox`. A session from before there were locks is left alone by the clean-up, since nothing says whether an `aw` still runs it. `aw serve` also used to wait a full minute to stop while someone followed a session's events; it no longer does.
 
-**It is finished when these pass,** on both kinds of container:
+**It was finished when these passed.** The restarts, the internet and the clean-up were checked on real containers of both kinds, with a browser. The time running out, the taken port, the damaged note and the missing sandbox are checked by `internal/controlplane/pickup_test.go`, with a stand-in for the container:
 
 - A planned stop and a sudden kill: the same agent runs on, a real browser reconnects by itself, and what it typed before is still on the screen.
 - The budget after a restart is never lower than what was used, with a call cut half-way included.
