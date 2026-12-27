@@ -161,3 +161,56 @@ func TestASlowConnectionIsDropped(t *testing.T) {
 		t.Errorf("last event %+v, %d clients", last, len(r.clients))
 	}
 }
+
+func TestKeysLetTheSameBrowsersIn(t *testing.T) {
+	changed := 0
+	cfg := Config{Emit: func(string, any) {}, KeysChanged: func() { changed++ }}
+	r := New(cfg)
+	link, _, _ := r.NewToken(Participant)
+	first, err := r.Redeem(Participant, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, _ := r.NewToken(Participant)
+	second, err := r.Redeem(Participant, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watch, _, _ := r.NewToken(Observer)
+	if changed != 5 {
+		t.Errorf("told of %d changes, want 5", changed)
+	}
+
+	b, err := json.Marshal(r.Keys())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{link, first, other, second, watch} {
+		if _, bare, _ := strings.Cut(secret[3:], "-"); strings.Contains(string(b), bare) {
+			t.Errorf("the keys hold a secret: %s", b)
+		}
+	}
+	var k Keys
+	if err := json.Unmarshal(b, &k); err != nil {
+		t.Fatal(err)
+	}
+	r = New(cfg)
+	if err := r.SetKeys(k); err != nil {
+		t.Fatal(err)
+	}
+	if !r.leased(Participant, second) || r.leased(Observer, second) {
+		t.Error("the participant's browser is not known again as theirs")
+	}
+	if r.leased(Participant, first) {
+		t.Error("a browser whose place was taken is let in again")
+	}
+	if _, err := r.Redeem(Participant, link); err != ErrUsedToken {
+		t.Errorf("a used link: %v", err)
+	}
+	if _, err := r.Redeem(Observer, watch); err != nil {
+		t.Errorf("a link not opened yet: %v", err)
+	}
+	if err := r.SetKeys(Keys{Leases: []LeaseKey{{Role: Participant, Fingerprint: "abc"}}}); err == nil {
+		t.Error("half a fingerprint was taken")
+	}
+}

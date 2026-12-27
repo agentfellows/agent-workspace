@@ -88,6 +88,9 @@ type Config struct {
 	Paste bool
 	// ShowObservers is whether the participant is told of observers.
 	ShowObservers bool
+	// KeysChanged is called when a link has been made or exchanged, before
+	// anyone is given what came of it. Nil calls nothing.
+	KeysChanged func()
 	// Now is the clock, for tests. Nil is time.Now.
 	Now func() time.Time
 }
