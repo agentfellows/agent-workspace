@@ -577,16 +577,25 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 
 	hctx, cancel := context.WithDeadline(ctx, expiresAt)
 	defer cancel()
+	recorded := make(chan struct{}) // that the time ran out
 	go func() {
 		<-hctx.Done()
 		if errors.Is(hctx.Err(), context.DeadlineExceeded) {
 			s.emit(ledger.SessionExpired, nil)
+			close(recorded)
 			_ = s.inst.Remove(context.Background()) // kills the harness inside the sandbox
 		}
 	}()
 
 	s.emit(ledger.HarnessStarted, t.started)
 	code, execErr := s.runHarness(hctx, t, gw, expiresAt)
+	// Decided here: time that runs out while the sandbox is being removed
+	// does not make a harness that was done in time late.
+	cancel()
+	expired := errors.Is(hctx.Err(), context.DeadlineExceeded)
+	if expired {
+		<-recorded
+	}
 	s.emit(ledger.HarnessExited, map[string]any{"code": code})
 	t.close()
 	s.settle(gw)
@@ -607,7 +616,7 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	switch {
 	case s.led.Err() != nil:
 		outcome = OutcomeError
-	case errors.Is(hctx.Err(), context.DeadlineExceeded):
+	case expired:
 		outcome = OutcomeExpired
 	case errors.Is(context.Cause(ctx), ErrRevoked):
 		outcome = OutcomeRevoked
