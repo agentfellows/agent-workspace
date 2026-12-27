@@ -183,6 +183,7 @@ All but Claude Code need `agent.model` in the session file.
 |---|---|
 | `docker` | A container per session, the default. On Linux, `aw serve --docker-runtime kata` or `runsc` gives each one a kernel of its own: see [sandbox runtimes](docs/sandbox-runtimes.md) |
 | `apple` | An Apple container per session, each a small virtual machine. macOS 26 on Apple silicon |
+| `lambda` | An AWS Lambda MicroVM per session, through `aw serve` only. New: see [sandboxes on AWS](docs/aws-lambda.md) |
 | `none` | Your own machine, with no isolation. For trying things out |
 
 ## For applications
@@ -235,6 +236,7 @@ A session can be shared: you send a link, and someone uses the agent from their 
 - [How a headless session works](docs/headless-sessions.md) and [how a sandbox reaches the network](docs/edge.md)
 - [Sharing a session](docs/sharing-a-session.md) with someone in a browser
 - [Running on one cloud server](docs/cloud-server.md)
+- [Sandboxes on AWS, one virtual machine a session](docs/aws-lambda.md)
 - [Pricing](docs/pricing.md): how a reply becomes dollars, and pricing a model yourself
 - [Decisions](docs/decisions/), [RFCs](docs/rfcs/) and [milestones](docs/milestones/)
 

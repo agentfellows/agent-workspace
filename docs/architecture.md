@@ -137,8 +137,8 @@ driven by a participant trying to exceed the rules. See
 | Owner's model credential | Lives only in the gateway process; harness gets a session token that only the gateway accepts | ✅ enforced |
 | Spend | Gateway meters every `/v1/messages` response and rejects new requests once a budget is hit | ✅ enforced (in-flight requests may overshoot) |
 | Time | Gateway rejects after `expires_at`; control plane destroys sandbox | ✅ enforced |
-| Host filesystem | Container sees only `/workspace`, and the session's inputs and skills, read-only | ✅ docker, apple · ❌ `--sandbox=none` |
-| Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker, apple · ❌ `--sandbox=none` |
+| Host filesystem | Container sees only `/workspace`, and the session's inputs and skills, read-only | ✅ docker, apple, lambda · ❌ `--sandbox=none` |
+| Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker, apple, lambda · ❌ `--sandbox=none` |
 | Model choice | With `agent.model` set, the gateway refuses any other model ([RFC 0011](rfcs/0011-harness-settings.md)) | ✅ enforced |
 | MCP servers (`tools.mcp.allow`) | None yet | ❌ M1 (recorded as `policy.unenforced`) |
 | Integrity of evidence | Ledger written only by trusted components, never by the harness | ✅ by construction |
