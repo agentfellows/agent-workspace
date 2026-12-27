@@ -21,7 +21,8 @@ const fetch = `fetch() { if command -v curl >/dev/null; then curl -sf -m 5 "$@";
 // provider is supported when it passes. The one with no sandbox always runs;
 // the others need their tool, the edge image and an image to run:
 //
-//	AW_TEST_DOCKER=1          Docker's default runtime
+//	AW_TEST_DOCKER=1          Docker's default runtime, and a container
+//	                          that stands for a machine elsewhere
 //	AW_TEST_DOCKER_RUNTIME=X  Docker with the runtime X, such as runsc
 //	AW_TEST_APPLE=1           Apple's containers
 //
@@ -44,6 +45,7 @@ func TestProvidersConform(t *testing.T) {
 	}{
 		{"none", None{}, "", ""},
 		{"docker", Docker{}, dockerImage, unless(os.Getenv("AW_TEST_DOCKER") == "1", "set AW_TEST_DOCKER=1")},
+		{"remote", farDocker{t: t}, dockerImage, unless(os.Getenv("AW_TEST_DOCKER") == "1", "set AW_TEST_DOCKER=1")},
 		{"docker-runtime", Docker{Runtime: runtime}, dockerImage, unless(runtime != "", "set AW_TEST_DOCKER_RUNTIME=runsc")},
 		{"apple", Apple{}, or("AW_TEST_APPLE_IMAGE", "agent-workspace/pi:latest"), unless(os.Getenv("AW_TEST_APPLE") == "1", "set AW_TEST_APPLE=1")},
 	} {
@@ -161,7 +163,23 @@ func conforms(t *testing.T, p Provider, image string) {
 	if err := inst.Stop(ctx); err != nil {
 		t.Errorf("Stop: %v", err)
 	}
+	if b, err := os.ReadFile(filepath.Join(dirs["workspace"], "beats")); len(b) == 0 {
+		t.Errorf("after Stop, the workspace has no file the sandbox made: %v", err)
+	}
 	want("what a harness left running, after Stop", "a=$(wc -c < beats); sleep 0.5; b=$(wc -c < beats); [ $a -gt 0 ] && [ $a = $b ] && echo stopped", "stopped")
+
+	// New inputs and skills, for a warm session's next turn.
+	for _, name := range []string{"inputs", "skills"} {
+		os.Remove(filepath.Join(dirs[name], "given"))
+		if err := os.WriteFile(filepath.Join(dirs[name], "next"), []byte("next "+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := inst.Refresh(ctx); err != nil {
+		t.Errorf("Refresh: %v", err)
+	}
+	want("the next turn's inputs", `ls "$AW_INPUTS"; cat "$AW_INPUTS/next"`, "next\nnext inputs")
+	want("the next turn's skills", `ls "$AW_SKILLS"; cat "$AW_SKILLS/next"`, "next\nnext skills")
 
 	// The end: the files are back, and removing twice is fine.
 	if _, err := run("echo changed > given; mkdir made; echo new > made/file", nil); err != nil {

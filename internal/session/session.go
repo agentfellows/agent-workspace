@@ -481,6 +481,7 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 	// before the session is recorded as ended. The deferred call covers every
 	// early return.
 	var removed sync.Once
+	var behind error // the workspace's last changes did not come back
 	removeSandbox := func() {
 		removed.Do(func() {
 			if o.Keep {
@@ -494,6 +495,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 				emit(ledger.SandboxRemoved, nil)
 			} else {
 				logf(o.Log, "removing the sandbox: %v", rerr)
+				if errors.Is(rerr, sandbox.ErrWorkspaceBehind) {
+					behind = rerr
+				}
 			}
 		})
 	}
@@ -678,7 +682,11 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		} else {
 			emit(ledger.TurnStarted, TurnStarted{Turn: turn, PromptBytes: started.PromptBytes, PromptSHA256: started.PromptSHA256,
 				ExpiresAt: expiresAt, Budget: tm.Budget, IdempotencyKey: next.IdempotencyKey, Fingerprint: next.Fingerprint})
-			if err := giveTurnFiles(ctx, tm, inputsDir, skillsDir, emit); err != nil {
+			err := giveTurnFiles(ctx, tm, inputsDir, skillsDir, emit)
+			if err == nil {
+				err = inst.Refresh(ctx)
+			}
+			if err != nil {
 				for _, f := range files {
 					f.Close()
 				}
@@ -726,6 +734,9 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 			gw.Idle()
 			if err := inst.Stop(context.Background()); err != nil {
 				logf(o.Log, "stopping the turn's processes: %v", err)
+				if errors.Is(err, sandbox.ErrWorkspaceBehind) {
+					behind = err
+				}
 			}
 			gw.Drain(3 * time.Second)
 		} else {
@@ -742,6 +753,12 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		res.ExitCode, res.Totals = code, sessionTotals
 		if rerr := led.Err(); rerr != nil {
 			execErr = rerr // the harness was stopped because of it
+		}
+		if execErr == nil {
+			// The agent may have done its work, but its owner does not have it.
+			execErr = behind
+		} else if behind != nil {
+			execErr = fmt.Errorf("%w; %w", execErr, behind)
 		}
 		var outcome Outcome
 		switch {
@@ -767,6 +784,8 @@ func Run(ctx context.Context, o Options) (res Result, err error) {
 		ended := Ended{Totals: sessionTotals, Outcome: outcome, ExitCode: &code}
 		if outcome == OutcomeError {
 			ended.Error = execErr.Error()
+		} else if behind != nil {
+			ended.Error = behind.Error() // expired, for example, and this too
 		}
 		if warm {
 			emit(ledger.TurnEnded, TurnEnded{Totals: totals, Turn: turn, Outcome: outcome, ExitCode: &code, Error: ended.Error})

@@ -101,3 +101,6 @@ func (n *noneInstance) Stop(context.Context) error {
 }
 
 func (n *noneInstance) Remove(context.Context) error { return nil }
+
+// Refresh has nothing to do: the sandbox reads the folders themselves.
+func (*noneInstance) Refresh(context.Context) error { return nil }

@@ -7,6 +7,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -68,6 +69,10 @@ type Stdio struct {
 	TTY      bool
 }
 
+// ErrWorkspaceBehind is from Stop or Remove, when Spec.Workspace does not have
+// the sandbox's final files but older ones, or those it began with.
+var ErrWorkspaceBehind = errors.New("the workspace's last changes did not come back")
+
 // Instance is a provisioned sandbox.
 type Instance interface {
 	// GatewayURL is the base URL the harness should use to reach the gateway.
@@ -80,8 +85,12 @@ type Instance interface {
 	Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error)
 	// Stop ends every process in the sandbox but its own first one, so
 	// nothing an agent started runs on between a warm session's turns
-	// (RFC 0032). The sandbox and its files stay.
+	// (RFC 0032). The sandbox and its files stay, and Spec.Workspace has the
+	// files as they now are.
 	Stop(ctx context.Context) error
+	// Refresh gives the sandbox what Spec.InputsDir and Spec.SkillsDir now
+	// hold, for a warm session's next turn. Nothing runs meanwhile.
+	Refresh(ctx context.Context) error
 	// Remove destroys the sandbox, leaving its final files in
 	// Spec.Workspace. Safe to call more than once.
 	Remove(ctx context.Context) error

@@ -60,6 +60,8 @@ func (t *talk) Remove(context.Context) error { return nil }
 // Stop: a talk session runs no processes.
 func (t *talk) Stop(context.Context) error { return nil }
 
+func (t *talk) Refresh(context.Context) error { return nil }
+
 // Enforced: nothing runs on the host, so there are no files to reach and no
 // network but the gateway, which this instance alone calls, with the edge's
 // secret as an edge would.
