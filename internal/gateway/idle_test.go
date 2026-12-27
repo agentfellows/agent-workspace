@@ -53,7 +53,7 @@ func TestAnIdleGatewayRefusesAllButTheEdge(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("the upstream was called %d times, want once", calls)
 	}
-	if r, ok := led.last(ledger.GatewayRejected).(map[string]string); !ok || !strings.Contains(r["reason"], "idle") {
+	if r, ok := led.last(ledger.GatewayRejected).(map[string]string); !ok || !strings.Contains(r["reason"], "no agent is running") {
 		t.Errorf("rejection recorded as %v", led.last(ledger.GatewayRejected))
 	}
 	report := `{"allowed":[],"blocked":[{"host":"pastebin.com","port":443,"reason":"not_allowed","count":1}]}`
