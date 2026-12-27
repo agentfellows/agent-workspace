@@ -30,6 +30,8 @@ type Config struct {
 	// ModelAddr and ProxyAddr are listen addresses. Empty means all interfaces
 	// on ModelPort and ProxyPort.
 	ModelAddr, ProxyAddr string
+	// ProxyPassword, when set, is asked of whoever uses the proxy.
+	ProxyPassword string
 	// ReportEvery is how often network events are sent to the gateway.
 	ReportEvery time.Duration
 	Log         io.Writer
@@ -58,16 +60,33 @@ func modelForwarder(gateway *url.URL, secret string) http.Handler {
 	})
 }
 
-// Run serves until ctx is cancelled, then sends a last report and returns.
+// Run listens on the configured addresses and serves, as Serve does.
 func Run(ctx context.Context, cfg Config) error {
-	if cfg.Gateway == nil || cfg.Secret == "" {
-		return errors.New("edge: a gateway URL and a secret are required")
-	}
 	if cfg.ModelAddr == "" {
 		cfg.ModelAddr = fmt.Sprintf(":%d", ModelPort)
 	}
 	if cfg.ProxyAddr == "" {
 		cfg.ProxyAddr = fmt.Sprintf(":%d", ProxyPort)
+	}
+	modelLn, err := net.Listen("tcp", cfg.ModelAddr)
+	if err != nil {
+		return err
+	}
+	proxyLn, err := net.Listen("tcp", cfg.ProxyAddr)
+	if err != nil {
+		modelLn.Close()
+		return err
+	}
+	return Serve(ctx, cfg, modelLn, proxyLn)
+}
+
+// Serve serves on two listeners, and closes them, until ctx is cancelled. It
+// then sends a last report and returns.
+func Serve(ctx context.Context, cfg Config, modelLn, proxyLn net.Listener) error {
+	if cfg.Gateway == nil || cfg.Secret == "" {
+		modelLn.Close()
+		proxyLn.Close()
+		return errors.New("edge: a gateway URL and a secret are required")
 	}
 	if cfg.ReportEvery <= 0 {
 		cfg.ReportEvery = 10 * time.Second
@@ -80,17 +99,13 @@ func Run(ctx context.Context, cfg Config) error {
 
 	rec := NewRecorder()
 	model := modelForwarder(cfg.Gateway, cfg.Secret)
-	proxy := &Proxy{Policy: cfg.Policy, Recorder: rec, Self: model, SelfHosts: []string{"edge"}}
+	// A tool that sends the model's traffic through the proxy still arrives.
+	self := []string{"edge"}
+	if host, _, err := net.SplitHostPort(modelLn.Addr().String()); err == nil {
+		self = append(self, host)
+	}
+	proxy := &Proxy{Policy: cfg.Policy, Recorder: rec, Self: model, SelfHosts: self, Password: cfg.ProxyPassword}
 
-	modelLn, err := net.Listen("tcp", cfg.ModelAddr)
-	if err != nil {
-		return err
-	}
-	proxyLn, err := net.Listen("tcp", cfg.ProxyAddr)
-	if err != nil {
-		modelLn.Close()
-		return err
-	}
 	modelSrv := &http.Server{Handler: model, ReadHeaderTimeout: 10 * time.Second}
 	proxySrv := &http.Server{Handler: proxy, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)

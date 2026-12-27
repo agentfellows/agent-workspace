@@ -347,3 +347,60 @@ func TestPlainHTTPCountsAnUploadWithoutLength(t *testing.T) {
 		t.Errorf("report %+v, want 12 bytes out", rep)
 	}
 }
+
+func TestAProxyWithAPassword(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Proxy-Authorization") != "" {
+			t.Error("the password was passed on")
+		}
+		io.WriteString(w, "hello")
+	}))
+	defer backend.Close()
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Proxy-Authorization") != "" {
+			t.Error("the password reached the gateway")
+		}
+		io.WriteString(w, "model")
+	}))
+	defer gateway.Close()
+	gw, _ := url.Parse(gateway.URL)
+	rec := NewRecorder()
+	proxy := httptest.NewServer(&Proxy{Policy: mustPolicy(t, "deny", "allowed.test"), Recorder: rec, Password: "right",
+		Self: modelForwarder(gw, "s3cret"), SelfHosts: []string{"edge"},
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, strings.TrimPrefix(backend.URL, "http://"))
+		}})
+	defer proxy.Close()
+
+	for _, c := range []struct {
+		user   *url.Userinfo
+		status int
+	}{
+		{nil, 407},
+		{url.UserPassword(ProxyUser, "wrong"), 407},
+		{url.UserPassword("other", "right"), 407},
+		{url.UserPassword(ProxyUser, "right"), 200},
+	} {
+		pu, _ := url.Parse(proxy.URL)
+		pu.User = c.user
+		client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
+		for _, to := range []string{"http://allowed.test/", "http://edge/v1/messages"} {
+			resp, err := client.Get(to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != c.status {
+				t.Errorf("%s as %v: status %d, want %d", to, c.user, resp.StatusCode, c.status)
+			}
+		}
+	}
+	// A tunnel asks the same.
+	if status, _, _ := connect(t, proxy, "allowed.test:443"); status != 407 {
+		t.Errorf("CONNECT without the password: status %d, want 407", status)
+	}
+	if rep := rec.Take(); len(rep.Blocked) != 0 {
+		t.Errorf("a caller without the password was recorded as blocked: %+v", rep.Blocked)
+	}
+}

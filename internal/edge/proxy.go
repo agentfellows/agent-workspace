@@ -2,6 +2,8 @@ package edge
 
 import (
 	"context"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +30,10 @@ type Proxy struct {
 	// gateway. Nil means such requests are refused like any other.
 	Self      http.Handler
 	SelfHosts []string
+	// Password, when set, is asked of every caller, as user ProxyUser. An edge
+	// that other sessions' sandboxes can reach needs one, or a sandbox could
+	// go out under another session's rules (RFC 0033).
+	Password string
 
 	once      sync.Once
 	transport *http.Transport
@@ -77,7 +83,27 @@ func dialReason(err error) string {
 	return ReasonUnreachable
 }
 
+// ProxyUser is the user name that goes with a Proxy's password.
+const ProxyUser = "aw"
+
+// knows reports whether the caller gave this proxy's password.
+func (p *Proxy) knows(r *http.Request) bool {
+	if p.Password == "" {
+		return true
+	}
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte(ProxyUser+":"+p.Password))
+	return subtle.ConstantTimeCompare([]byte(r.Header.Get("Proxy-Authorization")), []byte(want)) == 1
+}
+
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !p.knows(r) {
+		// Not recorded as blocked: many tools ask once without the password,
+		// and give it when they are told to.
+		w.Header().Set("Proxy-Authenticate", `Basic realm="agent-workspace"`)
+		http.Error(w, "agent-workspace edge: this proxy needs its session's password\n", http.StatusProxyAuthRequired)
+		return
+	}
+	r.Header.Del("Proxy-Authorization")
 	if r.Method == http.MethodConnect {
 		p.connect(w, r)
 		return
