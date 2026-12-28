@@ -62,8 +62,8 @@ domain; see [ADR 0008](decisions/0008-standalone-open-source-platform.md).
                             └───────────────┬─────────────────┘
                                             ▼
                             ┌─────────────────────────────────┐
-                            │ replay (fold → state; M2 adds   │  internal/replay
-                            │ timeline + summary) → tui watch │  internal/tui
+                            │ replay (fold → state)           │  internal/replay
+                            │              → tui watch        │  internal/tui
                             └─────────────────────────────────┘
 ```
 
@@ -90,7 +90,7 @@ Pages with pictures for each part:
 | `internal/sandbox` | Provision/exec/destroy an isolated workspace and its network; declare what it enforces | — | models, billing |
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
 | `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |
-| `internal/replay` | Derive state/timelines/summaries from events | ledger (+ payload types) | how events were produced |
+| `internal/replay` | Derive a session's state from events | ledger (+ payload types) | how events were produced |
 | `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
 | `cmd/aw` | CLI wiring | everything | — |
 
@@ -157,7 +157,7 @@ states what was *not* guaranteed.
     └── workspace/                  the participant's working copy (mounted at /workspace)
 ```
 
-The ledger is the only record of a session. `sessions`, `watch` and (M2) `replay` all derive
+The ledger is the only record of a session. `sessions` and `watch` both derive
 from it; nothing keeps a second copy of state.
 
 ## 6. Evolution

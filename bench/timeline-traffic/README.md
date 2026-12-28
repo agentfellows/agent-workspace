@@ -1,6 +1,6 @@
 # What an agent's model calls say of its work
 
-For [RFC 0007](../../docs/rfcs/0007-timeline-and-summary.md). Could the gateway, which sees every model call, tell what an agent did?
+For [RFC 0007](../../docs/rfcs/0007-telemetry.md). Could the gateway, which sees every model call, tell what an agent did?
 
 A stand-in model has each agent write `made.go`, then run `ls /workspace; echo no-such-test; exit 3`, then finish. It prints what each request says. Nothing is charged and no model key is needed.
 

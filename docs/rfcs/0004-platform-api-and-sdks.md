@@ -40,8 +40,6 @@ POST   /v1/sessions/{id}/observer-tokens   read-only viewing token (RFC 0005)
 GET    /v1/sessions?status=&participant=   list
 GET    /v1/sessions/{id}                   current state (fold of the ledger)
 GET    /v1/sessions/{id}/events            ledger, paginated; ?follow=1 streams (SSE)
-GET    /v1/sessions/{id}/timeline          M2
-GET    /v1/sessions/{id}/summary           M2
 POST   /v1/sessions/{id}/revoke
 
 PUT    /v1/provider-credentials/{provider} write-only

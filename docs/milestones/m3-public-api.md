@@ -3,8 +3,8 @@
 - **Status:** ⚪ Planned
 - **Goal:** An application can use Agent Workspace entirely through the public API and SDKs:
   create templates and sessions, embed the participant's terminal, get webhooks, read
-  timelines and usage.
-- **Depends on:** M1 (control plane service, relay, join tokens), M2 (timeline data).
+  usage.
+- **Depends on:** M1 (control plane service, relay, join tokens), M2 (labels and telemetry).
 
 ## Exit criteria
 
