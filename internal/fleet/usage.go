@@ -69,7 +69,8 @@ func (s *Store) Usage(ctx context.Context, q apps.UsageQuery) ([]aw.Usage, error
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (u aw.Usage, err error) {
-		return u, row.Scan(&u.Group, &u.Sessions, &u.Requests, &u.Tokens, &u.CostUSD)
+		err = row.Scan(&u.Group, &u.Sessions, &u.Requests, &u.Tokens, &u.CostUSD)
+		return u, err
 	})
 }
 

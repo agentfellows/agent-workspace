@@ -275,6 +275,7 @@ The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, an
 | A named workspace another session is using | `409 conflict` |
 | Every slot is taken (`aw serve --slots 8`) | `503 full`, with `Retry-After` |
 | The application has as many sessions as it may (`aw app add --sessions`) | `503 full`, with `Retry-After` |
+| The budget does not fit under the application's spending cap | `402 spend_cap` |
 | The service is draining | `503 draining` |
 | On a fleet's server: the session's machine is not connected | `503 unavailable`, with `Retry-After` |
 | Listening beyond this machine (`--addr 0.0.0.0:7171`) without `--tls-cert` and `--tls-key` | `aw serve` will not start: the key would cross the network in clear |
@@ -318,9 +319,9 @@ Anyone who can read that file can do everything on this service, and run session
 When several applications share a service, give each a key of its own ([RFC 0036](rfcs/0036-several-applications.md)). Do not give them the owner's.
 
 ```sh
-aw app add training-site --sessions 10     # prints its key, once
-aw app list
-aw app remove training-site                # its keys stop working, and its sessions end
+aw app add training-site --cap 200 --sessions 10     # prints its key, once
+aw app list                                          # with what each spent this month
+aw app remove training-site                          # its keys stop working, and its sessions end
 ```
 
 | | An application | The owner |
@@ -332,15 +333,45 @@ aw app remove training-site                # its keys stop working, and its sess
 | Applications, workers, draining | `403 forbidden` | Yes |
 
 - **`--sessions` is how many it may have at once,** those that wait for a machine included. One more is refused as `503 full`.
+- **`--cap` is the most its sessions may cost in a calendar month,** in US dollars. See [the spending cap](#the-spending-cap).
 - **To replace a key,** `aw app new-key training-site` gives a second. Both work, so there is no break. Then drop the first: `aw app drop-key training-site 1`.
 - **Only a hash of a key is stored.** If it is lost, make a new one.
 - **A name cannot be used again,** also after the application was removed: its sessions stay in the record under that name.
 - The commands call the `aw serve` on this machine. For a fleet, set `AW_FLEET` to its server's address.
 - They use `/v1/apps`, which the Go SDK has too: `CreateApp`, `Apps`, `ChangeApp`, `RemoveApp`, `NewAppKey` and `DropAppKey`.
 
+### The spending cap
+
+A session's budget is set aside when it starts. It starts only when this holds:
+
+```text
+spent this month + what its running and waiting sessions may still spend + this budget ≤ the cap
+```
+
+Otherwise it is refused as `402 spend_cap`, and the answer says the numbers. When a session ends, what it did not use is free again.
+
+- **Each session needs `budget.cost_usd`,** and so does each turn of a warm session.
+- **Refused too early?** Then the budgets are far above what sessions use. Lower them, or raise the cap: `aw app set training-site --cap 300`.
+- **The month is in UTC.** Costs come from `aw`'s [price table](pricing.md), and can differ from the provider's bill. A model with no known price is charged the highest one in the table, so add its price first.
+
+### What was used
+
+```text
+GET /v1/usage                                                 this month
+GET /v1/usage?from=2026-12-01&to=2027-01-01&group_by=day      to is not included
+GET /v1/usage?group_by=label:customer                         one row for each value of a label
+```
+
+```json
+{"from": "2026-12-01", "to": "2027-01-01",
+ "groups": [{"group": "2026-12-28", "sessions": 5, "requests": 6, "tokens": 9000, "cost_usd": 0.021}],
+ "total": {"group": "", "sessions": 5, "requests": 6, "tokens": 9000, "cost_usd": 0.021}}
+```
+
+`group_by` is `day`, `model`, `app` or `label:NAME`. An application gets its own, and the owner everyone's. It agrees with the sessions' records. The Go SDK has it as `Usage`.
+
 ## 9. What the service does not do yet
 
-- **No spending cap across sessions,** and no sums of what an application used. Both are designed in [RFC 0036](rfcs/0036-several-applications.md), as are webhooks.
 - **No templates.** Each request carries its manifest.
 - **No webhooks.** Follow the stream or poll.
 - **Revoking needs the same process.** A session started by `aw run` can be read here but

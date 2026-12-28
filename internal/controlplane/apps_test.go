@@ -69,3 +69,8 @@ func TestNoKeyIsStored(t *testing.T) {
 		}
 	}
 }
+
+func TestAnApplicationSpends(t *testing.T) {
+	f := setup(t)
+	apihttptest.Spending(t, apihttptest.Service{URL: f.url, Owner: f.client, Addresses: f.srv.Addresses()})
+}

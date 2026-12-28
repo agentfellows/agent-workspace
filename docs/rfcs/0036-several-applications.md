@@ -193,4 +193,13 @@ Made by the maintainer on 2026-12-28:
 - **A worker from before this step refuses an application's sessions,** because it does not know the field with the name. It would otherwise mix their named workspaces. So update the workers with the server.
 - **A session that is running when its application is removed ends as `revoked`,** also when its worker is away at that moment: the server goes on until it is over. A shared session whose application was removed while `aw serve` was stopped ends as `interrupted`.
 
-Not built yet: the spending cap and usage (`--cap`), webhooks (`--webhook`), the SHA-256 of the session file in `session.created`, and steps 4 and 5.
+**Step 2, usage and the spending cap, is built** too, and `session.created` has the SHA-256 of the session file as `manifest_sha256`. What was settled:
+
+- **A budget is held under its session's ID** from the check until the session is on record, and counted once. So many requests at once start exactly as many sessions as fit.
+- **What a session may still spend is read from its record,** so a restart changes nothing. An idle warm session sets nothing aside: its next turn does.
+- **On a fleet, a session given up because its worker is away keeps its budget set aside** until the worker is back or taken out of the fleet. It may be running there.
+- **Refused as `402 spend_cap`.** Asking again for a session that is there already, with its idempotency key, is answered also when the cap is reached.
+- **Usage is kept for each session, day and model.** What a crash cut short is a guess (RFC 0034), and is counted under an empty model name.
+- **Sessions that ran before the cap was set** and have no budget in dollars are not set aside. What they spend counts.
+
+Not built yet: webhooks (`--webhook`), and steps 4 and 5.

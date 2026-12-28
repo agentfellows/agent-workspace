@@ -31,6 +31,7 @@ var forEveryApp = []string{
 	"GET /v1/workspaces",
 	"GET /v1/upstreams",
 	"GET /v1/capacity",
+	"GET /v1/usage", // in Spending
 }
 
 // Service is a running service with nothing in it. Its default upstream is

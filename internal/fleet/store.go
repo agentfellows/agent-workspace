@@ -97,6 +97,37 @@ var migrations = []string{
 	DROP INDEX sessions_by_workspace;
 	CREATE INDEX sessions_by_workspace ON sessions (app, workspace, created_at) WHERE workspace <> '';
 	CREATE INDEX sessions_by_app ON sessions (app, created_at);`,
+
+	// The spending cap, 0 for none, and what each session used (RFC 0036). The
+	// sessions there are already are added up from their records: each model
+	// call, and then what the end of a session says that no call does.
+	`ALTER TABLE apps ADD COLUMN cap_usd double precision NOT NULL DEFAULT 0;
+	ALTER TABLE sessions ADD COLUMN budget_usd double precision NOT NULL DEFAULT 0;
+	CREATE TABLE usage (
+		session_id text             NOT NULL,
+		day        date             NOT NULL, -- in UTC
+		model      text             NOT NULL, -- '' for calls that a crash cut short
+		requests   bigint           NOT NULL,
+		tokens     bigint           NOT NULL,
+		cost_usd   double precision NOT NULL,
+		PRIMARY KEY (session_id, day, model)
+	);
+	CREATE INDEX usage_by_day ON usage (day);
+	INSERT INTO usage
+		SELECT session_id, (time AT TIME ZONE 'UTC')::date, coalesce(data->>'model', ''), count(*),
+			coalesce(sum((data->>'tokens')::bigint), 0), coalesce(sum((data->>'cost_usd')::float8), 0)
+		FROM events WHERE type = 'budget.consumed' GROUP BY 1, 2, 3;
+	INSERT INTO usage
+		SELECT session_id, day, '', requests, tokens, cost FROM (
+			SELECT e.session_id, (e.time AT TIME ZONE 'UTC')::date AS day,
+				greatest(0, coalesce((e.data->>'requests')::bigint, 0) - coalesce(u.requests, 0)) AS requests,
+				greatest(0, coalesce((e.data->>'tokens')::bigint, 0) - coalesce(u.tokens, 0)) AS tokens,
+				greatest(0, coalesce((e.data->>'cost_usd')::float8, 0) - coalesce(u.cost, 0)) AS cost
+			FROM events e LEFT JOIN (SELECT session_id, sum(requests) AS requests, sum(tokens) AS tokens, sum(cost_usd) AS cost
+				FROM usage GROUP BY session_id) u ON u.session_id = e.session_id
+			WHERE e.type = 'session.ended') missing
+		WHERE requests > 0 OR tokens > 0 OR cost > 1e-9
+		ON CONFLICT DO NOTHING;`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so
@@ -203,12 +234,19 @@ func (s *Store) Copy(ctx context.Context, sessionID string, evs []ledger.Event) 
 			return nil
 		}
 		// An older line of the same worker may be adding the same events.
-		_, err := tx.Exec(ctx, `INSERT INTO events (session_id, seq, time, source, type, data)
+		rows, err := tx.Query(ctx, `INSERT INTO events (session_id, seq, time, source, type, data)
 			SELECT $1, e.seq, e.time, e.source, e.type, e.data::json
 			FROM unnest($2::bigint[], $3::timestamptz[], $4::text[], $5::text[], $6::text[])
 				AS e(seq, time, source, type, data)
-			ON CONFLICT DO NOTHING`, sessionID, seqs, times, sources, types, data)
-		return err
+			ON CONFLICT DO NOTHING RETURNING seq`, sessionID, seqs, times, sources, types, data)
+		if err != nil {
+			return err
+		}
+		added, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		return addUsage(ctx, tx, sessionID, evs, added)
 	})
 	if err != nil {
 		return 0, err

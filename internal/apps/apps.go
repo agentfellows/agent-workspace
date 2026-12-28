@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"time"
 
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
@@ -35,7 +36,31 @@ type Store interface {
 	DropAppKey(ctx context.Context, name string, number int) error
 	// RemoveApp removes an application and its keys.
 	RemoveApp(ctx context.Context, name string) error
+
+	// Usage adds up what sessions used, a row for each group, in order.
+	Usage(ctx context.Context, q UsageQuery) ([]aw.Usage, error)
+	// MaySpend is how much of its budget a session may still use, in US
+	// dollars. budget is the answer when nothing is recorded of it yet.
+	MaySpend(ctx context.Context, sessionID string, budget float64) (float64, error)
 }
+
+// UsageQuery says what to add up.
+type UsageQuery struct {
+	App      string    // "" for everyone's
+	From, To time.Time // days, in UTC; To is not included
+	By       UsageBy
+	Label    string // for ByLabel: a name that needs no quoting
+}
+
+// UsageBy is what usage is grouped by; empty is one group with everything.
+type UsageBy string
+
+const (
+	ByDay   UsageBy = "day"
+	ByModel UsageBy = "model"
+	ByApp   UsageBy = "app"
+	ByLabel UsageBy = "label"
+)
 
 // MaxKeys is how many keys an application has at once: one that works, and one
 // to replace it with.

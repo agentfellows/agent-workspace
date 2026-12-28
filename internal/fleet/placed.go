@@ -31,14 +31,15 @@ type sessionRow struct {
 	labels            map[string]string
 	request           []byte // until the worker has it
 	final             *aw.Session
+	budget            float64 // of its first turn, in US dollars; 0 when it has none
 }
 
-const selectSessions = `SELECT id, worker, state, created_at, name, workspace, labels, request, final, app FROM sessions`
+const selectSessions = `SELECT id, worker, state, created_at, name, workspace, labels, request, final, app, budget_usd FROM sessions`
 
 func scanSession(row pgx.CollectableRow) (sessionRow, error) {
 	var r sessionRow
 	var labels, final []byte
-	err := row.Scan(&r.id, &r.worker, &r.state, &r.createdAt, &r.name, &r.workspace, &labels, &r.request, &final, &r.app)
+	err := row.Scan(&r.id, &r.worker, &r.state, &r.createdAt, &r.name, &r.workspace, &labels, &r.request, &final, &r.app, &r.budget)
 	r.createdAt = r.createdAt.UTC()
 	if err == nil && labels != nil {
 		err = json.Unmarshal(labels, &r.labels)
@@ -77,9 +78,9 @@ func (s *Store) addSession(ctx context.Context, r sessionRow, key, fingerprint s
 		}
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO sessions (id, worker, state, created_at, name, workspace, labels, request, app)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			r.id, r.worker, r.state, r.createdAt, r.name, r.workspace, labels, r.request, r.app)
+		_, err := tx.Exec(ctx, `INSERT INTO sessions (id, worker, state, created_at, name, workspace, labels, request, app, budget_usd)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			r.id, r.worker, r.state, r.createdAt, r.name, r.workspace, labels, r.request, r.app, r.budget)
 		if err != nil || key == "" {
 			return err
 		}

@@ -85,6 +85,11 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has reached the end of its life", id))
 		return
 	}
+	recorded, ok := s.cap.SetAside(w, r, id, tm.Budget.CostUSD)
+	if !ok {
+		return
+	}
+	defer recorded()
 	select {
 	case rn.turns <- session.Turn{Manifest: tm, Prompt: req.Prompt, IdempotencyKey: key, Fingerprint: fp}:
 	case <-rn.done:
