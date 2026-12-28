@@ -13,6 +13,7 @@ package upstream
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -40,6 +41,17 @@ type Profile struct {
 	URL    *url.URL
 	KeyEnv string
 	Key    string
+	// Transport makes a session's calls, for an upstream that wants more than
+	// a key. Nil is the ordinary one.
+	Transport func(sessionID string) http.RoundTripper
+}
+
+// For is what makes sessionID's calls, nil for the ordinary transport.
+func (p Profile) For(sessionID string) http.RoundTripper {
+	if p.Transport == nil {
+		return nil
+	}
+	return p.Transport(sessionID)
 }
 
 // Ready says whether the profile has what it needs: a key, when it names
@@ -57,7 +69,10 @@ type Info struct {
 // Set is the profiles a service knows, and the one a session gets when it
 // names none.
 type Set struct {
-	Default  string
+	Default string
+	// Fallback, when set, gives the profiles the set does not have: a fleet's
+	// worker gets them from its server (RFC 0035).
+	Fallback func(name string) (Profile, error)
 	profiles map[string]Profile
 }
 
@@ -156,6 +171,9 @@ func (s *Set) Get(name string) (Profile, error) {
 		name = s.Default
 	}
 	p, ok := s.profiles[name]
+	if !ok && s.Fallback != nil {
+		return s.Fallback(name)
+	}
 	if !ok {
 		if name == "" {
 			return Profile{}, errors.New("this service has no default upstream: name one of " + strings.Join(s.names(), ", "))

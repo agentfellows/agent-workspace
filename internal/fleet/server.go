@@ -20,16 +20,30 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/record"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
 // codeLife is how long a join code works.
 const codeLife = 15 * time.Minute
 
+// Config is what the server needs.
+type Config struct {
+	Store  *Store
+	APIKey string // the one key callers must present
+	// MaxQueued is how many sessions may wait for a worker.
+	MaxQueued int
+	// Upstreams are the model providers whose keys the server has. Workers
+	// call them through it. With none, each worker needs a key of its own.
+	Upstreams *upstream.Set
+	Log       io.Writer
+}
+
 // Server is the fleet's server.
 type Server struct {
 	store   *Store
 	log     io.Writer
+	ups     *upstream.Set
 	handler http.Handler
 	// statusEvery is how often a worker is asked about itself.
 	statusEvery time.Duration
@@ -65,11 +79,12 @@ type line struct {
 	fullUntil  time.Time       // it had no room after all; under Server.mu
 }
 
-// NewServer returns a server that keeps what it knows in store, and answers
-// those who have apiKey. It takes up the sessions an earlier one left.
-// At most maxQueued sessions wait for a worker.
-func NewServer(ctx context.Context, store *Store, apiKey string, maxQueued int, log io.Writer) (*Server, error) {
-	s := &Server{store: store, log: log, statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: maxQueued,
+// NewServer returns a server that takes up the sessions an earlier one left.
+func NewServer(ctx context.Context, cfg Config) (*Server, error) {
+	if cfg.Upstreams == nil {
+		cfg.Upstreams = &upstream.Set{}
+	}
+	s := &Server{store: cfg.Store, log: cfg.Log, ups: cfg.Upstreams, statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: cfg.MaxQueued,
 		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{},
 		away: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	s.base, s.stop = context.WithCancel(context.Background())
@@ -84,13 +99,14 @@ func NewServer(ctx context.Context, store *Store, apiKey string, maxQueued int, 
 	})
 	mux.HandleFunc("POST /fleet/join", s.join)
 	mux.HandleFunc("GET "+linePath, s.takeLine)
+	mux.HandleFunc(modelPath+"{upstream}/", s.callModel)
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/fleet/join-codes", s.newJoinCode)
 	api.HandleFunc("GET /v1/fleet/workers", s.listWorkers)
 	api.HandleFunc("PUT /v1/fleet/workers/{name}", s.setWorker)
 	api.HandleFunc("DELETE /v1/fleet/workers/{name}", s.removeWorker)
 	s.sessionRoutes(api)
-	mux.Handle("/v1/", apihttp.Authenticate(apiKey, api))
+	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
 	s.handler = mux
 	return s, nil
 }

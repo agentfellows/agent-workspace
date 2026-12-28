@@ -33,8 +33,10 @@ const DefaultUpstream = "https://api.anthropic.com"
 
 // Config configures a Gateway.
 type Config struct {
-	Upstream     *url.URL
-	UpstreamKey  string // owner's API key; never sent to the participant; empty sends none
+	Upstream    *url.URL
+	UpstreamKey string // owner's API key; never sent to the participant; empty sends none
+	// Transport makes the calls to Upstream; nil is the ordinary one.
+	Transport    http.RoundTripper
 	SessionToken string // what the participant's harness presents
 	TokenBudget  int64  // 0 = unlimited
 	CostBudget   float64
@@ -202,6 +204,7 @@ func New(cfg Config) *Gateway {
 	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused, over: make(chan struct{}), tools: toolCalls{tell: cfg.Telemetry}}
 	g.exhausted = g.overBudget(cfg.Used)
 	g.proxy = &httputil.ReverseProxy{
+		Transport: cfg.Transport,
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(cfg.Upstream)
 			r.Out.Host = cfg.Upstream.Host
