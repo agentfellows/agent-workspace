@@ -65,8 +65,8 @@ the log, not changing every component.
 | `join.rejected` | relay | `{role, reason}`: `used` or `expired`, once for each token (RFC 0005) | M1 |
 | `recording.started` / `recording.stopped` | relay | `{file, format}` / `{file, reason}` (RFC 0005) | M1 |
 
-What an agent did inside a session, such as its tool calls, is not in the ledger. The draft of
-[RFC 0007](0007-telemetry.md) sends it out as telemetry instead.
+What an agent did inside a session, such as its tool calls, is not in the ledger. [RFC 0007](0007-telemetry.md)
+sends it out as telemetry instead.
 
 `budget.consumed` carries running `totals` so any reader can get current spend from the
 latest event without replaying the whole log.

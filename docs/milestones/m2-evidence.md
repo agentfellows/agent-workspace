@@ -7,7 +7,7 @@
 Until 2026-12-28 this milestone was a timeline and a summary for people to read, in `aw`
 itself. The maintainer chose telemetry instead: tools for looking at it exist, and what is
 worth seeing differs from one kind of agent to the next
-([RFC 0007](../rfcs/0007-telemetry.md), draft).
+([RFC 0007](../rfcs/0007-telemetry.md)).
 
 ## Exit criteria
 
@@ -21,7 +21,7 @@ worth seeing differs from one kind of agent to the next
 
 | Item | Package | Doc |
 |---|---|---|
-| Outbox and publisher | `internal/ledger`, `internal/telemetry` | [RFC 0007](../rfcs/0007-telemetry.md) (draft) |
+| Outbox and publisher | `internal/ledger`, `internal/telemetry` | [RFC 0007](../rfcs/0007-telemetry.md) |
 | Labels on a session | `internal/controlplane`, `internal/session`, `sdk/` | RFC 0007 |
 | Tool calls, read from model traffic | `internal/gateway` | RFC 0007 |
 | Count of files changed | `internal/session` | RFC 0007 |

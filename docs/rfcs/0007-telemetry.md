@@ -1,6 +1,6 @@
 # RFC 0007: Telemetry
 
-- **Status:** Draft
+- **Status:** Accepted, 2026-12-28
 - **Created:** 2026-12-28. Rewritten the same day: the first draft was a timeline and summary for people to read (see [Alternatives](#alternatives-considered))
 - **Component:** `internal/ledger`, `internal/telemetry` (new), `internal/gateway`, `internal/session`, `internal/controlplane`, `cmd/aw`
 - **Related:** [RFC 0002](0002-event-ledger.md) (the record), [RFC 0003](0003-model-gateway.md) (the gateway), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0009](../decisions/0009-participants-and-joining.md), [ADR 0012](../decisions/0012-sqlite-store.md), [M2](../milestones/m2-evidence.md)
@@ -45,6 +45,8 @@ Made by the maintainer on 2026-12-28:
 2. **Prompts, commands and results go in neither.**
 3. **Telemetry goes out through an outbox,** to any OpenTelemetry collector.
 4. **agent-top is one place to send it, and never needed.** What it lacks is asked for in its own repository.
+5. **The name of a blocked host is sent,** not only a count. Without it, a graph shows that something was blocked and not what to allow.
+6. **Only the number of changed files is sent,** not their names. A name can say something private, and a coding agent's changes are in its workspace or its Git history.
 
 ## What goes where
 
@@ -206,11 +208,6 @@ Each step is a pull request that is useful by itself.
 - **A fleet:** many machines run by one server. It gets an RFC of its own, with how much room a machine has, which would be the first real use for metrics. It must also give sessions longer IDs.
 - **The record on a server's database** (ADR 0012), which a fleet needs and this does not.
 - **How long the record is kept,** and showing that it has not been changed (RFC 0002).
-
-## Open questions
-
-1. **Should the name of a blocked host be sent, or only the count?** Recommended: send it. Without it, a graph shows that something was blocked and not what to allow.
-2. **Is a count of changed files enough?** Recommended: yes. A file's name can say something private, and a coding agent's changes are in its workspace or its Git history.
 
 ## Implementation status
 
