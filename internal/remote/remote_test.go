@@ -235,9 +235,11 @@ func TestALostSandbox(t *testing.T) {
 }
 
 func TestFilesGoInAndComeBack(t *testing.T) {
+	// Made before the server, so they are removed after it has closed: it may
+	// still be tidying up a copy that failed.
+	from, there, back := t.TempDir(), filepath.Join(t.TempDir(), "workspace"), filepath.Join(t.TempDir(), "back")
 	c, _ := claimed(t)
 	ctx := context.Background()
-	from, there, back := t.TempDir(), filepath.Join(t.TempDir(), "workspace"), filepath.Join(t.TempDir(), "back")
 	os.Mkdir(back, 0o755)
 	os.WriteFile(filepath.Join(from, "given"), []byte("given"), 0o644)
 	if err := c.Put(ctx, from, there, false); err != nil {
