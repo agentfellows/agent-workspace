@@ -5,6 +5,8 @@ package manifest
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -26,6 +28,9 @@ const CurrentVersion = 1
 
 // Manifest is the root of a session manifest document.
 type Manifest struct {
+	// SHA256 is the hash, in hex, of the text it was read from.
+	SHA256 string `yaml:"-"`
+
 	Version    int        `yaml:"version"`
 	Name       string     `yaml:"name"`
 	Duration   Duration   `yaml:"duration"`
@@ -354,6 +359,8 @@ func Parse(b []byte) (*Manifest, error) {
 	if err := m.Validate(); err != nil {
 		return nil, err
 	}
+	sum := sha256.Sum256(b)
+	m.SHA256 = hex.EncodeToString(sum[:])
 	return &m, nil
 }
 
