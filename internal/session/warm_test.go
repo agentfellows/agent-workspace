@@ -79,6 +79,7 @@ func startWarm(t *testing.T, quiet time.Duration) *warmRun {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.store.Close() })
+	w.store.UseOutbox(ledger.OutboxMax)
 	w.ctx, w.stop = context.WithCancelCause(context.Background())
 	t.Cleanup(func() { w.stop(nil) })
 	go func() {

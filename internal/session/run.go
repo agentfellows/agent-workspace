@@ -680,7 +680,9 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 		}
 	}()
 
+	var before files
 	if !s.rejoined {
+		before = s.filesNow()
 		s.emit(ledger.HarnessStarted, t.started)
 	}
 	code, execErr := s.runHarness(hctx, t, gw, expiresAt)
@@ -697,6 +699,9 @@ func (s *running) runTurn(ctx context.Context, t *turn) (Ended, error) {
 	s.emit(ledger.HarnessExited, map[string]any{"code": code})
 	t.close()
 	s.settle(gw)
+	if s.behind == nil {
+		s.tellFilesChanged(before)
+	}
 
 	totals := gw.Totals()
 	s.totals = addTotals(s.totals, totals)
