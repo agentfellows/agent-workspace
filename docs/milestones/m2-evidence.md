@@ -17,7 +17,7 @@
 | Item | Package | Doc |
 |---|---|---|
 | Capture prompts/responses and tool calls from model traffic | `internal/gateway` | RFC 0002 (`model.response`, `tool.*`) |
-| Sandbox activity capture: commands, file changes, git commits | `internal/sandbox` | RFC 0007 (to write) |
+| Sandbox activity capture: commands, file changes, git commits | `internal/sandbox` | [RFC 0007](../rfcs/0007-timeline-and-summary.md) (draft) |
 | Test-run detection | `internal/sandbox` | RFC 0007 |
 | Timeline model and summary | `internal/replay` | RFC 0007 |
 | Replay TUI | `internal/tui` | — |

@@ -10,6 +10,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0004](0004-platform-api-and-sdks.md) | Platform API, tenants and SDKs | `internal/controlplane`, `sdk/` | Draft · slice 1 implemented |
 | [0005](0005-relay-and-joining.md) | Relay and joining: optional sharing of a session, off by default, from a browser first | `internal/relay`, `internal/shim`, `cmd/aw-shim`, `sdk/embed` | Accepted · built, but for SSH and the owner taking control |
 | [0006](0006-sandbox-network-policy.md) | Sandbox network policy | `internal/sandbox`, `internal/edge` | Accepted · partially implemented |
+| [0007](0007-timeline-and-summary.md) | Timeline and summary: a readable account of a session, each line marked as seen by `aw` or told by the sandbox; the workspace compared before and after; what was said kept only when the owner asks | `internal/replay`, `internal/gateway`, `internal/session`, `internal/controlplane`, `internal/tui` | Draft |
 | [0008](0008-headless-sessions.md) | Headless sessions | `internal/session`, `internal/manifest`, `cmd/aw` | Accepted · implemented for the local core |
 | [0009](0009-persistent-workspaces.md) | Persistent workspaces | `internal/workspace`, `internal/session` | Accepted · implemented for the local core |
 | [0010](0010-upstream-credentials.md) | Upstream credentials: API keys, cloud providers and subscriptions | `internal/gateway`, `cmd/aw` | Draft |
@@ -37,7 +38,3 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0032](0032-warm-sessions.md) | Warm sessions: a headless session with `warm` goes idle when its harness exits, its sandbox and files kept and nothing running; `POST /v1/sessions/{id}/turns` starts the harness again there under the turn's own manifest, budget, inputs, skills and tool tokens; ended by quiet, life, its owner, a session needing its workspace, or the service stopping | `internal/session`, `internal/sandbox`, `internal/gateway`, `internal/controlplane`, SDKs | Accepted · built |
 | [0033](0033-running-in-the-cloud.md) | Running in the cloud: `aw serve` and its sandboxes together, one server with Docker today, then a virtual machine a session in the same private network; AWS Lambda MicroVMs tried first, Cloudflare Containers second | `internal/sandbox`, `internal/session`, `internal/edge`, `cmd/aw-shim`, `images/` | Draft |
 | [0034](0034-shared-sessions-survive-a-restart.md) | Shared sessions survive a restart of `aw serve`: a service stop lets go of them and the next start picks them up, from a private note on disk; the budget is counted on the high side, the edge closes while `aw` is away, the clock runs on | `internal/session`, `internal/controlplane`, `internal/relay`, `internal/shim`, `internal/gateway`, `internal/edge`, `internal/sandbox` | Accepted · built |
-
-Upcoming:
-
-- **0007 Timeline and summary** (M2): timeline model and summary contents.

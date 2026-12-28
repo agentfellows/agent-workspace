@@ -33,7 +33,8 @@ Next: check `--sandbox lambda` (step 5 of [RFC 0033](docs/rfcs/0033-running-in-t
 on AWS itself, which costs money, so only on the maintainer's word. Until then it has run only
 against a stand-in: `deploy/aws/test-local.sh`, which is to pass after any change to it.
 `aw serve` and its sandboxes run in the same place, both local or both in
-the cloud. Next RFC to write: 0007 timeline and summary.
+the cloud. [RFC 0007](docs/rfcs/0007-timeline-and-summary.md)
+(timeline and summary) is a draft: nothing of it is built until the maintainer accepts it.
 
 ## Conventions
 
