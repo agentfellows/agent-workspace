@@ -244,3 +244,5 @@ Terminals:
 - **A session that waits in the queue has no link yet.** Asking for one answers `503 unavailable`, with `Retry-After`, until a worker has it.
 
 The rest is not built.
+
+Step 7, [the guide](../fleet.md), is written, for machines with Docker, Kubernetes and AWS. `deploy/kubernetes` has the set-up, and a script that runs it in a throwaway cluster. A round on rented machines is still to come.
