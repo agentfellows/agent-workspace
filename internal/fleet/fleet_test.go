@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
@@ -19,17 +21,19 @@ func init() { firstWait, mostWait = 20*time.Millisecond, 100*time.Millisecond }
 
 type testFleet struct {
 	*testing.T
-	db     string
-	store  *Store
-	srv    *Server
-	hs     *httptest.Server
-	client *aw.Client
-	queue  int           // how many sessions may wait
-	ups    *upstream.Set // the model keys the server has
+	db      string
+	store   *Store
+	srv     *Server
+	hs      *httptest.Server
+	client  *aw.Client
+	queue   int              // how many sessions may wait
+	ups     *upstream.Set    // the model keys the server has
+	sandbox sandbox.Provider // the machines'
+	public  *url.URL
 }
 
 func newFleet(t *testing.T) *testFleet {
-	f := &testFleet{T: t, db: testDB(t)}
+	f := &testFleet{sandbox: sandbox.None{}, T: t, db: testDB(t)}
 	f.store = open(t, f.db)
 	f.serve()
 	f.hs = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.srv.Handler().ServeHTTP(w, r) }))
@@ -41,7 +45,7 @@ func newFleet(t *testing.T) *testFleet {
 // serve starts a server on the fleet's database.
 func (f *testFleet) serve() {
 	f.Helper()
-	srv, err := NewServer(f.Context(), Config{Store: f.store, APIKey: "owner", MaxQueued: f.queue, Upstreams: f.ups, Log: io.Discard})
+	srv, err := NewServer(f.Context(), Config{Store: f.store, APIKey: "owner", MaxQueued: f.queue, Upstreams: f.ups, PublicURL: f.public, EmbedOrigins: []string{"https://app.example"}, Log: io.Discard})
 	if err != nil {
 		f.Fatal(err)
 	}

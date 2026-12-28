@@ -14,6 +14,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/sandbox/sandboxtest"
 	"github.com/agentfellows/agent-workspace/internal/session"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
@@ -92,7 +93,7 @@ func resumed(t *testing.T, f *fixture, id string) (r session.Resumed) {
 // RFC 0034 from end to end: the service stops, the agent runs on, and the next
 // service has the same browser back at the same screen.
 func TestASharedSessionOutlivesTheService(t *testing.T) {
-	sb := &isolated{}
+	sb := &sandboxtest.Isolated{}
 	f := setupShared(t)
 	f = serveShared(t, f.home, sb)
 	id, link := create(t, f, sharedManifest+"workspace: {name: kept}\n")
@@ -186,7 +187,7 @@ func count(types []string, want string) (n int) {
 }
 
 func TestAWaitingSessionIsStillJoinedAfterARestart(t *testing.T) {
-	sb := &isolated{}
+	sb := &sandboxtest.Isolated{}
 	f := setupShared(t)
 	f = serveShared(t, f.home, sb)
 	id, link := create(t, f, sharedManifest)
@@ -211,7 +212,7 @@ func TestAWaitingSessionIsStillJoinedAfterARestart(t *testing.T) {
 }
 
 func TestAnAgentThatEndsWhileTheServiceIsAway(t *testing.T) {
-	sb := &isolated{}
+	sb := &sandboxtest.Isolated{}
 	f := setupShared(t)
 	f = serveShared(t, f.home, sb)
 	id, link := create(t, f, sharedManifest)
@@ -231,7 +232,7 @@ func TestAnAgentThatEndsWhileTheServiceIsAway(t *testing.T) {
 }
 
 func TestASessionWhoseTimeRanOutWhileTheServiceWasAway(t *testing.T) {
-	sb := &isolated{}
+	sb := &sandboxtest.Isolated{}
 	f := setupShared(t)
 	f = serveShared(t, f.home, sb)
 	id, link := create(t, f, strings.Replace(sharedManifest, "1m", "2s", 1))
@@ -261,11 +262,11 @@ func TestSessionsThatCannotBeCarriedOn(t *testing.T) {
 	sandbox.PortWait = 300 * time.Millisecond
 	t.Cleanup(func() { sandbox.PortWait = was })
 	for name, c := range map[string]struct {
-		spoil func(t *testing.T, note string, sb *isolated, id string)
+		spoil func(t *testing.T, note string, sb *sandboxtest.Isolated, id string)
 		want  string
 	}{
-		"its sandbox is gone": {func(t *testing.T, _ string, sb *isolated, id string) { sb.RemoveLeft(t.Context(), id) }, "sandbox is gone"},
-		"its port is taken": {func(t *testing.T, note string, _ *isolated, _ string) {
+		"its sandbox is gone": {func(t *testing.T, _ string, sb *sandboxtest.Isolated, id string) { sb.RemoveLeft(t.Context(), id) }, "sandbox is gone"},
+		"its port is taken": {func(t *testing.T, note string, _ *sandboxtest.Isolated, _ string) {
 			b, _ := os.ReadFile(note)
 			var n struct{ Gateway string }
 			json.Unmarshal(b, &n)
@@ -275,18 +276,18 @@ func TestSessionsThatCannotBeCarriedOn(t *testing.T) {
 			}
 			t.Cleanup(func() { ln.Close() })
 		}, "the port its sandbox calls"},
-		"its note is damaged": {func(_ *testing.T, note string, _ *isolated, _ string) { os.Truncate(note, 40) }, "damaged"},
-		"its note is gone":    {func(_ *testing.T, note string, _ *isolated, _ string) { os.Remove(note) }, "aw stopped before the session had ended"},
-		"its recording is gone": {func(_ *testing.T, note string, _ *isolated, _ string) {
+		"its note is damaged": {func(_ *testing.T, note string, _ *sandboxtest.Isolated, _ string) { os.Truncate(note, 40) }, "damaged"},
+		"its note is gone":    {func(_ *testing.T, note string, _ *sandboxtest.Isolated, _ string) { os.Remove(note) }, "aw stopped before the session had ended"},
+		"its recording is gone": {func(_ *testing.T, note string, _ *sandboxtest.Isolated, _ string) {
 			os.Remove(filepath.Join(filepath.Dir(note), session.RecordingFile))
 		}, "terminal.cast"},
-		"its upstream is unknown": {func(t *testing.T, note string, _ *isolated, _ string) {
+		"its upstream is unknown": {func(t *testing.T, note string, _ *sandboxtest.Isolated, _ string) {
 			b, _ := os.ReadFile(note)
 			os.WriteFile(note, []byte(strings.Replace(string(b), `"upstream": "default"`, `"upstream": "old"`, 1)), 0o600)
 		}, `no upstream named "old"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sb := &isolated{}
+			sb := &sandboxtest.Isolated{}
 			f := setupShared(t)
 			f = serveShared(t, f.home, sb)
 			id, link := create(t, f, sharedManifest+"workspace: {name: kept}\n")
@@ -312,7 +313,7 @@ func TestSessionsThatCannotBeCarriedOn(t *testing.T) {
 }
 
 func TestEndingWhatWasLeft(t *testing.T) {
-	sb := &isolated{}
+	sb := &sandboxtest.Isolated{}
 	f := setupShared(t)
 	f = serveShared(t, f.home, sb)
 	id, link := create(t, f, sharedManifest)

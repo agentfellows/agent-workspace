@@ -120,11 +120,16 @@ func fleetStart(ctx context.Context, args []string) error {
 	database := fs.String("database", "", "the fleet's own Postgres database, postgres://user:password@host/name (default $AW_DATABASE_URL, which other users of this machine cannot see)")
 	queue := fs.Int("queue", 1000, "how many sessions may wait when every worker is full; more are refused, and 0 has none wait")
 	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
+	pages := registerPages(fs)
 	upstreams := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	fs.Parse(args)
 	url := cmp.Or(*database, os.Getenv("AW_DATABASE_URL"))
 	if url == "" {
 		return errors.New("a fleet needs a Postgres database: --database postgres://..., or AW_DATABASE_URL")
+	}
+	pub, origins, err := pages()
+	if err != nil {
+		return err
 	}
 	certs, err := on.certs()
 	if err != nil {
@@ -145,7 +150,7 @@ func fleetStart(ctx context.Context, args []string) error {
 		return err
 	}
 	defer st.Close()
-	srv, err := fleet.NewServer(ctx, fleet.Config{Store: st, APIKey: key, MaxQueued: *queue, Upstreams: ups, Log: os.Stderr})
+	srv, err := fleet.NewServer(ctx, fleet.Config{Store: st, APIKey: key, MaxQueued: *queue, Upstreams: ups, PublicURL: pub, EmbedOrigins: origins, Log: os.Stderr})
 	if err != nil {
 		return err
 	}

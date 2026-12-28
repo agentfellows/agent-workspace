@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/record"
+	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
@@ -36,7 +38,11 @@ type Config struct {
 	// Upstreams are the model providers whose keys the server has. Workers
 	// call them through it. With none, each worker needs a key of its own.
 	Upstreams *upstream.Set
-	Log       io.Writer
+	// PublicURL and EmbedOrigins are for shared sessions, as in
+	// relay.Handler.
+	PublicURL    *url.URL
+	EmbedOrigins []string
+	Log          io.Writer
 }
 
 // Server is the fleet's server.
@@ -44,6 +50,7 @@ type Server struct {
 	store   *Store
 	log     io.Writer
 	ups     *upstream.Set
+	pages   relay.Handler
 	handler http.Handler
 	// statusEvery is how often a worker is asked about itself.
 	statusEvery time.Duration
@@ -58,13 +65,15 @@ type Server struct {
 	wg     sync.WaitGroup
 	keys   [64]sync.Mutex // one is held while a session with an idempotency key is created
 
-	mu       sync.Mutex
-	lines    map[string]*line     // by worker ID
-	changed  chan struct{}        // closed, and replaced, when lines gains one
-	tracked  map[string]*tracked  // the sessions that are not over, by ID
-	used     map[string]int       // how many slots of each worker are taken
-	away     map[string]time.Time // since when each worker with sessions has been away
-	draining bool
+	mu        sync.Mutex
+	lines     map[string]*line     // by worker ID
+	changed   chan struct{}        // closed, and replaced, when lines gains one
+	tracked   map[string]*tracked  // the sessions that are not over, by ID
+	used      map[string]int       // how many slots of each worker are taken
+	away      map[string]time.Time // since when each worker with sessions has been away
+	expected  map[string]*terminal // the terminals' lines asked for, by their word
+	terminals map[string]int       // how many are open, by session
+	draining  bool
 
 	wake chan struct{} // has one when the queue may move
 }
@@ -84,7 +93,10 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.Upstreams == nil {
 		cfg.Upstreams = &upstream.Set{}
 	}
-	s := &Server{store: cfg.Store, log: cfg.Log, ups: cfg.Upstreams, statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: cfg.MaxQueued,
+	s := &Server{store: cfg.Store, log: cfg.Log, ups: cfg.Upstreams,
+		pages:    relay.Handler{Find: func(string) *relay.Relay { return nil }, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins},
+		expected: map[string]*terminal{}, terminals: map[string]int{},
+		statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: cfg.MaxQueued,
 		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{},
 		away: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	s.base, s.stop = context.WithCancel(context.Background())
@@ -106,6 +118,7 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	api.HandleFunc("PUT /v1/fleet/workers/{name}", s.setWorker)
 	api.HandleFunc("DELETE /v1/fleet/workers/{name}", s.removeWorker)
 	s.sessionRoutes(api)
+	mux.Handle("/", s.sharedPages())
 	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
 	s.handler = mux
 	return s, nil
@@ -201,6 +214,10 @@ func (s *Server) takeLine(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil: // the database is away, so the worker is to try again
 		ws.Close(websocket.StatusTryAgainLater, "try again")
+		return
+	}
+	if p.Terminal != "" {
+		s.takeTerminal(ctx, ws, p)
 		return
 	}
 	generation, err := s.store.connected(ctx, p.Worker)

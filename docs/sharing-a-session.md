@@ -115,6 +115,13 @@ The participant's browser must be able to reach `aw serve`.
 proxy that has the public address, add `--public-url https://aw.example.com`, so the links
 use it. The proxy must pass WebSockets on.
 
+## On a fleet
+
+On a fleet ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)), links lead to the fleet's server, so
+give `--public-url` and `--embed-origin` to `aw fleet start`. The machine that runs the session
+needs no public address. While a session waits for a machine it has no link: ask again when the
+answer is `503`.
+
 ## Afterwards
 
 `GET /v1/sessions/{id}/recording` is the terminal as an

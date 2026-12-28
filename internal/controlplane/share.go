@@ -1,7 +1,6 @@
 package controlplane
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -9,7 +8,6 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
-	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/session"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
@@ -26,23 +24,6 @@ func newShared() *shared { return &shared{ready: make(chan struct{})} }
 func (s *shared) set(r *relay.Relay) {
 	s.relay = r
 	close(s.ready)
-}
-
-// maxJoinWait bounds join_by: a session waiting holds a sandbox.
-const maxJoinWait = 7 * 24 * time.Hour
-
-func joinBy(req aw.CreateSessionRequest, m *manifest.Manifest) (time.Time, error) {
-	switch {
-	case req.JoinBy == nil:
-		return time.Time{}, nil
-	case !m.Sharing.Join:
-		return time.Time{}, errors.New("join_by is for a session whose manifest has sharing.join")
-	case time.Until(*req.JoinBy) > maxJoinWait:
-		return time.Time{}, errors.New("join_by is at most 7 days ahead")
-	}
-	// One already past is let through: a repeat of an earlier request must
-	// find its session. A new session with it ends at once, as not_joined.
-	return *req.JoinBy, nil
 }
 
 // relay returns the relay of a shared session running here, or nil.
@@ -104,7 +85,7 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 		base := s.cfg.PublicURL
 		if base == nil {
 			base = &url.URL{Scheme: "http", Host: r.Host}
-			if r.TLS != nil {
+			if r.TLS != nil || s.cfg.Worker && r.Header.Get("X-Forwarded-Proto") == "https" {
 				base.Scheme = "https"
 			}
 		}

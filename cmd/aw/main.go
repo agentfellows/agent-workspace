@@ -550,8 +550,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	on.register(fs, "127.0.0.1:7171")
 	var o serviceFlags
 	o.register(fs)
-	publicURL := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
-	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
+	pages := registerPages(fs)
 	endSessions := fs.Bool("end-sessions", false, "end the sessions a stopped aw serve left running, their files and records saved, and exit (RFC 0034)")
 	fs.Parse(args)
 	// Which signal stops the service matters, and ctx does not say.
@@ -561,7 +560,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	if *endSessions {
 		return endLeftSessions(o.sandbox)
 	}
-	pub, origins, err := shareFlags(*publicURL, *embed)
+	pub, origins, err := pages()
 	if err != nil {
 		return err
 	}
@@ -735,6 +734,14 @@ func endLeftSessions(sb string) error {
 		return fmt.Errorf("%d sessions could not be ended", failed)
 	}
 	return nil
+}
+
+// registerPages adds the flags for the pages of shared sessions. What it
+// returns reads them, once they are parsed.
+func registerPages(fs *flag.FlagSet) func() (*url.URL, []string, error) {
+	public := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
+	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
+	return func() (*url.URL, []string, error) { return shareFlags(*public, *embed) }
 }
 
 // shareFlags reads --public-url and --embed-origin.

@@ -4,123 +4,25 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/controlplane"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/sandbox/sandboxtest"
 	"github.com/agentfellows/agent-workspace/internal/session"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 	"github.com/coder/websocket"
 )
-
-// isolated is sandbox.None saying that it isolates the filesystem, so a
-// shared session can be run here without Docker. As in a container, the agent
-// runs on when the program that started it is killed.
-type isolated struct {
-	mu    sync.Mutex
-	insts map[string]*isolatedInstance
-}
-
-func (*isolated) Name() string { return "isolated" }
-
-func (i *isolated) Create(ctx context.Context, s sandbox.Spec) (sandbox.Instance, error) {
-	none, err := sandbox.None{}.Create(ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	inst := &isolatedInstance{Instance: none, dir: s.Workspace}
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	if i.insts == nil {
-		i.insts = map[string]*isolatedInstance{}
-	}
-	i.insts[s.SessionID] = inst
-	return inst, nil
-}
-
-func (i *isolated) Reopen(_ context.Context, id, _ string) (sandbox.Instance, error) {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	if inst := i.insts[id]; inst != nil && !inst.gone.Load() {
-		return inst, nil
-	}
-	return nil, errors.New("the sandbox is gone")
-}
-
-func (i *isolated) RemoveLeft(ctx context.Context, id string) error {
-	i.mu.Lock()
-	inst := i.insts[id]
-	i.mu.Unlock()
-	if inst == nil {
-		return nil
-	}
-	return inst.Remove(ctx)
-}
-
-type isolatedInstance struct {
-	sandbox.Instance
-	dir  string
-	shim atomic.Int64 // the process of aw-shim run
-	gone atomic.Bool
-}
-
-func (*isolatedInstance) Enforced() sandbox.Enforcement {
-	return sandbox.Enforcement{FilesystemIsolation: true, CredentialIsolation: true}
-}
-
-func (i *isolatedInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio sandbox.Stdio) (int, error) {
-	if argv[0] != "aw-shim" {
-		return i.Instance.Exec(ctx, argv, env, stdio)
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir, cmd.Env = i.dir, os.Environ()
-	for k, v := range env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
-	if err := cmd.Start(); err != nil {
-		return -1, err
-	}
-	if argv[1] == "run" {
-		i.shim.Store(int64(cmd.Process.Pid))
-	}
-	done := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(done) }()
-	select {
-	case <-done:
-		return cmd.ProcessState.ExitCode(), nil
-	case <-ctx.Done():
-		if argv[1] != "run" {
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		return 137, nil
-	}
-}
-
-func (i *isolatedInstance) Remove(ctx context.Context) error {
-	i.gone.Store(true)
-	if pid := i.shim.Load(); pid != 0 {
-		_ = syscall.Kill(int(pid), syscall.SIGKILL) // its terminal goes, and the agent with it
-	}
-	return i.Instance.Remove(ctx)
-}
 
 const sharedAgent = `#!/bin/sh
 echo "ready"
@@ -133,44 +35,17 @@ done
 
 const sharedManifest = "version: 1\nname: shared\nduration: 1m\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
 
-// buildShim builds aw-shim once for all the tests. TestMain removes it.
-var buildShim = sync.OnceValues(func() (string, error) {
-	dir, err := os.MkdirTemp("", "aw-shim-test")
-	if err != nil {
-		return "", err
-	}
-	shimDir = dir
-	if out, err := exec.Command("go", "build", "-o", dir, "../../cmd/aw-shim").CombinedOutput(); err != nil {
-		return "", fmt.Errorf("building aw-shim: %w\n%s", err, out)
-	}
-	return filepath.Join(dir, "aw-shim"), nil
-})
-
-var shimDir string
-
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if shimDir != "" {
-		os.RemoveAll(shimDir)
-	}
-	os.Exit(code)
-}
+func TestMain(m *testing.M) { sandboxtest.Main(m) }
 
 func setupShared(t *testing.T) *fixture {
 	t.Helper()
 	bin := t.TempDir()
-	built, err := buildShim()
-	if err == nil {
-		err = os.Symlink(built, filepath.Join(bin, "aw-shim"))
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	sandboxtest.Shim(t, bin)
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(sharedAgent), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return serveShared(t, t.TempDir(), &isolated{})
+	return serveShared(t, t.TempDir(), &sandboxtest.Isolated{})
 }
 
 // serveShared is a service on a home that may have been another's.

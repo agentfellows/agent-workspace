@@ -91,7 +91,14 @@ type Handler struct {
 	PublicURL *url.URL
 	// EmbedOrigins are the other sites whose pages may connect.
 	EmbedOrigins []string
+	// Fronted is for a worker of a fleet (RFC 0035). Every request then comes
+	// from the fleet's server, which has checked where the page is from, and
+	// says it in OwnPageHeader. PublicURL and EmbedOrigins are not used.
+	Fronted bool
 }
+
+// OwnPageHeader is "true" when the page asking is the service's own.
+const OwnPageHeader = "Agent-Workspace-Own-Page"
 
 // Register adds the pages to mux. None needs the service's API key: a page
 // has a token, for one session, and nothing else.
@@ -142,9 +149,19 @@ func page(w http.ResponseWriter, r *http.Request) {
 
 func cookieName(path, id string) string { return "aw_" + path + "_" + id }
 
+// MayConnect says whether the page that asks is the service's own, or one of
+// EmbedOrigins.
+func (h *Handler) MayConnect(r *http.Request) (own, may bool) {
+	own = h.sameOrigin(r)
+	return own, own || h.Fronted || slices.Contains(h.EmbedOrigins, r.Header.Get("Origin"))
+}
+
 // sameOrigin refuses a request another site's page makes with the visitor's
 // cookie. A request with no Origin does not come from a page.
 func (h *Handler) sameOrigin(r *http.Request) bool {
+	if h.Fronted {
+		return r.Header.Get(OwnPageHeader) == "true"
+	}
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
@@ -160,7 +177,7 @@ func (h *Handler) redeem(path string, role Role) http.HandlerFunc {
 			Token string `json:"token"`
 		}
 		if !h.sameOrigin(r) || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body) != nil {
-			refuse(w, http.StatusBadRequest, "invalid", "the request is not one this page makes")
+			Refuse(w, http.StatusBadRequest, "invalid", "the request is not one this page makes")
 			return
 		}
 		id := r.PathValue("id")
@@ -171,17 +188,18 @@ func (h *Handler) redeem(path string, role Role) http.HandlerFunc {
 			lease, err = rl.Redeem(role, body.Token)
 		}
 		if err != nil {
-			refuse(w, http.StatusForbidden, code(err), err.Error())
+			Refuse(w, http.StatusForbidden, code(err), err.Error())
 			return
 		}
-		https := r.TLS != nil || h.PublicURL != nil && h.PublicURL.Scheme == "https"
+		https := h.Fronted && r.Header.Get("X-Forwarded-Proto") == "https" || r.TLS != nil || h.PublicURL != nil && h.PublicURL.Scheme == "https"
 		http.SetCookie(w, &http.Cookie{Name: cookieName(path, id), Value: lease, Path: "/" + path + "/" + id,
 			HttpOnly: true, Secure: https, SameSite: http.SameSiteStrictMode, MaxAge: 7 * 24 * 3600})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func refuse(w http.ResponseWriter, status int, code, msg string) {
+// Refuse answers a page in the form it reads.
+func Refuse(w http.ResponseWriter, status int, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": msg}})
@@ -196,9 +214,9 @@ const (
 // attach is the WebSocket a page keeps open.
 func (h *Handler) attach(path string, role Role) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		own := h.sameOrigin(r)
-		if !own && !slices.Contains(h.EmbedOrigins, r.Header.Get("Origin")) {
-			refuse(w, http.StatusForbidden, "origin", "this site's pages may not connect: see aw serve --embed-origin")
+		own, may := h.MayConnect(r)
+		if !may {
+			Refuse(w, http.StatusForbidden, "origin", "this site's pages may not connect: see aw serve --embed-origin")
 			return
 		}
 		// The origin is checked above, which also knows PublicURL.

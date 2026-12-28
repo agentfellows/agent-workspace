@@ -49,6 +49,9 @@ type (
 	proof struct {
 		Worker    string `json:"worker"`
 		Signature []byte `json:"signature"`
+		// Terminal makes it the line of one terminal: the word the server
+		// asked for it with.
+		Terminal string `json:"terminal,omitempty"`
 	}
 	welcome struct {
 		Generation int64 `json:"generation"`
