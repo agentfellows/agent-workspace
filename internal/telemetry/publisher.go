@@ -257,7 +257,7 @@ func (p *Publisher) next() (*batch, error) {
 			p.traces[ev.SessionID] = t
 		}
 		if ev.NotRecorded {
-			spans = append(spans, t.tool(ev))
+			spans = append(spans, t.notRecorded(ev))
 		} else if ev.Seq > t.lastSeq {
 			spans = append(spans, t.apply(ev.Event)...)
 		}

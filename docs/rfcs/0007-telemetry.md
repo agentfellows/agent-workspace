@@ -211,10 +211,11 @@ Each step is a pull request that is useful by itself.
 
 ## Implementation status
 
-Step 1 is built: the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Step 2 is built too: labels, in the API, both SDKs and `aw run --label`. So is step 3: tool calls, in `internal/gateway/toolcalls.go`. Step 4 is not.
+All four steps are built. Step 1 is the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Step 2 is labels, in the API, both SDKs and `aw run --label`. Step 3 is tool calls, in `internal/gateway/toolcalls.go`. Step 4 is the count of changed files, in `internal/session/files.go`.
 
 - **Checked with real agents** in Docker and a stand-in model: Claude Code to OpenTelemetry's own collector (0.167.0), OpenCode to agent-top, and goose to a collector that was away, whose session went out with the next `aw`. The prompt was in none of what arrived.
 - **Tool calls checked** with all five agents in Docker: each one's calls arrived, and `aw.tool.worked` was what `bench/timeline-traffic` had found for that agent. A call whose result never comes is sent as `unknown` when the turn ends. Tools that the provider runs itself, such as its web search, are not noted.
+- **Changed files** are a `files.changed` span in each turn, with `aw.files.added`, `aw.files.changed` and `aw.files.removed`. A file has changed when its size or its time has. Git's own folder is left out. There is no count for a workspace of more than 50,000 files, for one that did not come back whole, or for a shared session that another `aw` picked up.
 - **`gen_ai.provider.name` is always `anthropic`,** the format the gateway speaks, also when `--upstream` names another provider that speaks it.
 - **A collector that answers 401, 403 or 404** is tried again too: a wrong key or address is the owner's to put right, and the data is good.
 - **Also read:** `OTEL_SERVICE_NAME`, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER=none`, and the settings for traces alone (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `..._HEADERS`). When they ask for gRPC, `aw` says that it does not speak it, and sends nothing.

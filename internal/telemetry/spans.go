@@ -67,7 +67,7 @@ var moments = map[string]bool{
 func used(typ string) bool {
 	switch typ {
 	case ledger.SessionCreated, ledger.SessionStarted, ledger.SessionEnded, ledger.TurnStarted,
-		ledger.TurnEnded, ledger.ModelRequest, ledger.BudgetConsumed, ledger.ModelFailed, gateway.ToolCalled:
+		ledger.TurnEnded, ledger.ModelRequest, ledger.BudgetConsumed, ledger.ModelFailed, gateway.ToolCalled, session.FilesChanged:
 		return true
 	}
 	return moments[typ]
@@ -170,7 +170,18 @@ func (t *trace) apply(ev ledger.Event) []span {
 	return nil
 }
 
-// tool is the span of a tool call, which is not in the record. Its time is an
+// notRecorded is the span of what is not in the record.
+func (t *trace) notRecorded(w ledger.Waiting) span {
+	if w.Type == session.FilesChanged {
+		var c session.FileCounts
+		_ = w.Decode(&c)
+		return t.span("files/"+strconv.FormatInt(w.ID, 10), t.parent(), w.Type, w.Time, w.Time,
+			number("aw.files.added", int64(c.Added)), number("aw.files.changed", int64(c.Changed)), number("aw.files.removed", int64(c.Removed)))
+	}
+	return t.tool(w)
+}
+
+// tool is the span of a tool call. Its time is an
 // estimate: from the model's answer to the request that brought the result.
 func (t *trace) tool(w ledger.Waiting) span {
 	var c gateway.ToolCall
