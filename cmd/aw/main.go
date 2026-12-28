@@ -53,7 +53,7 @@ Usage:
   aw prices [model-id]                show the price table, or the price of one model
   aw serve [--addr 127.0.0.1:7171]    run the service API for applications
   aw serve --end-sessions             end the sessions a stopped aw serve left running, and exit
-  aw fleet start --database <url>     run the server of a fleet of machines (RFC 0035, being built)
+  aw fleet start --database <url>     run the server of a fleet of machines
   aw fleet join-code                  make a code with which one machine can join
   aw fleet workers                    list the fleet's machines
   aw fleet drain <name>               give a machine no new sessions; aw fleet resume <name> undoes it
