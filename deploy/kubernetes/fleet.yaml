@@ -1,0 +1,115 @@
+# A fleet on Kubernetes: one server, and workers that each have a Docker of
+# their own. docs/fleet.md says what to change here, and which secrets to make.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-workspace
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aw-fleet
+  namespace: agent-workspace
+spec:
+  replicas: 1 # a fleet has one server
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: aw-fleet}}
+  template:
+    metadata: {labels: {app: aw-fleet}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: server
+          image: agent-workspace/aw:latest # CHANGE: yours, in your registry
+          imagePullPolicy: IfNotPresent
+          args:
+            - fleet
+            - start
+            - --addr=0.0.0.0:7272
+            - --tls-cert=/tls/tls.crt
+            - --tls-key=/tls/tls.key
+            - --public-url=https://fleet.example.com # CHANGE
+          envFrom: [{secretRef: {name: aw-fleet}}] # AW_API_KEY, AW_DATABASE_URL, AW_UPSTREAM_API_KEY
+          ports: [{containerPort: 7272}]
+          readinessProbe:
+            httpGet: {path: /v1/health, port: 7272, scheme: HTTPS}
+            periodSeconds: 5
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+      volumes: [{name: tls, secret: {secretName: aw-fleet-tls}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aw-fleet
+  namespace: agent-workspace
+spec:
+  type: LoadBalancer
+  selector: {app: aw-fleet}
+  ports: [{port: 443, targetPort: 7272}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aw-worker
+  namespace: agent-workspace
+spec:
+  clusterIP: None # only names the pods: nothing connects to a worker
+  selector: {app: aw-worker}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: aw-worker
+  namespace: agent-workspace
+spec:
+  replicas: 2
+  serviceName: aw-worker
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {app: aw-worker}}
+  template:
+    metadata: {labels: {app: aw-worker}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90 # for its sessions to end and be recorded
+      securityContext: {fsGroup: 1000}
+      # Its Docker is privileged, and so controls the machine it is on. Give
+      # workers machines that run nothing else:
+      # nodeSelector: {agent-workspace: worker}
+      # tolerations: [{key: agent-workspace, operator: Exists}]
+      initContainers:
+        - name: docker
+          image: docker:28-dind
+          restartPolicy: Always # beside the worker, and stopped after it
+          args: [dockerd, --host=unix:///run/aw/docker.sock, --group=1000]
+          securityContext: {privileged: true}
+          startupProbe:
+            exec: {command: [docker, --host=unix:///run/aw/docker.sock, info]}
+            periodSeconds: 2
+            failureThreshold: 60
+          volumeMounts:
+            - {name: run, mountPath: /run/aw}
+            - {name: docker, mountPath: /var/lib/docker}
+            - {name: state, mountPath: /var/lib/agent-workspace} # the same path as the worker's
+      containers:
+        - name: worker
+          image: agent-workspace/aw:latest # CHANGE
+          imagePullPolicy: IfNotPresent
+          command: [sh, -c]
+          args: ['until [ -s "$AW_HOME/worker.json" ]; do echo "waiting for: aw worker join"; sleep 3; done; exec aw worker start --slots 4']
+          env:
+            - {name: DOCKER_HOST, value: "unix:///run/aw/docker.sock"}
+            - {name: AW_EDGE_IMAGE, value: "agent-workspace/edge:latest"} # CHANGE
+          securityContext: {runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: run, mountPath: /run/aw}
+            - {name: state, mountPath: /var/lib/agent-workspace}
+      volumes:
+        - {name: run, emptyDir: {}}
+        - {name: docker, emptyDir: {}}
+  volumeClaimTemplates:
+    - metadata: {name: state} # who it is, and its sessions' records and files
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 20Gi}}
