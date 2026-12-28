@@ -104,9 +104,9 @@ Code's first-run prompts), `--sandbox=none`, and `aw watch` during a run.
 4. **A request in flight at expiry is not metered.** The ledger has its `model.request` and
    no `budget.consumed`, and the session totals show zero requests. Against a real provider,
    tokens generated before the disconnect could be billed and not recorded.
-   *Partly addressed: `session.ended` now waits for metering in flight, so its totals agree
-   with the ledger. A reply cut off partway is charged by estimate (RFC 0003); a call
-   cut off before any usage arrives is still not metered.*
+   *Addressed: `session.ended` now waits for metering in flight, so its totals agree with
+   the ledger. A reply cut off partway is charged by estimate. A call cut off before any
+   usage arrives is charged the provider's count, or a guess when none comes (RFC 0003).*
 5. **Budget overshoot is one request.** $0.042 was spent against a $0.03 budget, because the
    check runs before a request and the third request started under the limit. This matches
    RFC 0003.

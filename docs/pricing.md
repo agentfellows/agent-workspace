@@ -197,9 +197,10 @@ at all. Both can be set. Whichever runs out first stops the session.
 - **One price per model.** DeepSeek charges half price off-peak. The table carries the peak
   price, so off-peak use is over-counted, never under.
 - **An unknown model is over-charged** until you add a row. That is deliberate.
-- **A call cut off before its reply starts is not counted.** Nothing reaches the meter. A
-  reply cut off partway is charged by estimate, and marked `usage_estimated`
-  ([RFC 0003](rfcs/0003-model-gateway.md)).
+- **A call cut off is sometimes an estimate.** When the agent hangs up before the reply
+  starts, the gateway waits for the provider's own count and charges that. When the count
+  never comes, or a reply is cut off partway, it charges an estimate that errs on the high
+  side, and marks it `usage_estimated` ([RFC 0003](rfcs/0003-model-gateway.md)).
 - **A subscription has no per-token price.** Only API keys are supported as the upstream
   credential today.
 - **Only the Anthropic Messages API is metered.** Harnesses that speak another API cannot be

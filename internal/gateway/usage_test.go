@@ -85,7 +85,7 @@ func TestMeterEstimatesOnlyWhatTheProviderDidNotCount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got Usage
 			var estimated bool
-			m := newMeter(io.NopCloser(strings.NewReader(tc.body)), tc.sse, func(_ string, u Usage, e bool) { got, estimated = u, e })
+			m := newMeter(io.NopCloser(strings.NewReader(tc.body)), tc.sse, Usage{}, func() {}, func(_ string, u Usage, e bool) { got, estimated = u, e })
 			io.Copy(io.Discard, m)
 			m.Close()
 			if got.OutputTokens != tc.output || estimated != tc.estimated {

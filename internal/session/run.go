@@ -772,6 +772,8 @@ func (s *running) runHarness(ctx context.Context, t *turn, gw *gateway.Gateway, 
 func (s *running) settle(gw *gateway.Gateway) {
 	if !s.m.IsWarm() {
 		s.removeSandbox()
+		gw.Idle()
+		gw.Drain(3 * time.Second)
 		s.shutGateway()
 		return
 	}

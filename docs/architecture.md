@@ -117,6 +117,7 @@ aw run -f m.yaml [--prompt "..."]
   │                                              ─► harness.started {mode, argv, permissions}
   │     ↳ every model call:  model.request → budget.consumed [→ budget.exhausted]
   │     ↳ upstream refused or unreachable: model.failed {model, status, message}
+  │     ↳ agent hangs up early: still charged, by the provider's count or a guess
   │     ↳ after budget/expiry: gateway.rejected
   │     ↳ other traffic, through the edge:  network.allowed / network.blocked
   │     ↳ at expires_at:     session.expired, sandbox destroyed (kills the harness)
