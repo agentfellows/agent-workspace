@@ -274,6 +274,7 @@ The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, an
 | A named workspace another session is using | `409 conflict` |
 | Every slot is taken (`aw serve --slots 8`) | `503 full`, with `Retry-After` |
 | The service is draining | `503 draining` |
+| On a fleet's server: the session's machine is not connected | `503 unavailable`, with `Retry-After` |
 | Listening beyond this machine (`--addr 0.0.0.0:7171`) without `--tls-cert` and `--tls-key` | `aw serve` will not start: the key would cross the network in clear |
 
 A refused request leaves no session behind. When it was refused as `full` or `draining`, its idempotency key can be used again.

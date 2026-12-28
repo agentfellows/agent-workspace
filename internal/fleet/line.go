@@ -25,6 +25,10 @@ const (
 	giveUp   = 5 * time.Second
 )
 
+// finishFor is how long a worker that stops goes on answering, so that the
+// server hears how its sessions ended.
+const finishFor = 5 * time.Second
+
 // maxStreams is how many requests may be on a line at once. Each session that
 // is followed is one, all the time.
 const maxStreams = 2000
@@ -101,8 +105,10 @@ func (c *lineConn) reason() error {
 
 // oneConn is a listener that has one connection, and ends with it.
 type oneConn struct {
-	conn  *lineConn
-	given bool
+	conn   *lineConn
+	given  bool
+	once   sync.Once
+	closed chan struct{}
 }
 
 func (o *oneConn) Accept() (net.Conn, error) {
@@ -110,11 +116,19 @@ func (o *oneConn) Accept() (net.Conn, error) {
 		o.given = true
 		return o.conn, nil
 	}
-	<-o.conn.gone
+	select {
+	case <-o.conn.gone:
+	case <-o.closed:
+	}
 	return nil, errors.New("the line is closed")
 }
 func (o *oneConn) Addr() net.Addr { return o.conn.LocalAddr() }
-func (o *oneConn) Close() error   { return o.conn.Close() }
+
+// Close leaves the connection open: what is being answered on it goes on.
+func (o *oneConn) Close() error {
+	o.once.Do(func() { close(o.closed) })
+	return nil
+}
 
 // ask makes the server's end of a line: what requests to the worker go
 // through.
@@ -127,10 +141,22 @@ func ask(ctx context.Context, conn net.Conn) (*http.ClientConn, error) {
 	return t.NewClientConn(ctx, "http", "worker:80")
 }
 
-// answer serves h on the worker's end of a line until the line ends.
-func answer(conn *lineConn, h http.Handler) {
+// answer serves h on the worker's end of a line until the line ends. Once ctx
+// is done, it finishes what is being answered, but for no longer than finishFor.
+func answer(ctx context.Context, conn *lineConn, h http.Handler) {
 	srv := &http.Server{Handler: h, Protocols: plainHTTP2(),
 		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: maxStreams, SendPingTimeout: askAfter, PingTimeout: giveUp}}
-	_ = srv.Serve(&oneConn{conn: conn})
+	finished := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(finished)
+		sctx, cancel := context.WithTimeout(context.Background(), finishFor)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	})
+	_ = srv.Serve(&oneConn{conn: conn, closed: make(chan struct{})})
+	if !stop() {
+		<-finished
+	}
 	srv.Close()
+	conn.Close()
 }

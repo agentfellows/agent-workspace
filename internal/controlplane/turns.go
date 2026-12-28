@@ -32,10 +32,10 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	tm, err := manifest.Parse([]byte(req.Manifest))
 	if err != nil {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(apihttp.SplitErrors(err), "; "))
 		return
 	}
-	key, ok := idempotencyKey(w, r)
+	key, ok := apihttp.IdempotencyKey(w, r)
 	if !ok {
 		return
 	}
@@ -207,19 +207,6 @@ func (s *Server) endIdleHolder(name string) bool {
 	case <-time.After(30 * time.Second):
 		return false
 	}
-}
-
-// idempotencyKey reads the Idempotency-Key header, "" when there is none.
-func idempotencyKey(w http.ResponseWriter, r *http.Request) (string, bool) {
-	key, ok := r.Header[http.CanonicalHeaderKey(aw.IdempotencyKeyHeader)]
-	if !ok {
-		return "", true
-	}
-	if len(key) != 1 || !validKey(key[0]) {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, aw.IdempotencyKeyHeader+" must be one value of 1 to 255 printable ASCII characters")
-		return "", false
-	}
-	return key[0], true
 }
 
 // turnFingerprint identifies a turn's request by its content, as

@@ -90,7 +90,7 @@ Pages with pictures for each part:
 | `internal/sandbox` | Provision/exec/destroy an isolated workspace and its network; declare what it enforces | — | models, billing |
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
 | `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |
-| `internal/fleet` | The fleet's server ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)); and a worker's connection to it: joining, the line, the record in Postgres | ledger, `sdk/go` types | how sessions are run or isolated |
+| `internal/fleet` | The fleet's server ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)); and a worker's connection to it: joining, the line, where each session runs, the record in Postgres | record, ledger, manifest, `sdk/go` | how sessions are run or isolated |
 | `internal/apihttp` | Reading, answering and authenticating API requests | `sdk/go` types | what is asked |
 | `internal/record` | Answer the API's questions about a session from its record | ledger, replay, `sdk/go` types | where the record is kept |
 | `internal/replay` | Derive a session's state from events | ledger (+ payload types) | how events were produced |

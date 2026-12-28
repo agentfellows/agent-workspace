@@ -7,17 +7,13 @@ package controlplane
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,6 +59,10 @@ type Config struct {
 	// Slots is how many sessions the service has at once; 0 is no limit
 	// (RFC 0035).
 	Slots int
+
+	// Worker is true when only a fleet's server calls the service, which gives
+	// each session its ID (RFC 0035).
+	Worker bool
 
 	// PollEvery is how often a followed event stream checks for new events.
 	PollEvery time.Duration
@@ -141,7 +141,7 @@ func New(cfg Config) *Server {
 		apihttp.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	api := http.NewServeMux()
-	api.HandleFunc("POST /v1/manifests/validate", s.validate)
+	api.HandleFunc("POST /v1/manifests/validate", apihttp.ValidateManifest)
 	api.HandleFunc("POST /v1/sessions", s.createSession)
 	api.HandleFunc("GET /v1/sessions", s.listSessions)
 	api.HandleFunc("GET /v1/sessions/{id}", s.record.Get)
@@ -187,18 +187,6 @@ func (s *Server) stop(ctx context.Context, why error) error {
 	}
 }
 
-func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
-	var req aw.ValidateRequest
-	if !apihttp.Decode(w, r, &req) {
-		return
-	}
-	res := aw.ValidateResult{OK: true}
-	if _, err := manifest.Parse([]byte(req.Manifest)); err != nil {
-		res.OK, res.Errors = false, splitErrors(err)
-	}
-	apihttp.WriteJSON(w, http.StatusOK, res)
-}
-
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var req aw.CreateSessionRequest
 	if !apihttp.Decode(w, r, &req) {
@@ -206,7 +194,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := manifest.Parse([]byte(req.Manifest))
 	if err != nil {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(apihttp.SplitErrors(err), "; "))
 		return
 	}
 	if strings.TrimSpace(req.Prompt) == "" && !m.Sharing.Join {
@@ -223,7 +211,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
-	id, err := s.newID()
+	id, err := s.idFor(r)
 	if err != nil {
 		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
@@ -259,11 +247,11 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	// names, before the workspace is checked, so retrying a request whose
 	// session still holds its workspace returns that session (RFC 0015).
 	// Before the slots too, so a full service still answers it.
-	key, ok := idempotencyKey(w, r)
+	key, ok := apihttp.IdempotencyKey(w, r)
 	if !ok {
 		return
 	}
-	fp, known := fingerprint(req), false
+	fp, known := apihttp.Fingerprint(req), false
 	if key != "" {
 		// Held until this handler returns, which is after the session is
 		// registered as running below.
@@ -391,6 +379,15 @@ func (s *Server) launch(id string, rn *run, logFile *os.File, do func() (session
 		delete(s.running, id)
 		s.mu.Unlock()
 	}()
+}
+
+// idFor returns the new session's ID: the one a fleet's server gave it, or a
+// new one.
+func (s *Server) idFor(r *http.Request) (string, error) {
+	if id := r.Header.Get(apihttp.SessionIDHeader); s.cfg.Worker && id != "" {
+		return id, nil
+	}
+	return s.newID()
 }
 
 // newID returns a session ID not used before.
@@ -631,33 +628,9 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	apihttp.WriteJSON(w, http.StatusOK, out)
 }
 
-// splitErrors turns a joined validation error into one message per problem.
-func splitErrors(err error) []string {
-	var out []string
-	for _, line := range strings.Split(err.Error(), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
 // keyStartGrace is how long after a key is reserved its session may still be
 // starting. A repeat within it, finding no session, is told to retry.
 const keyStartGrace = 30 * time.Second
-
-// validKey reports whether k is 1 to 255 printable ASCII characters.
-func validKey(k string) bool {
-	if len(k) < 1 || len(k) > 255 {
-		return false
-	}
-	for i := 0; i < len(k); i++ {
-		if k[i] < 0x20 || k[i] > 0x7e {
-			return false
-		}
-	}
-	return true
-}
 
 // listUpstreams answers which upstream profiles sessions may name, and
 // whether each has its key, never the key itself (RFC 0010).
@@ -667,28 +640,4 @@ func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
 		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
 	}
 	apihttp.WriteJSON(w, http.StatusOK, list)
-}
-
-// fingerprint identifies a create request by its content: the manifest,
-// prompt and output format as received. Each is length-prefixed so that no
-// two different requests share a fingerprint.
-func fingerprint(req aw.CreateSessionRequest) string {
-	h := sha256.New()
-	for _, f := range []string{req.Manifest, req.Prompt, req.OutputFormat} {
-		fmt.Fprintf(h, "%d:%s", len(f), f)
-	}
-	// Only when named, so a request naming none keeps the fingerprint it
-	// had before upstreams could be named.
-	if req.Upstream != "" {
-		fmt.Fprintf(h, "%d:%s", len(req.Upstream), req.Upstream)
-	}
-	if req.JoinBy != nil {
-		t := req.JoinBy.UTC().Format(time.RFC3339Nano)
-		fmt.Fprintf(h, "join_by%d:%s", len(t), t)
-	}
-	for _, k := range slices.Sorted(maps.Keys(req.Labels)) {
-		v := req.Labels[k]
-		fmt.Fprintf(h, "label%d:%s%d:%s", len(k), k, len(v), v)
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }

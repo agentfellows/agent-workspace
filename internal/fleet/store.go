@@ -47,6 +47,27 @@ var migrations = []string{
 		hash    bytea       PRIMARY KEY,
 		expires timestamptz NOT NULL
 	);`,
+
+	// Where each session runs. request, which has the prompt, is kept only
+	// until the worker has it. final is the session's state once it is over.
+	`CREATE TABLE sessions (
+		id         text        PRIMARY KEY,
+		worker     text        NOT NULL,
+		state      text        NOT NULL CHECK (state IN ('placed', 'started', 'ended')),
+		created_at timestamptz NOT NULL DEFAULT now(),
+		name       text        NOT NULL,
+		workspace  text        NOT NULL,
+		labels     json,
+		request    json,
+		final      json
+	);
+	CREATE INDEX sessions_not_ended ON sessions (id) WHERE state <> 'ended';
+	CREATE INDEX sessions_by_workspace ON sessions (workspace, created_at) WHERE workspace <> '';
+	CREATE TABLE session_keys (
+		key         text PRIMARY KEY,
+		session_id  text NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		fingerprint text NOT NULL
+	);`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so

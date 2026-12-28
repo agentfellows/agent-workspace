@@ -28,12 +28,23 @@ type testFleet struct {
 func newFleet(t *testing.T) *testFleet {
 	f := &testFleet{T: t, db: testDB(t)}
 	f.store = open(t, f.db)
-	f.srv = NewServer(f.store, "owner", io.Discard)
-	f.srv.statusEvery = 20 * time.Millisecond
+	f.serve()
 	f.hs = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.srv.Handler().ServeHTTP(w, r) }))
 	f.client = aw.New(f.hs.URL, "owner")
 	t.Cleanup(func() { f.srv.Close(); f.hs.Close() })
 	return f
+}
+
+// serve starts a server on the fleet's database.
+func (f *testFleet) serve() {
+	f.Helper()
+	srv, err := NewServer(f.Context(), f.store, "owner", io.Discard)
+	if err != nil {
+		f.Fatal(err)
+	}
+	srv.statusEvery = 20 * time.Millisecond
+	srv.record.PollEvery = 20 * time.Millisecond
+	f.srv = srv
 }
 
 func (f *testFleet) join(name string) *Identity {
@@ -237,7 +248,7 @@ func TestAWorkerConnectsAgain(t *testing.T) {
 	p.start(t)
 	f.waitOnline("one", true)
 
-	f.srv.Close() // the server
+	f.srv.hangUp() // the server
 	f.waitOnline("one", true)
 	if n, err := f.store.worker(t.Context(), id.Worker); err != nil || n.connectedAt == nil {
 		t.Errorf("%+v, %v", n, err)
