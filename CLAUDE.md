@@ -27,7 +27,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | M0 Local | manifest → sandbox → gateway → ledger → `aw watch` on one machine | Done |
 | M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser built |
 | M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | In progress: telemetry and labels built |
-| M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
+| M3 Public API and SDKs | several applications on one service: keys, spending caps, usage, webhooks, SDKs in TypeScript and Python ([RFC 0036](docs/rfcs/0036-several-applications.md), accepted) | In progress |
 | M4 Fleet | one server, many workers that connect out to it, record in Postgres ([RFC 0035](docs/rfcs/0035-a-fleet-of-workers.md), accepted) | Done: checked on rented machines and on EKS ([guide](docs/fleet.md)) |
 
 `--sandbox lambda` ([RFC 0033](docs/rfcs/0033-running-in-the-cloud.md)) was checked on AWS on

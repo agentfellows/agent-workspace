@@ -1,6 +1,6 @@
 # RFC 0036: Several applications on one service
 
-- **Status:** Draft, for the maintainer's review
+- **Status:** Accepted, 2026-12-28
 - **Created:** 2026-12-28
 - **Component:** `internal/controlplane`, `internal/fleet`, `internal/ledger`, `internal/apihttp`, `cmd/aw`, `sdk/`
 - **Related:** [RFC 0004](0004-platform-api-and-sdks.md) (the API; this replaces its "later slices"), [RFC 0007](0007-telemetry.md) (labels), [RFC 0010](0010-upstream-credentials.md) (model keys), [RFC 0015](0015-idempotent-session-creation.md) (asking twice), [RFC 0035](0035-a-fleet-of-workers.md) (the fleet), [ADR 0009](../decisions/0009-participants-and-joining.md), [M3](../milestones/m3-public-api.md)
@@ -137,7 +137,7 @@ aw app set training-site --webhook https://training.example.com/aw    # prints t
 ### 6. SDKs and an example
 
 - **An OpenAPI file** describes the whole API. A test compares it with the server's addresses, so it cannot fall behind. Other languages can make a client from it.
-- **A TypeScript SDK for servers,** beside those for Go and Rust, with a function that checks a webhook.
+- **SDKs for servers in TypeScript and Python,** beside those for Go and Rust. All four get a function that checks a webhook.
 - **A sample application** in `examples/`, which uses only the public API: it starts a session, shows its terminal in a page, and shows the result when the webhook comes.
 
 ## What is left out, and why
@@ -147,7 +147,6 @@ M3 as first written has more. These are left out on purpose:
 - **Templates stored in the service.** A template is a session file with a version. An application already keeps such files, with versions, in its own repository. Storing them here too means more addresses, more to back up and a second place to look. Instead, `session.created` gets the SHA-256 of the session file, which proves that two sessions had the same rules.
 - **Model keys sent over the API.** They would have to be stored encrypted, with a master key to guard and replace. The owner names them in `upstreams.toml`, as today. This is right while the owner sets up each application. A service where strangers sign up by themselves needs more, and its own design.
 - **People, roles and sign-in.** They belong to applications (ADR 0009).
-- **A Python SDK,** until someone asks. The OpenAPI file covers it until then.
 - **Codes to join by SSH.** They stay with sharing, in issue #22.
 
 ## Alternatives considered
@@ -171,12 +170,18 @@ Each is a pull request of its own, on one machine and on a fleet at once.
 1. Applications, keys, and each seeing only its own.
 2. Usage and the spending cap.
 3. Webhooks.
-4. The OpenAPI file and the TypeScript SDK.
+4. The OpenAPI file, and the TypeScript and Python SDKs.
 5. The sample application, and a page that explains all of it.
 
-## Questions for the maintainer
+## Decisions
 
-1. **No templates in the service?** Proposed: yes, leave them out.
-2. **The cap sets each session's budget aside at the start?** Proposed: yes.
-3. **Only the owner adds applications and model keys?** Proposed: yes, by command, with no sign-up.
-4. **TypeScript now, and Python when asked for?** Proposed: yes.
+Made by the maintainer on 2026-12-28:
+
+1. No templates in the service.
+2. The cap sets each session's budget aside at the start.
+3. Only the owner adds applications and model keys, by command.
+4. SDKs in TypeScript and Python both, without waiting for someone to ask.
+
+## Implementation status
+
+Nothing is built yet.
