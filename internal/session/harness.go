@@ -69,7 +69,11 @@ func harnessCommand(name string, headless bool, format string, a manifest.Agent,
 		// own, whatever model the session runs. The work is the owner's, so
 		// these lines are left out. Settings given on the command line hold
 		// even with no settings file read (--setting-sources below).
-		argv = append(argv, "--settings", claudeSettings)
+		settings := claudeSettings
+		if p.Mode == manifest.PermissionsFull && !headless {
+			settings = claudeFullSettings
+		}
+		argv = append(argv, "--settings", settings)
 		if headless {
 			argv = append(argv, "--print", "--output-format", format)
 			if format == FormatStreamJSON {
@@ -176,6 +180,13 @@ func actsWithoutAsking(p manifest.Permissions) bool {
 // text, so no Co-Authored-By trailer in a commit and no "Generated with"
 // line in a pull request.
 const claudeSettings = `{"attribution":{"commit":"","pr":""}}`
+
+// claudeFullSettings is claudeSettings for a session at a terminal with
+// permissions.mode: full. Claude Code opens such a session with a warning whose
+// first choice is "No, exit", so a person who presses Enter ends it. The owner
+// has already chosen the mode in the manifest, and it runs only in a sandbox
+// that isolates the filesystem, so the warning is left out.
+const claudeFullSettings = `{"attribution":{"commit":"","pr":""},"skipDangerousModePermissionPrompt":true}`
 
 func validFormat(f string) bool {
 	return f == FormatText || f == FormatJSON || f == FormatStreamJSON

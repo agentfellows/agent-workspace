@@ -179,7 +179,7 @@ agent:
 | You write | Claude Code gets | Effect headless |
 |---|---|---|
 | nothing, or `mode: default` | no extra flags | Anything that needs a yes is denied, including writing files |
-| `mode: full` | `--dangerously-skip-permissions` | It never asks. Refused with `--sandbox=none` |
+| `mode: full` | `--dangerously-skip-permissions` | It never asks. Refused with `--sandbox=none`. At a terminal, Claude Code's own warning about this mode is left out, since its first choice ends the session |
 | `allow: [...]` | `--allowedTools ...` | These tools never ask |
 | `deny: [...]` | `--disallowedTools ...` | These tools are refused |
 
