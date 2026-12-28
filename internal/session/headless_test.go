@@ -258,6 +258,8 @@ func TestHarnessCommand(t *testing.T) {
 			want: []string{"claude", "--settings", claudeSettings, "--print", "--output-format", "stream-json", "--verbose"}, applied: true},
 		{name: "full permissions", harness: "claude-code", headless: true, format: FormatJSON, perms: full,
 			want: []string{"claude", "--settings", claudeSettings, "--print", "--output-format", "json", "--dangerously-skip-permissions"}, applied: true},
+		{name: "full permissions at a terminal, no warning to answer", harness: "claude-code", perms: full,
+			want: []string{"claude", "--settings", claudeFullSettings, "--dangerously-skip-permissions"}, applied: true},
 		{name: "allow and deny", harness: "claude-code", perms: narrow,
 			want: []string{"claude", "--settings", claudeSettings, "--allowedTools", "Read,Bash(git *)", "--disallowedTools", "Bash(curl *)"}, applied: true},
 		{name: "other harness, interactive", harness: "codex", perms: narrow, want: []string{"codex"}, applied: false},
