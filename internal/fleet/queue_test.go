@@ -56,6 +56,41 @@ func TestSessionsWaitTheirTurn(t *testing.T) {
 	}
 }
 
+// Room that comes while the queue is walked is for the one ahead, which was
+// told a moment ago that there was none.
+func TestNoneOvertakesInTheQueue(t *testing.T) {
+	f := newFleet(t)
+	f.machine("one", withAgent(t), 1, "region=eu")
+	choose := func(needs map[string]string, passed map[string]bool) string {
+		t.Helper()
+		worker, err := f.srv.choose(t.Context(), "", needs, passed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return worker
+	}
+	one := choose(nil, map[string]bool{})
+	if one == "" {
+		t.Fatal("the worker has room")
+	}
+	passed := map[string]bool{}
+	if w := choose(nil, passed); w != "" {
+		t.Fatalf("got %s, which is full", w)
+	}
+	f.srv.release(one)
+	if w := choose(nil, passed); w != "" {
+		t.Error("the second in the queue got the room that the first was refused")
+	}
+	// One that waits for another kind of worker holds nobody up.
+	passed = map[string]bool{}
+	if w := choose(map[string]string{"region": "us"}, passed); w != "" {
+		t.Errorf("got %s, which is in the eu", w)
+	}
+	if w := choose(nil, passed); w != one {
+		t.Errorf("got %q, want the worker with room", w)
+	}
+}
+
 func TestASessionGetsTheWorkerItNeeds(t *testing.T) {
 	f := newFleet(t)
 	f.queue = 10
