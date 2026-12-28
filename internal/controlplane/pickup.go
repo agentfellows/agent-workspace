@@ -82,7 +82,7 @@ func (s *Server) pickUp(l *session.Left) error {
 		return err
 	}
 	opts := s.leftOptions(logFile)
-	opts.Upstream, opts.UpstreamKey = up.URL, up.Key
+	opts.Upstream, opts.UpstreamKey, opts.UpstreamTransport = up.URL, up.Key, up.For(l.ID)
 	share := newShared()
 	opts.Share = share.set
 	ctx, cancel := context.WithCancelCause(s.base)

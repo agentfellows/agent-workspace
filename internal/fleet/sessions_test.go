@@ -63,6 +63,7 @@ func withAgent(t *testing.T) *upstream.Set {
 
 // machine is a worker with the whole service on it.
 type machine struct {
+	id   *Identity
 	api  *controlplane.Server
 	net  *proxy // between it and the server
 	stop func() // as SIGINT does
@@ -79,9 +80,12 @@ func (f *testFleet) machine(name string, ups *upstream.Set, slots int, labels ..
 	if err != nil {
 		f.Fatal(err)
 	}
-	m := &machine{net: &proxy{to: strings.TrimPrefix(f.hs.URL, "http://"), addr: "127.0.0.1:0"}}
+	m := &machine{id: id, net: &proxy{to: strings.TrimPrefix(f.hs.URL, "http://"), addr: "127.0.0.1:0"}}
 	m.net.start(f.T)
 	id.Server = "http://" + m.net.addr
+	if ups == nil { // no key of its own: through the server
+		ups = &upstream.Set{Fallback: id.Upstream}
+	}
 	m.api = controlplane.New(controlplane.Config{Home: home, APIKey: "inner", Worker: true, Store: st, Sandbox: sandbox.None{},
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups, PollEvery: 20 * time.Millisecond, Slots: slots})
 	has := map[string]string{}

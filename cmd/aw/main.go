@@ -506,6 +506,9 @@ func manifestCmd(args []string) error {
 	return nil
 }
 
+// errNoUpstream comes with an empty set, for those who can do without.
+var errNoUpstream = errors.New("no upstream")
+
 // loadUpstreams is the profiles a service may send sessions to (RFC 0010):
 // those in the profiles file, and the one --upstream and
 // AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) make, named "default", when
@@ -534,7 +537,7 @@ func loadUpstreams(path, flagURL string) (*upstream.Set, error) {
 		ups.Add(upstream.Profile{Name: "default", Kind: kind, URL: u, KeyEnv: "AW_UPSTREAM_API_KEY", Key: key})
 	}
 	if ups.Len() == 0 {
-		return nil, fmt.Errorf("no upstream: set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key, or write upstream profiles in %s", path)
+		return ups, fmt.Errorf("%w: set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key, or write upstream profiles in %s", errNoUpstream, path)
 	}
 	return ups, nil
 }
@@ -571,7 +574,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, PublicURL: pub, EmbedOrigins: origins})
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, PublicURL: pub, EmbedOrigins: origins}, nil)
 	if err != nil {
 		return err
 	}
@@ -612,18 +615,21 @@ func (o *serviceFlags) register(fs *flag.FlagSet) {
 	fs.IntVar(&o.slots, "slots", 0, "how many sessions to have at once; more are refused as full (RFC 0035); 0 is no limit")
 }
 
-// start makes the service from the flags and cfg, which has the rest. done is
-// called once the service has stopped.
-func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config) (srv *controlplane.Server, done func(), err error) {
+// start makes the service from the flags and cfg, which has the rest.
+// fallback, unless nil, gives the upstreams this machine has no key for. done
+// is called once the service has stopped.
+func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config, fallback func(string) (upstream.Profile, error)) (srv *controlplane.Server, done func(), err error) {
 	if o.slots < 0 {
 		return nil, nil, errors.New("--slots must be 0 or more")
 	}
 	if cfg.Prices, err = gateway.LoadPrices(pricesPath()); err != nil {
 		return nil, nil, err
 	}
-	if cfg.Upstreams, err = loadUpstreams(o.upstreams, o.upstream); err != nil {
+	cfg.Upstreams, err = loadUpstreams(o.upstreams, o.upstream)
+	if err != nil && !(errors.Is(err, errNoUpstream) && fallback != nil) {
 		return nil, nil, err
 	}
+	cfg.Upstreams.Fallback = fallback
 	if cfg.Sandbox, err = o.provider(ctx); err != nil {
 		return nil, nil, err
 	}

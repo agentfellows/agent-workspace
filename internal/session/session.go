@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -38,6 +39,8 @@ type Options struct {
 	GatewayAddr string // host listen address, e.g. 127.0.0.1:0
 	Upstream    *url.URL
 	UpstreamKey string
+	// UpstreamTransport makes the calls to Upstream; nil is the ordinary one.
+	UpstreamTransport http.RoundTripper
 	// UpstreamName is the upstream profile the session uses (RFC 0010),
 	// recorded in session.created; empty for one set by --upstream.
 	UpstreamName string

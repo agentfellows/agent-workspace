@@ -303,9 +303,17 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
-// listUpstreams answers with those that at least one worker has.
+// listUpstreams answers with the server's own or, when it has none, those that
+// at least one worker has.
 func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
 	list := aw.UpstreamList{Upstreams: []aw.Upstream{}}
+	for _, u := range s.ups.List() {
+		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
+	}
+	if len(list.Upstreams) > 0 { // those are what a session may name
+		apihttp.WriteJSON(w, http.StatusOK, list)
+		return
+	}
 	for _, a := range each(r.Context(), s, func(ctx context.Context, c *aw.Client) ([]aw.Upstream, error) { return c.Upstreams(ctx) }) {
 		for _, u := range a {
 			if !slices.ContainsFunc(list.Upstreams, func(have aw.Upstream) bool { return have.Name == u.Name }) {

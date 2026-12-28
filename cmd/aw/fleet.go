@@ -23,6 +23,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/controlplane"
 	"github.com/agentfellows/agent-workspace/internal/fleet"
+	"github.com/agentfellows/agent-workspace/internal/gateway"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -118,6 +119,8 @@ func fleetStart(ctx context.Context, args []string) error {
 	on.register(fs, "127.0.0.1:7272")
 	database := fs.String("database", "", "the fleet's own Postgres database, postgres://user:password@host/name (default $AW_DATABASE_URL, which other users of this machine cannot see)")
 	queue := fs.Int("queue", 1000, "how many sessions may wait when every worker is full; more are refused, and 0 has none wait")
+	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
+	upstreams := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	fs.Parse(args)
 	url := cmp.Or(*database, os.Getenv("AW_DATABASE_URL"))
 	if url == "" {
@@ -131,12 +134,18 @@ func fleetStart(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	ups, err := loadUpstreams(*upstreams, *upstreamFlag)
+	if errors.Is(err, errNoUpstream) {
+		fmt.Fprintln(os.Stderr, "aw: this server has no model key, so each worker needs one of its own: AW_UPSTREAM_API_KEY, here or there")
+	} else if err != nil {
+		return err
+	}
 	st, err := fleet.OpenStore(ctx, url)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	srv, err := fleet.NewServer(ctx, st, key, *queue, os.Stderr)
+	srv, err := fleet.NewServer(ctx, fleet.Config{Store: st, APIKey: key, MaxQueued: *queue, Upstreams: ups, Log: os.Stderr})
 	if err != nil {
 		return err
 	}
@@ -225,7 +234,7 @@ func workerStart(ctx context.Context, args []string) error {
 		return err
 	}
 	apiKey := rand.Text() // the service is reached through the line only
-	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, Worker: true, RefuseHosts: []string{id.Host()}})
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, Worker: true, RefuseHosts: []string{id.Host()}}, id.Upstream)
 	if err != nil {
 		return err
 	}

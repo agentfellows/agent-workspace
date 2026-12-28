@@ -494,6 +494,7 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 	gw := gateway.New(gateway.Config{
 		Upstream:      o.Upstream,
 		UpstreamKey:   o.UpstreamKey,
+		Transport:     o.UpstreamTransport,
 		SessionToken:  s.token,
 		TokenBudget:   tm.Budget.Tokens,
 		CostBudget:    tm.Budget.CostUSD,

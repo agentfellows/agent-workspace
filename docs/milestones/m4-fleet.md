@@ -24,5 +24,5 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 | Record in Postgres, longer session IDs (built) | `internal/fleet`, `internal/session` | RFC 0035 |
 | Server, joining, the line and passing sessions on (built) | `internal/fleet` | RFC 0035 |
 | Queue and placement (built) | `internal/fleet` | RFC 0035 |
-| Terminals and model calls through the server | `internal/fleet`, `internal/relay` | RFC 0035 |
+| Terminals and model calls through the server (model calls built) | `internal/fleet`, `internal/relay` | RFC 0035 |
 | Guides | `docs/` | RFC 0035 |

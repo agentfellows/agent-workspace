@@ -127,6 +127,14 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fp := apihttp.Fingerprint(req)
+	if s.ups.Len() > 0 {
+		up, err := s.ups.Get(req.Upstream)
+		if err != nil {
+			apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+			return
+		}
+		req.Upstream = up.Name // the worker does not know which is the default
+	}
 	if key != "" {
 		h := fnv.New32a()
 		h.Write([]byte(key))

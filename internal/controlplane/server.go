@@ -224,22 +224,23 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	opts := session.Options{
-		ID:           id,
-		Manifest:     m,
-		Home:         s.cfg.Home,
-		Sandbox:      s.cfg.Sandbox,
-		GatewayAddr:  s.cfg.GatewayAddr,
-		Upstream:     up.URL,
-		UpstreamKey:  up.Key,
-		UpstreamName: up.Name,
-		Labels:       req.Labels,
-		Prompt:       req.Prompt,
-		RefuseHosts:  s.cfg.RefuseHosts,
-		OutputFormat: req.OutputFormat,
-		Prices:       s.cfg.Prices,
-		Workspaces:   s.cfg.Workspaces,
-		Ledger:       s.cfg.Store,
-		Stdio:        sandbox.Stdio{Out: io.Discard, Err: io.Discard},
+		ID:                id,
+		Manifest:          m,
+		Home:              s.cfg.Home,
+		Sandbox:           s.cfg.Sandbox,
+		GatewayAddr:       s.cfg.GatewayAddr,
+		Upstream:          up.URL,
+		UpstreamKey:       up.Key,
+		UpstreamName:      up.Name,
+		UpstreamTransport: up.For(id),
+		Labels:            req.Labels,
+		Prompt:            req.Prompt,
+		RefuseHosts:       s.cfg.RefuseHosts,
+		OutputFormat:      req.OutputFormat,
+		Prices:            s.cfg.Prices,
+		Workspaces:        s.cfg.Workspaces,
+		Ledger:            s.cfg.Store,
+		Stdio:             sandbox.Stdio{Out: io.Discard, Err: io.Discard},
 	}
 	mode := session.ModeHeadless
 	var share *shared
@@ -294,7 +295,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			// reserved it stopped first. This request is the same, so start
 			// the session under the reserved ID.
 			id = k.SessionID
-			opts.ID = id
+			opts.ID, opts.UpstreamTransport = id, up.For(id)
 		}
 	}
 	name := m.Workspace.Name

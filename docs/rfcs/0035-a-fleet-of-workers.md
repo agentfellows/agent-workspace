@@ -204,7 +204,7 @@ Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copie
 
 Session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
 
-Step 4, the server and the line, is built. Joining: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. A worker needs the model key itself until step 6.
+Step 4, the server and the line, is built. Joining: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`.
 
 - **Two workers with one identity,** as when a disk is copied: the newest stays, and the other stops and says why.
 - **A removed worker** stops and ends its sessions, since nobody could reach them.
@@ -227,6 +227,15 @@ Step 5, placement, is built:
 - **A worker away for 5 minutes is lost.** Its sessions end as an error that says so. When it comes back, it is told to stop them, and the rest of their record is copied. What callers were told stays, with the right cost.
 - **A request that is wrong in a way only a worker can tell,** such as one that names an upstream it does not have, is refused at once when a worker has room. A session that waited ends as an error instead.
 
-Until step 6, shared sessions are refused.
+Of step 6, model calls through the server are built:
+
+- **The key is on the server only.** Start it with `AW_UPSTREAM_API_KEY`, or with upstream profiles (RFC 0010). Workers need none.
+- **A worker calls the model through the server,** which adds the key. The worker signs each call with the key it joined with. The server accepts it only for a session that is on that worker and not over, so a removed worker, or a lost one, can spend nothing more.
+- **Budgets and counting stay on the worker,** in the session's gateway, as on one machine.
+- **A worker may have a key of its own,** for an upstream with the same name as the server's. Its calls then go straight to the provider, and carry on while the server is away.
+- **Clocks matter.** A call is refused when the worker's clock is more than 5 minutes off.
+- **With no key on either,** the session is refused, and the answer says which setting is missing.
+
+Until terminals are built, shared sessions are refused.
 
 The rest is not built.
