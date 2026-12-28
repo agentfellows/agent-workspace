@@ -203,6 +203,10 @@ async fn a_session_runs_and_its_record_and_output_are_read() {
         "got: hello"
     );
 
+    let used = c.usage(None, None, Some("day")).await.unwrap();
+    assert_eq!(used.groups.len(), 1);
+    assert_eq!(used.total.totals.tokens, 1500);
+
     let page = c.events(&s.id, 1).await.unwrap();
     assert_eq!(page.events.len() as i64, last - 1);
     assert_eq!(page.next, last);
