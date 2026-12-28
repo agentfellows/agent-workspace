@@ -26,7 +26,7 @@ marked **Built** or **Planned**, with its milestone.
         │    └──────┬───────┘
         ▼           ▼
  ┌─────────────────────────────┐      ┌───────────────────────────────┐
- │ Ledger (per-session events) │─────►│ Telemetry · Metering · Webhooks│──► application
+ │ Ledger (per-session events) │─────►│Telemetry · Metering · Webhooks│──► application
  └─────────────────────────────┘      └───────────────────────────────┘
 ```
 
