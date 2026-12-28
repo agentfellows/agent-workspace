@@ -147,6 +147,15 @@ func runCmd(ctx context.Context, args []string) error {
 	prompt := fs.String("prompt", "", "run headless with this prompt instead of attaching a terminal")
 	promptFile := fs.String("prompt-file", "", "run headless with the prompt in this file")
 	format := fs.String("output-format", session.FormatText, "headless output: text | json | stream-json")
+	labels := map[string]string{}
+	fs.Func("label", "your own name for the session, as key=value, such as run_id=run-81; may be given again", func(s string) error {
+		k, v, ok := strings.Cut(s, "=")
+		if _, twice := labels[k]; !ok || twice {
+			return errors.New("want key=value, each key once")
+		}
+		labels[k] = v
+		return nil
+	})
 	fs.Parse(args)
 	if *file == "" {
 		return errors.New("run: -f <manifest.yaml> is required")
@@ -199,6 +208,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Manifest:     m,
 		Home:         home(),
 		Ledger:       st,
+		Labels:       labels,
 		Sandbox:      provider,
 		Harness:      *harness,
 		GatewayAddr:  *addr,

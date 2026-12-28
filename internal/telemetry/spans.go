@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -122,6 +124,9 @@ func (t *trace) span(key, parent, name string, from, to time.Time, attrs ...attr
 		from = to
 	}
 	nano := func(at time.Time) string { return strconv.FormatInt(at.UnixNano(), 10) }
+	for _, k := range slices.Sorted(maps.Keys(t.created.Labels)) {
+		attrs = append(attrs, text("aw.label."+k, t.created.Labels[k]))
+	}
 	return span{TraceID: t.id, SpanID: t.spanID(key), Parent: parent, Name: name, Kind: kindInternal,
 		Start: nano(from), End: nano(to), Attributes: append(attrs, text("gen_ai.conversation.id", t.session))}
 }

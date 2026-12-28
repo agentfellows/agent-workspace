@@ -136,7 +136,7 @@ func record(t *testing.T, st *ledger.SQLite, id string, evs ...[2]any) {
 
 var (
 	opening = [][2]any{
-		{ledger.SessionCreated, session.Created{Name: secret, Harness: "claude-code", Sandbox: "docker"}},
+		{ledger.SessionCreated, session.Created{Name: secret, Harness: "claude-code", Sandbox: "docker", Labels: map[string]string{"run_id": "run-81"}}},
 		{ledger.SessionStarted, nil},
 		{ledger.HarnessStarted, session.HarnessStarted{Argv: []string{secret}}},
 		{ledger.ModelRequest, map[string]any{"call": 1, "model": "claude-sonnet-5"}},
@@ -167,7 +167,7 @@ func TestASessionBecomesATrace(t *testing.T) {
 		if s.TraceID != spans[0].TraceID || len(s.TraceID) != 32 || len(s.SpanID) != 16 {
 			t.Errorf("%s: IDs %s %s", s.Name, s.TraceID, s.SpanID)
 		}
-		if s.attr("gen_ai.conversation.id") != "TB7RV" || len(s.Start) != 19 || s.Start > s.End {
+		if s.attr("gen_ai.conversation.id") != "TB7RV" || s.attr("aw.label.run_id") != "run-81" || len(s.Start) != 19 || s.Start > s.End {
 			t.Errorf("%+v", s)
 		}
 	}

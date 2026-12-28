@@ -211,7 +211,7 @@ Each step is a pull request that is useful by itself.
 
 ## Implementation status
 
-Step 1 is built: the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Steps 2 to 4 are not.
+Step 1 is built: the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Step 2 is built too: labels, in the API, both SDKs and `aw run --label`. Steps 3 and 4 are not.
 
 - **Checked with real agents** in Docker and a stand-in model: Claude Code to OpenTelemetry's own collector (0.167.0), OpenCode to agent-top, and goose to a collector that was away, whose session went out with the next `aw`. The prompt was in none of what arrived.
 - **The outbox has no `time`, `type` and `data` yet.** Nothing is telemetry only until step 3, which adds them.

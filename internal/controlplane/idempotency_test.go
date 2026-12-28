@@ -183,3 +183,28 @@ func TestNoKeyStillCreatesASessionEachTime(t *testing.T) {
 		t.Fatalf("without a key: %s and %s", a.ID, b.ID)
 	}
 }
+
+func TestLabelsComeBackAndArePartOfTheRequest(t *testing.T) {
+	f := setup(t)
+	ctx := ctxT(t)
+	req := aw.CreateSessionRequest{Manifest: okManifest, Prompt: "hello", IdempotencyKey: "labelled", Labels: map[string]string{"run_id": "run-81"}}
+	s, err := f.client.CreateSession(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Labels["run_id"] != "run-81" {
+		t.Errorf("the answer has %v", s.Labels)
+	}
+	if s, err = f.client.Wait(ctx, s.ID); err != nil || s.Labels["run_id"] != "run-81" {
+		t.Errorf("the ended session has %+v, %v", s, err)
+	}
+	var apiErr *aw.APIError
+	req.Labels = map[string]string{"run_id": "run-82"}
+	if _, err := f.client.CreateSession(ctx, req); !errors.As(err, &apiErr) || apiErr.Code != aw.CodeIdempotencyKeyReused {
+		t.Errorf("other labels under the same key: %v", err)
+	}
+	req.IdempotencyKey, req.Labels = "", map[string]string{"Run ID": "x"}
+	if _, err := f.client.CreateSession(ctx, req); !errors.As(err, &apiErr) || apiErr.Code != aw.CodeInvalid {
+		t.Errorf("a bad key: %v", err)
+	}
+}

@@ -14,10 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,6 +91,7 @@ type run struct {
 	done    chan struct{}
 	name    string
 	created time.Time
+	labels  map[string]string
 
 	// A warm session's (RFC 0032): its manifest, which every turn's is
 	// checked against, and the channel its turns are handed to the session
@@ -232,6 +235,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		Upstream:     up.URL,
 		UpstreamKey:  up.Key,
 		UpstreamName: up.Name,
+		Labels:       req.Labels,
 		Prompt:       req.Prompt,
 		OutputFormat: req.OutputFormat,
 		Prices:       s.cfg.Prices,
@@ -313,7 +317,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	opts.Log = logFile
 
 	ctx, cancel := context.WithCancelCause(s.base)
-	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), manifest: m, mode: mode, share: share}
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), labels: req.Labels, manifest: m, mode: mode, share: share}
 	if m.IsWarm() {
 		rn.turns = make(chan session.Turn)
 		opts.Turns = rn.turns
@@ -324,7 +328,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	created := rn.created
 	w.Header().Set("Location", "/v1/sessions/"+id)
 	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
-		Status: aw.StatusCreated, Workspace: m.Workspace.Name, CreatedAt: &created})
+		Status: aw.StatusCreated, Workspace: m.Workspace.Name, Labels: req.Labels, CreatedAt: &created})
 }
 
 func openLog(dir string) (*os.File, error) {
@@ -402,7 +406,7 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 		return st, nil, false, nil
 	}
 	created := rn.created
-	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, CreatedAt: &created}, nil, true, nil
+	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, Labels: rn.labels, CreatedAt: &created}, nil, true, nil
 }
 
 // session looks a session up for a handler. When it answers false the
@@ -447,7 +451,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for id, rn := range s.running {
 		if !seen[id] { // accepted, nothing recorded yet
 			created := rn.created
-			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, CreatedAt: &created})
+			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, Labels: rn.labels, CreatedAt: &created})
 		}
 	}
 	s.mu.Unlock()
@@ -766,6 +770,7 @@ func toAPI(st replay.State) aw.Session {
 		ID: st.ID, Name: st.Created.Name, Mode: st.Created.Mode, Status: string(st.Status),
 		Outcome: string(st.Outcome), HarnessExitCode: st.ExitCode, Error: st.Error,
 		Workspace: st.Created.Workspace, BudgetExhausted: st.Exhausted, Unenforced: st.Unenforced,
+		Labels: st.Created.Labels,
 		Totals: aw.Totals{Requests: st.Totals.Requests, Tokens: st.Totals.Tokens, CostUSD: st.Totals.CostUSD},
 		Turns:  st.Turns, Reason: st.Reason,
 	}
@@ -871,6 +876,10 @@ func fingerprint(req aw.CreateSessionRequest) string {
 	if req.JoinBy != nil {
 		t := req.JoinBy.UTC().Format(time.RFC3339Nano)
 		fmt.Fprintf(h, "join_by%d:%s", len(t), t)
+	}
+	for _, k := range slices.Sorted(maps.Keys(req.Labels)) {
+		v := req.Labels[k]
+		fmt.Fprintf(h, "label%d:%s%d:%s", len(k), k, len(v), v)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
