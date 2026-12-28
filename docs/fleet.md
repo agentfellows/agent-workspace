@@ -60,7 +60,7 @@ It runs no sandboxes, so it needs no Docker and can be small. Follow [the guide 
 
 ### Each worker
 
-Follow steps 1 and 2 of [the same guide](cloud-server.md#1-install), without Caddy, and make the account in step 3. No port has to be open, so its firewall can refuse everything that comes in from outside. If you use `ufw`, mind the `aw-out` rule in step 5.
+Follow steps 1 and 2 of [the same guide](cloud-server.md#1-install), without Caddy, and make the account in step 3. `make image` builds every agent's image, which took 20 minutes on a small machine whose processor is shared (`t4g.medium`), so build on a larger one, or only the images you use. No port has to be open, so its firewall can refuse everything that comes in from outside. If you use `ufw`, mind the `aw-out` rule in step 5.
 
 On the server, or anywhere that reaches it, ask for a code. It works once, within 15 minutes:
 
@@ -102,7 +102,7 @@ ExecStart=/usr/local/bin/aw worker start --slots 4 --docker-runtime runsc --labe
 
    The Docker in each pod fetches the edge and the agent's image itself, so it must be able to reach the registry without a password.
 
-2. **Change the lines marked `CHANGE`** in `fleet.yaml`, and the storage if 20 GB for each worker does not suit.
+2. **Change the lines marked `CHANGE`** in `fleet.yaml`, and the storage if 20 GB for each worker does not suit. The cluster needs a default storage class, or the workers' pods stay `Pending`. A new EKS cluster has none: add the `aws-ebs-csi-driver` add-on and a class that uses it.
 
 3. **Make the secrets.** The certificate is for the server's name, as from cert-manager:
 
@@ -141,7 +141,7 @@ To try it all on your own computer, in a cluster that is removed again: `make im
 - **The server** goes on a small EC2 instance, and the database on RDS or on your own Postgres. [Machines with Docker](#machines-with-docker) applies as it is.
 - **Workers** are EC2 instances with Docker. Put them in a private subnet with a way out (a NAT gateway), and a security group that lets nothing in.
 - **On EKS,** [Kubernetes](#kubernetes) applies, with a node group for the workers alone. Fargate does not allow privileged pods.
-- **Sandboxes on Lambda MicroVMs** use `aw worker start --sandbox lambda`, on a server set up as in [its guide](aws-lambda.md). One worker for each stack. **This has not run on AWS yet.**
+- **Sandboxes on Lambda MicroVMs** use `aw worker start --sandbox lambda`, on a server set up as in [its guide](aws-lambda.md). One worker for each stack. `aw serve` with these sandboxes has run on AWS; a worker with them has not yet.
 
 ## Looking after it
 
@@ -177,4 +177,16 @@ aw fleet remove worker-3     # its key stops working at once, and its sessions e
 
 ## How this page was checked
 
-On 2026-12-28, on a Mac: a server and workers over HTTPS with a certificate of our own; sessions of a real agent in Docker, waiting, shared, and with a worker stopped, killed and restarted; and the Kubernetes set-up in a small local cluster (k3s), with two workers, four sessions and a replaced pod. The model provider was a stand-in. **Not yet checked:** the services under systemd, a rented server, a cloud's Kubernetes, and AWS.
+**On 2026-12-28, on a Mac:** a server and workers over HTTPS with a certificate of our own; sessions of a real agent in Docker, waiting, shared, and with a worker stopped, killed and restarted; and the Kubernetes set-up in a small local cluster (k3s), with two workers, four sessions and a replaced pod.
+
+**The same day, on rented machines in AWS,** set up as this page says, with the services under systemd, gVisor, and Caddy with a certificate of our own:
+
+- Two workers, to which nothing could connect, had seven sessions with room for four: three waited, and all completed.
+- A shared session went on through a restart of its worker's service, and a headless one through a restart of the server's.
+- One worker's machine lost its power with two sessions running. Started again within 5 minutes, it joined by itself, its sessions ended as `interrupted`, and it ran the one that had waited for it. The second time it stayed off, and after 5 minutes its sessions ended with an error that says so.
+- A Mac at home joined with a code, listened on no port, and ran two sessions.
+- One program, written with the Go SDK for `aw serve`, got the same answers from the fleet.
+- On EKS: two workers, four sessions through AWS's load balancer, and a replaced pod that came back with its disk.
+- The model key was on no worker's disk.
+
+The model provider was a stand-in each time. **Not yet checked:** a fleet left running for days, and more than three machines.

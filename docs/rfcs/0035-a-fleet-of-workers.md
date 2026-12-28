@@ -245,4 +245,4 @@ Terminals:
 
 The rest is not built.
 
-Step 7, [the guide](../fleet.md), is written, for machines with Docker, Kubernetes and AWS. `deploy/kubernetes` has the set-up, and a script that runs it in a throwaway cluster. A round on rented machines is still to come.
+Step 7, [the guide](../fleet.md), is written, for machines with Docker, Kubernetes and AWS. `deploy/kubernetes` has the set-up, and a script that runs it in a throwaway cluster. It ran on rented machines and on EKS on 2026-12-28 ([what was checked](../fleet.md#how-this-page-was-checked)).

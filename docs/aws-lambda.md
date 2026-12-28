@@ -4,7 +4,7 @@
 
 **You may not need it.** [One cloud server with Docker](cloud-server.md) is simpler. This is for more sessions at once than one server holds, or a number that jumps.
 
-**New.** The design passed a trial on AWS on 2026-12-26. The code here has so far run only against a stand-in for AWS. Try it with sessions that do not matter first.
+**New.** The code here ran on AWS on 2026-12-28, with a stand-in for the model: every check a sandbox must pass, four sessions at once, a shared one, and the clean-up after `aw` was killed. It has not yet been used for long or with many sessions. Try it with sessions that do not matter first.
 
 ```text
  your application       ┌──────────── a private network of its own ────────────┐
