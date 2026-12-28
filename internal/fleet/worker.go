@@ -168,9 +168,7 @@ func Work(ctx context.Context, id *Identity, h http.Handler, log io.Writer) erro
 		if err == nil {
 			wait = firstWait
 			fmt.Fprintln(log, "aw: connected to", id.Server)
-			stop := context.AfterFunc(ctx, func() { conn.Close() })
-			answer(conn, h)
-			stop()
+			answer(ctx, conn, h)
 			err = conn.reason()
 		}
 		if ctx.Err() != nil {

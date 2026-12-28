@@ -211,6 +211,9 @@ const (
 	CodeFull = "full"
 	// CodeDraining: the service takes no new sessions.
 	CodeDraining = "draining"
+	// CodeUnavailable: the machine that has the session is not connected to
+	// the fleet's server now. Try again (RFC 0035).
+	CodeUnavailable = "unavailable"
 )
 
 // Why a warm session ended while idle, in Session.Reason (RFC 0032).

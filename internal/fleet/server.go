@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
+	"github.com/agentfellows/agent-workspace/internal/record"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -33,8 +34,18 @@ type Server struct {
 	// statusEvery is how often a worker is asked about itself.
 	statusEvery time.Duration
 
-	mu    sync.Mutex
-	lines map[string]*line // by worker ID
+	record *record.API
+	base   context.Context
+	stop   context.CancelFunc
+	wg     sync.WaitGroup
+	keys   [64]sync.Mutex // one is held while a session with an idempotency key is created
+
+	mu       sync.Mutex
+	lines    map[string]*line    // by worker ID
+	changed  chan struct{}       // closed, and replaced, when lines gains one
+	tracked  map[string]*tracked // the sessions that are not over, by ID
+	used     map[string]int      // how many slots of each worker are taken
+	draining bool
 }
 
 // line is a worker that is connected.
@@ -47,9 +58,15 @@ type line struct {
 }
 
 // NewServer returns a server that keeps what it knows in store, and answers
-// those who have apiKey.
-func NewServer(store *Store, apiKey string, log io.Writer) *Server {
-	s := &Server{store: store, log: log, statusEvery: 10 * time.Second, lines: map[string]*line{}}
+// those who have apiKey. It takes up the sessions an earlier one left.
+func NewServer(ctx context.Context, store *Store, apiKey string, log io.Writer) (*Server, error) {
+	s := &Server{store: store, log: log, statusEvery: 10 * time.Second,
+		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{}}
+	s.base, s.stop = context.WithCancel(context.Background())
+	s.record = &record.API{Source: source{s}, PollEvery: 250 * time.Millisecond, Heartbeat: 15 * time.Second}
+	if err := s.takeUp(ctx); err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		apihttp.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -61,16 +78,24 @@ func NewServer(store *Store, apiKey string, log io.Writer) *Server {
 	api.HandleFunc("GET /v1/fleet/workers", s.listWorkers)
 	api.HandleFunc("PUT /v1/fleet/workers/{name}", s.setWorker)
 	api.HandleFunc("DELETE /v1/fleet/workers/{name}", s.removeWorker)
+	s.sessionRoutes(api)
 	mux.Handle("/v1/", apihttp.Authenticate(apiKey, api))
 	s.handler = mux
-	return s
+	return s, nil
 }
 
 // Handler is the API, and where workers connect.
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// Close ends every line. The workers connect again when a server is back.
+// Close ends every line. The workers and their sessions carry on, and connect
+// again when a server is back.
 func (s *Server) Close() {
+	s.stop()
+	s.hangUp()
+	s.wg.Wait()
+}
+
+func (s *Server) hangUp() {
 	s.mu.Lock()
 	lines := maps.Clone(s.lines)
 	s.mu.Unlock()
@@ -192,6 +217,8 @@ func (s *Server) addLine(worker string, l *line) bool {
 		return false
 	}
 	s.lines[worker] = l
+	close(s.changed)
+	s.changed = make(chan struct{})
 	s.mu.Unlock()
 	if old != nil {
 		// Most often this line is dead, and nobody hears it. A worker that
@@ -290,6 +317,7 @@ func (s *Server) removeWorker(w http.ResponseWriter, r *http.Request) {
 	l := s.lines[id]
 	delete(s.lines, id)
 	s.mu.Unlock()
+	s.abandon(id, "its worker was removed from the fleet")
 	if l != nil {
 		go l.ws.Close(closeRemoved, "this worker was removed from the fleet")
 	}

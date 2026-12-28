@@ -135,7 +135,10 @@ func fleetStart(ctx context.Context, args []string) error {
 		return err
 	}
 	defer st.Close()
-	srv := fleet.NewServer(st, key, os.Stderr)
+	srv, err := fleet.NewServer(ctx, st, key, os.Stderr)
+	if err != nil {
+		return err
+	}
 	ln, where, err := on.listen(certs)
 	if err != nil {
 		return err
@@ -221,7 +224,7 @@ func workerStart(ctx context.Context, args []string) error {
 		return err
 	}
 	apiKey := rand.Text() // the service is reached through the line only
-	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey})
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, Worker: true})
 	if err != nil {
 		return err
 	}
@@ -234,15 +237,17 @@ func workerStart(ctx context.Context, args []string) error {
 	}
 	// The line outlives ctx: the server is to hear how the sessions end.
 	line, hangUp := context.WithCancel(context.Background())
-	defer hangUp()
 	errc := make(chan error, 1)
 	go func() { errc <- fleet.Work(line, id, fleet.Answers(srv.Handler(), apiKey, status), os.Stderr) }()
-	var sig os.Signal = os.Interrupt
-	select {
-	case err = <-errc: // the fleet does not want it, so nobody could reach its sessions
-	case sig = <-sigs:
-	}
 	sctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	return errors.Join(err, stopSessions(sctx, srv, sig))
+	select {
+	case err := <-errc: // the fleet does not want it, so nobody could reach its sessions
+		hangUp()
+		return errors.Join(err, stopSessions(sctx, srv, os.Interrupt))
+	case sig := <-sigs:
+		err := stopSessions(sctx, srv, sig)
+		hangUp()
+		return errors.Join(err, <-errc)
+	}
 }

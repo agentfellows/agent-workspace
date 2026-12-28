@@ -200,15 +200,24 @@ Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`]
 
 Step 2, a better worker, is built: `aw serve --slots`, `GET` and `PUT /v1/capacity`, and refusals with `full` and `draining` ([the service API](../service-api.md#how-much-room-there-is)).
 
-Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copies a session's events and passes over those it has. Nothing uses it yet. The tables `sessions` and `session_keys` come with the steps that need them.
+Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copies a session's events and passes over those it has.
 
 Session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
 
-Of step 4, joining and the line are built: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. Sessions do not go through the server yet, so a worker needs the model key itself for now.
+Step 4, the server and the line, is built but for one part: a sandbox's way out does not refuse the server's address yet. Joining: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. A worker needs the model key itself until step 6.
 
 - **Two workers with one identity,** as when a disk is copied: the newest stays, and the other stops and says why.
 - **A removed worker** stops and ends its sessions, since nobody could reach them.
 - **A certificate no public authority signed:** `aw worker join --root-cert`, and `AW_FLEET_ROOT_CERT` for `aw fleet`'s commands.
 - **The database's password** is best given in `AW_DATABASE_URL`. Other users of the machine can see a command's flags.
+
+Sessions go through the server, which answers the same API as `aw serve`:
+
+- **What a session did is read from the copy,** so it is there when the worker is not. What the agent printed stays on the worker. While that is not connected, asking for it is answered with `503 unavailable`.
+- **What acts on a session** (a turn, ending, revoking) goes to its worker. The copy is brought up to date before the server answers, so the caller then finds the result there.
+- **The prompt** is in the database only until the worker has the session.
+- **A lost answer starts no second session,** and sessions go on when the server is replaced. Tested with lines cut every 150 milliseconds.
+
+Until step 5, a session is refused as `full` when no worker has room, rather than waiting, and the sessions of a worker that never comes back stay open until it is removed. Until step 6, shared sessions are refused.
 
 The rest is not built.

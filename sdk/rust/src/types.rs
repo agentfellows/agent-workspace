@@ -70,6 +70,9 @@ pub mod code {
     pub const FULL: &str = "full";
     /// The service takes no new sessions.
     pub const DRAINING: &str = "draining";
+    /// The machine that has the session is not connected to the fleet's server
+    /// now. Try again.
+    pub const UNAVAILABLE: &str = "unavailable";
     /// A turn's manifest differs from its session's in a field a turn
     /// cannot change (RFC 0032).
     pub const TURN_MISMATCH: &str = "turn_mismatch";
