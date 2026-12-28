@@ -241,6 +241,19 @@ func (c *Client) Upstreams(ctx context.Context) ([]Upstream, error) {
 	return l.Upstreams, c.do(ctx, http.MethodGet, "/v1/upstreams", nil, &l)
 }
 
+// Capacity says how much room the service has (RFC 0035).
+func (c *Client) Capacity(ctx context.Context) (*Capacity, error) {
+	var r Capacity
+	return &r, c.do(ctx, http.MethodGet, "/v1/capacity", nil, &r)
+}
+
+// SetDraining has the service take no new sessions, or take them again. Those
+// it has go on. It is forgotten when the service restarts.
+func (c *Client) SetDraining(ctx context.Context, draining bool) (*Capacity, error) {
+	var r Capacity
+	return &r, c.do(ctx, http.MethodPut, "/v1/capacity", SetCapacityRequest{Draining: draining}, &r)
+}
+
 // Follow yields a session's events with seq greater than after as they are
 // written, and stops after the session's last event. Stop early by breaking
 // out of the loop or cancelling ctx.

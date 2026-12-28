@@ -60,6 +60,10 @@ type Config struct {
 	// each as a browser sends it, such as https://app.example.com.
 	EmbedOrigins []string
 
+	// Slots is how many sessions the service has at once; 0 is no limit
+	// (RFC 0035).
+	Slots int
+
 	// PollEvery is how often a followed event stream checks for new events.
 	PollEvery time.Duration
 	// Heartbeat is how often an idle event stream sends a comment, so
@@ -78,7 +82,10 @@ type Server struct {
 
 	mu      sync.Mutex
 	running map[string]*run
-	wg      sync.WaitGroup
+	// starting counts the slots taken by sessions not yet in running.
+	starting int
+	draining bool // no new sessions
+	wg       sync.WaitGroup
 
 	// keyMu is held from reserving an idempotency key until the session it
 	// names is registered as running, so a concurrent repeat in this process
@@ -103,6 +110,8 @@ type run struct {
 
 	mode  string
 	share *shared // nil for a session that is not shared
+
+	tookSlot bool // counted in starting until it is launched
 }
 
 // errShutdown is the cause sessions are cancelled with when the service stops.
@@ -144,6 +153,8 @@ func New(cfg Config) *Server {
 	api.HandleFunc("GET /v1/sessions/{id}/recording", s.recording)
 	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
 	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
+	api.HandleFunc("GET /v1/capacity", s.getCapacity)
+	api.HandleFunc("PUT /v1/capacity", s.setCapacity)
 	mux.Handle("/v1/", s.authenticate(api))
 	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins}
 	pages.Register(mux)
@@ -256,22 +267,23 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	// An idempotency key: a valid repeat is answered with the session it
 	// names, before the workspace is checked, so retrying a request whose
 	// session still holds its workspace returns that session (RFC 0015).
+	// Before the slots too, so a full service still answers it.
 	key, ok := idempotencyKey(w, r)
 	if !ok {
 		return
 	}
+	fp, known := fingerprint(req), false
 	if key != "" {
 		// Held until this handler returns, which is after the session is
 		// registered as running below.
 		s.keyMu.Lock()
 		defer s.keyMu.Unlock()
-		fp := fingerprint(req)
-		k, created, err := s.cfg.Store.ReserveSessionKey(key, id, fp)
+		k, found, err := s.cfg.Store.SessionKey(key)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
-		if !created {
+		if known = found; known {
 			if k.Fingerprint != fp {
 				writeError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different request")
 				return
@@ -298,9 +310,37 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			opts.ID = id
 		}
 	}
+	name := m.Workspace.Name
+	code, why := s.takeSlot()
+	if code == aw.CodeFull && name != "" && s.endIdleHolder(name) {
+		code, why = s.takeSlot() // the one that gave way for its workspace
+	}
+	if code != "" {
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusServiceUnavailable, code, why)
+		return
+	}
+	launched := false
+	defer func() {
+		if !launched {
+			s.freeSlot()
+		}
+	}()
+	// Reserved only now: a key whose request was refused names no session.
+	if key != "" && !known {
+		_, created, err := s.cfg.Store.ReserveSessionKey(key, id, fp)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			return
+		}
+		if !created { // another process was first, since we looked
+			writeError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
+			return
+		}
+	}
 	// An idle warm session gives way to a session that needs its named
 	// workspace (RFC 0032); a running one does not.
-	if name := m.Workspace.Name; name != "" && s.workspaceInUse(name) && !s.endIdleHolder(name) {
+	if name != "" && s.workspaceInUse(name) && !s.endIdleHolder(name) {
 		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
 		return
 	}
@@ -317,11 +357,12 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	opts.Log = logFile
 
 	ctx, cancel := context.WithCancelCause(s.base)
-	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), labels: req.Labels, manifest: m, mode: mode, share: share}
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), labels: req.Labels, manifest: m, mode: mode, share: share, tookSlot: true}
 	if m.IsWarm() {
 		rn.turns = make(chan session.Turn)
 		opts.Turns = rn.turns
 	}
+	launched = true
 	s.launch(id, rn, logFile, func() (session.Result, error) { return session.Run(ctx, opts) })
 	fmt.Fprintf(s.cfg.Log, "session %s: created (%s)\n", id, m.Name)
 
@@ -339,6 +380,9 @@ func openLog(dir string) (*os.File, error) {
 func (s *Server) launch(id string, rn *run, logFile *os.File, do func() (session.Result, error)) {
 	s.mu.Lock()
 	s.running[id] = rn
+	if rn.tookSlot {
+		s.starting--
+	}
 	s.mu.Unlock()
 	s.wg.Add(1)
 	go func() {

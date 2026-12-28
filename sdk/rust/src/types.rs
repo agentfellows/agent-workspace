@@ -66,6 +66,10 @@ pub mod code {
     pub const IDEMPOTENCY_KEY_REUSED: &str = "idempotency_key_reused";
     pub const INTERNAL: &str = "internal";
     pub const UNIMPLEMENTED: &str = "unimplemented";
+    /// Every slot is taken. Try again later, or elsewhere (RFC 0035).
+    pub const FULL: &str = "full";
+    /// The service takes no new sessions.
+    pub const DRAINING: &str = "draining";
     /// A turn's manifest differs from its session's in a field a turn
     /// cannot change (RFC 0032).
     pub const TURN_MISMATCH: &str = "turn_mismatch";
@@ -259,6 +263,19 @@ pub struct Upstream {
     pub ready: bool,
     #[serde(default)]
     pub default: bool,
+}
+
+/// How much room the service has (RFC 0035).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Capacity {
+    /// How many sessions it has at once; 0 is no limit, and `free` then says
+    /// nothing.
+    pub slots: i64,
+    /// Every session that is not over, idle and waiting ones too.
+    pub used: i64,
+    pub free: i64,
+    /// Whether it takes no new sessions now.
+    pub draining: bool,
 }
 
 #[derive(Deserialize)]

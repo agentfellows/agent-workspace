@@ -272,9 +272,25 @@ The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, an
 | An output format other than text, json or stream-json | `400` |
 | A harness the manifest does not allow | `400` |
 | A named workspace another session is using | `409 conflict` |
+| Every slot is taken (`aw serve --slots 8`) | `503 full`, with `Retry-After` |
+| The service is draining | `503 draining` |
 | Listening beyond this machine (`--addr 0.0.0.0:7171`) without `--tls-cert` and `--tls-key` | `aw serve` will not start: the key would cross the network in clear |
 
-A refused request leaves no session behind.
+A refused request leaves no session behind. When it was refused as `full` or `draining`, its idempotency key can be used again.
+
+### How much room there is
+
+`aw serve --slots 8` has at most 8 sessions at once ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)). An application with several machines can ask each one, and pick:
+
+```text
+GET /v1/capacity                       {"slots": 8, "used": 5, "free": 3, "draining": false}
+PUT /v1/capacity  {"draining": true}   no new sessions; those there are go on
+```
+
+- A session has its slot until it is over, also while it is idle or waits for someone to join, because its sandbox is there all the time.
+- Without `--slots` there is no limit, `slots` is 0 and `free` says nothing.
+- **Before you turn a machine off,** set `draining` and wait until `used` is 0. It is forgotten when the service restarts.
+- The SDKs have `Capacity` and `SetDraining` in Go, and `capacity` and `set_draining` in Rust.
 
 ## 7. What to trust
 

@@ -51,7 +51,9 @@ type fixture struct {
 	home   string
 }
 
-func setup(t *testing.T) *fixture {
+func setup(t *testing.T) *fixture { return setupSlots(t, 0) }
+
+func setupSlots(t *testing.T, slots int) *fixture {
 	t.Helper()
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("curl not available")
@@ -88,7 +90,7 @@ func setup(t *testing.T) *fixture {
 	srv := controlplane.New(controlplane.Config{
 		Home: home, APIKey: "test-key", Store: st, Sandbox: sandbox.None{},
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups,
-		PollEvery: 20 * time.Millisecond,
+		PollEvery: 20 * time.Millisecond, Slots: slots,
 	})
 	hs := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {

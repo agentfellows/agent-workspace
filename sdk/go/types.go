@@ -207,6 +207,10 @@ const (
 	// CodeTurnMismatch: a turn's manifest differs from its session's in a
 	// field a turn cannot change (RFC 0032).
 	CodeTurnMismatch = "turn_mismatch"
+	// CodeFull: every slot is taken. Try again later, or elsewhere (RFC 0035).
+	CodeFull = "full"
+	// CodeDraining: the service takes no new sessions.
+	CodeDraining = "draining"
 )
 
 // Why a warm session ended while idle, in Session.Reason (RFC 0032).
@@ -229,6 +233,23 @@ type CreateTurnRequest struct {
 	// returns the session with the turn the first request started. Sent as
 	// the Idempotency-Key header.
 	IdempotencyKey string `json:"-"`
+}
+
+// Capacity is how much room the service has (RFC 0035).
+type Capacity struct {
+	// Slots is how many sessions it has at once; 0 is no limit, and Free
+	// then says nothing.
+	Slots int `json:"slots"`
+	// Used counts every session that is not over, idle and waiting ones too.
+	Used int `json:"used"`
+	Free int `json:"free"`
+	// Draining is true while it takes no new sessions.
+	Draining bool `json:"draining"`
+}
+
+// SetCapacityRequest is the body of PUT /v1/capacity.
+type SetCapacityRequest struct {
+	Draining bool `json:"draining"`
 }
 
 // Upstream is one of the service's upstream profiles, as GET /v1/upstreams

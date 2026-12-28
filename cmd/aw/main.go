@@ -519,6 +519,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	dockerRuntime := fs.String("docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
 	publicURL := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
 	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
+	slots := fs.Int("slots", 0, "how many sessions to have at once; more are refused as full (RFC 0035); 0 is no limit")
 	endSessions := fs.Bool("end-sessions", false, "end the sessions a stopped aw serve left running, their files and records saved, and exit (RFC 0034)")
 	fs.Parse(args)
 	// Which signal stops the service matters, and ctx does not say.
@@ -527,6 +528,9 @@ func serveCmd(ctx context.Context, args []string) error {
 
 	if *endSessions {
 		return endLeftSessions(*sb)
+	}
+	if *slots < 0 {
+		return errors.New("--slots must be 0 or more")
 	}
 	pub, origins, err := shareFlags(*publicURL, *embed)
 	if err != nil {
@@ -595,7 +599,7 @@ func serveCmd(ctx context.Context, args []string) error {
 	srv := controlplane.New(controlplane.Config{
 		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
 		Upstreams: ups, Prices: prices, Log: os.Stderr,
-		PublicURL: pub, EmbedOrigins: origins,
+		PublicURL: pub, EmbedOrigins: origins, Slots: *slots,
 	})
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
