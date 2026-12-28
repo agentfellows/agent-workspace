@@ -71,7 +71,7 @@ type machine struct {
 	lose atomic.Bool
 }
 
-func (f *testFleet) machine(name string, ups *upstream.Set, slots int) *machine {
+func (f *testFleet) machine(name string, ups *upstream.Set, slots int, labels ...string) *machine {
 	f.Helper()
 	id := f.join(name)
 	home := f.TempDir()
@@ -84,11 +84,16 @@ func (f *testFleet) machine(name string, ups *upstream.Set, slots int) *machine 
 	id.Server = "http://" + m.net.addr
 	m.api = controlplane.New(controlplane.Config{Home: home, APIKey: "inner", Worker: true, Store: st, Sandbox: sandbox.None{},
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups, PollEvery: 20 * time.Millisecond, Slots: slots})
+	has := map[string]string{}
+	for _, l := range labels {
+		k, v, _ := strings.Cut(l, "=")
+		has[k] = v
+	}
 	ctx, hangUp := context.WithCancel(context.Background())
 	over := make(chan struct{})
 	go func() {
 		defer close(over)
-		_ = Work(ctx, id, Answers(m, "inner", func() aw.WorkerStatus { return aw.WorkerStatus{Capacity: m.api.Capacity()} }), io.Discard)
+		_ = Work(ctx, id, Answers(m, "inner", func() aw.WorkerStatus { return aw.WorkerStatus{Capacity: m.api.Capacity(), Labels: has} }), io.Discard)
 	}()
 	var once sync.Once
 	m.stop = func() {

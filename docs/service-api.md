@@ -291,6 +291,7 @@ PUT /v1/capacity  {"draining": true}   no new sessions; those there are go on
 - A session has its slot until it is over, also while it is idle or waits for someone to join, because its sandbox is there all the time.
 - Without `--slots` there is no limit, `slots` is 0 and `free` says nothing.
 - **Before you turn a machine off,** set `draining` and wait until `used` is 0. It is forgotten when the service restarts.
+- **A fleet's server** answers for all its machines, and adds `waiting`: the sessions it has accepted and has no room for yet, whose status is `queued`. Start more machines when it stays above 0. A session can ask for a kind of machine with `needs`, such as `{"region": "eu"}`.
 - The SDKs have `Capacity` and `SetDraining` in Go, and `capacity` and `set_draining` in Rust.
 
 ## 7. What to trust

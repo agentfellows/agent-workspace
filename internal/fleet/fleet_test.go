@@ -23,6 +23,7 @@ type testFleet struct {
 	srv    *Server
 	hs     *httptest.Server
 	client *aw.Client
+	queue  int // how many sessions may wait
 }
 
 func newFleet(t *testing.T) *testFleet {
@@ -38,7 +39,7 @@ func newFleet(t *testing.T) *testFleet {
 // serve starts a server on the fleet's database.
 func (f *testFleet) serve() {
 	f.Helper()
-	srv, err := NewServer(f.Context(), f.store, "owner", io.Discard)
+	srv, err := NewServer(f.Context(), f.store, "owner", f.queue, io.Discard)
 	if err != nil {
 		f.Fatal(err)
 	}

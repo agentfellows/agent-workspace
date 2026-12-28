@@ -33,6 +33,10 @@ type Server struct {
 	handler http.Handler
 	// statusEvery is how often a worker is asked about itself.
 	statusEvery time.Duration
+	// lostAfter is how long a worker may be away before its sessions are
+	// given up.
+	lostAfter time.Duration
+	maxQueued int
 
 	record *record.API
 	base   context.Context
@@ -41,11 +45,14 @@ type Server struct {
 	keys   [64]sync.Mutex // one is held while a session with an idempotency key is created
 
 	mu       sync.Mutex
-	lines    map[string]*line    // by worker ID
-	changed  chan struct{}       // closed, and replaced, when lines gains one
-	tracked  map[string]*tracked // the sessions that are not over, by ID
-	used     map[string]int      // how many slots of each worker are taken
+	lines    map[string]*line     // by worker ID
+	changed  chan struct{}        // closed, and replaced, when lines gains one
+	tracked  map[string]*tracked  // the sessions that are not over, by ID
+	used     map[string]int       // how many slots of each worker are taken
+	away     map[string]time.Time // since when each worker with sessions has been away
 	draining bool
+
+	wake chan struct{} // has one when the queue may move
 }
 
 // line is a worker that is connected.
@@ -55,18 +62,22 @@ type line struct {
 	conn       *lineConn
 	worker     *http.ClientConn
 	status     aw.WorkerStatus // under Server.mu
+	fullUntil  time.Time       // it had no room after all; under Server.mu
 }
 
 // NewServer returns a server that keeps what it knows in store, and answers
 // those who have apiKey. It takes up the sessions an earlier one left.
-func NewServer(ctx context.Context, store *Store, apiKey string, log io.Writer) (*Server, error) {
-	s := &Server{store: store, log: log, statusEvery: 10 * time.Second,
-		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{}}
+// At most maxQueued sessions wait for a worker.
+func NewServer(ctx context.Context, store *Store, apiKey string, maxQueued int, log io.Writer) (*Server, error) {
+	s := &Server{store: store, log: log, statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: maxQueued,
+		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{},
+		away: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	s.base, s.stop = context.WithCancel(context.Background())
 	s.record = &record.API{Source: source{s}, PollEvery: 250 * time.Millisecond, Heartbeat: 15 * time.Second}
 	if err := s.takeUp(ctx); err != nil {
 		return nil, err
 	}
+	s.wg.Go(s.placeQueued)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		apihttp.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -204,6 +215,7 @@ func (s *Server) takeLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fmt.Fprintf(s.log, "aw: worker %s connected\n", wk.name)
+	s.wg.Go(func() { s.settle(p.Worker) })
 	s.watch(p.Worker, l)
 	fmt.Fprintf(s.log, "aw: worker %s is no longer connected\n", wk.name)
 }
@@ -217,9 +229,11 @@ func (s *Server) addLine(worker string, l *line) bool {
 		return false
 	}
 	s.lines[worker] = l
+	delete(s.away, worker)
 	close(s.changed)
 	s.changed = make(chan struct{})
 	s.mu.Unlock()
+	s.moveQueue()
 	if old != nil {
 		// Most often this line is dead, and nobody hears it. A worker that
 		// does was started twice.
@@ -233,6 +247,7 @@ func (s *Server) dropLine(worker string, l *line) {
 	defer s.mu.Unlock()
 	if s.lines[worker] == l {
 		delete(s.lines, worker)
+		s.away[worker] = time.Now()
 	}
 }
 
@@ -255,6 +270,7 @@ func (s *Server) watch(worker string, l *line) {
 		s.mu.Lock()
 		l.status = st
 		s.mu.Unlock()
+		s.moveQueue()
 	}
 }
 
@@ -303,6 +319,7 @@ func (s *Server) setWorker(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.moveQueue()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -317,7 +334,7 @@ func (s *Server) removeWorker(w http.ResponseWriter, r *http.Request) {
 	l := s.lines[id]
 	delete(s.lines, id)
 	s.mu.Unlock()
-	s.abandon(id, "its worker was removed from the fleet")
+	s.abandon(id, givenUp{why: "its worker was removed from the fleet"})
 	if l != nil {
 		go l.ws.Close(closeRemoved, "this worker was removed from the fleet")
 	}

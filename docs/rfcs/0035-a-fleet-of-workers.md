@@ -96,7 +96,7 @@ The server asks for this down the line every 10 seconds. It keeps it in memory, 
 1. **Ask.** An application sends the same `POST /v1/sessions` as today, to the server.
 2. **Save.** The server checks the session file, gives the session its ID, and saves it as `queued`.
 3. **Choose.** It looks for workers that are online, are not draining, have a free slot and match what the session needs. A session with a kept workspace goes to the worker that has those files. Among the rest, the one with the most free slots wins.
-4. **Reserve.** It takes the slot and marks the session as placed in one database transaction. Two sessions cannot take the same slot.
+4. **Reserve.** It takes the slot, and marks the session as placed in the database. Two sessions cannot take the same slot.
 5. **Send.** The request goes down the line, with the session's ID as its `Idempotency-Key`. If the line drops halfway, the server asks again, and the worker starts it only once.
 6. **Run.** The worker makes the sandbox and enforces the limits. It has the last word: if it is full after all, it refuses, and the server picks again.
 7. **Copy the record.** The worker writes each event to its own disk first. The server follows and copies it. After a break it asks for everything after the last number it has.
@@ -108,11 +108,11 @@ The server asks for this down the line every 10 seconds. It keeps it in memory, 
 |---|---|---|
 | `workers` | ID, name, public key, draining, generation, when it last connected and what it then said about itself | Who is in the fleet, and who may connect |
 | `join_codes` | hash of the code, when it expires | A code works once: a used one is removed |
-| `sessions` | ID, state, worker, needs, labels, when made, copied up to | The queue, and where each session runs |
+| `sessions` | ID, state, worker, workspace, labels, when made, the request until a worker has it, how it ended | The queue, and where each session runs |
 | `events` | session, number, time, type, data | The record. Session and number together are unique, so copying twice changes nothing |
 | `session_keys` | key, session, fingerprint | A repeated request returns the first session |
 
-The queue is the rows in `sessions`, taken with Postgres' `FOR UPDATE SKIP LOCKED`. No Kafka or Redis is needed at this size.
+The queue is the rows in `sessions`. While there is one server, it chooses in memory and the rows are there for the next one. Several servers would take them with Postgres' `FOR UPDATE SKIP LOCKED`. No Kafka or Redis is needed at this size.
 
 **Why Postgres.** The server's own disk may go away with its container, so what the fleet knows is kept outside it. It also leaves room for several servers later. One machine does not need it, and keeps SQLite.
 
@@ -219,6 +219,14 @@ Sessions go through the server, which answers the same API as `aw serve`:
 - **The prompt** is in the database only until the worker has the session.
 - **A lost answer starts no second session,** and sessions go on when the server is replaced. Tested with lines cut every 150 milliseconds.
 
-Until step 5, a session is refused as `full` when no worker has room, rather than waiting, and the sessions of a worker that never comes back stay open until it is removed. Until step 6, shared sessions are refused.
+Step 5, placement, is built:
+
+- **Sessions wait when no worker has room,** as `queued`, the oldest first. One that no worker can take now does not hold up those behind it. At most 1000 wait (`aw fleet start --queue`); more are refused as `full`. A waiting session can be revoked.
+- **`needs`** in the request are labels the worker must have, such as `{"region": "eu"}`.
+- **`GET /v1/capacity`** has the two numbers for starting and stopping machines: `waiting` and `free`.
+- **A worker away for 5 minutes is lost.** Its sessions end as an error that says so. When it comes back, it is told to stop them, and the rest of their record is copied. What callers were told stays, with the right cost.
+- **A request that is wrong in a way only a worker can tell,** such as one that names an upstream it does not have, is refused at once when a worker has room. A session that waited ends as an error instead.
+
+Until step 6, shared sessions are refused.
 
 The rest is not built.
