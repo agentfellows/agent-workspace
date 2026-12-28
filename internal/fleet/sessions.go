@@ -178,7 +178,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	// Those that wait go first. Otherwise it is tried at once, so that what
 	// is wrong with a request is said in the answer to it.
 	for waiting == 0 {
-		if row.worker, err = s.choose(ctx, row.workspace, req.Needs); err != nil {
+		if row.worker, err = s.choose(ctx, row.workspace, req.Needs, map[string]bool{}); err != nil {
 			fail(w, err)
 			return
 		}

@@ -17,7 +17,11 @@ func noRoom(no *aw.APIError) bool { return no.Code == aw.CodeFull || no.Code == 
 
 // choose picks a worker for a session and takes a slot on it, which is given
 // back with release. "" is that none has room.
-func (s *Server) choose(ctx context.Context, workspace string, needs map[string]string) (worker string, err error) {
+//
+// passed are the workers that had no room for a session ahead of this one, and
+// choose adds those that have none for this one. Room that one gets meanwhile
+// is not for this session: the one ahead was told there was none.
+func (s *Server) choose(ctx context.Context, workspace string, needs map[string]string, passed map[string]bool) (worker string, err error) {
 	var home string // the worker that has the workspace's files
 	if workspace != "" {
 		if home, err = s.store.workspaceAt(ctx, workspace); err != nil {
@@ -33,13 +37,21 @@ func (s *Server) choose(ctx context.Context, workspace string, needs map[string]
 	best := -1
 	for _, row := range rows {
 		l := s.lines[row.id]
-		if l == nil || row.draining || l.status.Draining || time.Now().Before(l.fullUntil) ||
-			home != "" && row.id != home || !has(l.status.Labels, needs) {
+		if home != "" && row.id != home || l != nil && !has(l.status.Labels, needs) {
+			continue // not one for this session, whatever room it has
+		}
+		if l == nil || row.draining || l.status.Draining || time.Now().Before(l.fullUntil) {
+			passed[row.id] = true
 			continue
 		}
 		free := 1<<30 - s.used[row.id] // no limit
 		if l.status.Slots > 0 {
 			free = l.status.Slots - s.used[row.id]
+		}
+		if free <= 0 {
+			passed[row.id] = true
+		} else if passed[row.id] {
+			continue
 		}
 		// The worker that has the files may have an idle session that gives
 		// its place to this one (RFC 0032): it is the one to say.
@@ -122,8 +134,9 @@ func (s *Server) placeQueued() {
 		}
 		s.mu.Unlock()
 		slices.SortFunc(queue, func(a, b *tracked) int { return a.row.createdAt.Compare(b.row.createdAt) })
+		passed := map[string]bool{}
 		for _, t := range queue {
-			if err := s.placeOne(t); err != nil {
+			if err := s.placeOne(t, passed); err != nil {
 				if s.base.Err() == nil {
 					fmt.Fprintln(s.log, "aw: placing waiting sessions:", err)
 				}
@@ -133,14 +146,14 @@ func (s *Server) placeQueued() {
 	}
 }
 
-func (s *Server) placeOne(t *tracked) error {
+func (s *Server) placeOne(t *tracked, passed map[string]bool) error {
 	ctx, cancel := context.WithTimeout(s.base, 10*time.Second)
 	defer cancel()
 	var req aw.CreateSessionRequest
 	if err := json.Unmarshal(t.row.request, &req); err != nil {
 		return err
 	}
-	worker, err := s.choose(ctx, t.row.workspace, req.Needs)
+	worker, err := s.choose(ctx, t.row.workspace, req.Needs, passed)
 	if err != nil || worker == "" {
 		return err
 	}
