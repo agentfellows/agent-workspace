@@ -128,6 +128,23 @@ var migrations = []string{
 			WHERE e.type = 'session.ended') missing
 		WHERE requests > 0 OR tokens > 0 OR cost > 1e-9
 		ON CONFLICT DO NOTHING;`,
+
+	// The messages that applications are sent (RFC 0036). session is there when
+	// no event says what became of it.
+	`ALTER TABLE apps ADD COLUMN webhook text NOT NULL DEFAULT '';
+	ALTER TABLE apps ADD COLUMN webhook_secret text NOT NULL DEFAULT ''; -- readable, since it signs
+	CREATE TABLE webhooks (
+		id         text        PRIMARY KEY,
+		app        text        NOT NULL,
+		session_id text        NOT NULL,
+		seq        bigint      NOT NULL, -- the event it is about
+		type       text        NOT NULL,
+		time       timestamptz NOT NULL,
+		session    json,
+		tries      int         NOT NULL DEFAULT 0,
+		next       timestamptz NOT NULL DEFAULT now()
+	);
+	CREATE INDEX webhooks_by_app ON webhooks (app, next);`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so
@@ -246,7 +263,10 @@ func (s *Store) Copy(ctx context.Context, sessionID string, evs []ledger.Event) 
 		if err != nil {
 			return err
 		}
-		return addUsage(ctx, tx, sessionID, evs, added)
+		if err := addUsage(ctx, tx, sessionID, evs, added); err != nil {
+			return err
+		}
+		return addWebhooks(ctx, tx, sessionID, evs, added)
 	})
 	if err != nil {
 		return 0, err

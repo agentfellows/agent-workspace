@@ -24,8 +24,8 @@ func (s *Store) AddApp(ctx context.Context, app aw.App, keyHash []byte) (aw.App,
 	app.CreatedAt = now()
 	app.Keys = []aw.AppKey{{Number: 1, CreatedAt: app.CreatedAt}}
 	return app, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO apps (name, sessions, cap_usd, upstreams, keys_made, created_at) VALUES ($1, $2, $3, $4, 1, $5)
-			ON CONFLICT DO NOTHING`, app.Name, app.Sessions, app.CapUSD, string(ups), app.CreatedAt)
+		tag, err := tx.Exec(ctx, `INSERT INTO apps (name, sessions, cap_usd, upstreams, webhook, webhook_secret, keys_made, created_at) VALUES ($1, $2, $3, $4, $5, $6, 1, $7)
+			ON CONFLICT DO NOTHING`, app.Name, app.Sessions, app.CapUSD, string(ups), app.Webhook, app.WebhookSecret, app.CreatedAt)
 		if err != nil {
 			return err
 		}
@@ -43,7 +43,7 @@ type queryer interface {
 
 // readApps returns the applications that where picks, by name.
 func readApps(ctx context.Context, q queryer, where string, args ...any) ([]aw.App, error) {
-	rows, err := q.Query(ctx, `SELECT a.name, a.sessions, a.cap_usd, a.upstreams, a.created_at,
+	rows, err := q.Query(ctx, `SELECT a.name, a.sessions, a.cap_usd, a.upstreams, a.webhook, a.created_at,
 			ARRAY(SELECT number FROM app_keys WHERE app = a.name ORDER BY number),
 			ARRAY(SELECT created_at FROM app_keys WHERE app = a.name ORDER BY number)
 		FROM apps a WHERE a.removed_at IS NULL AND `+where+` ORDER BY a.name COLLATE "C"`, args...)
@@ -55,7 +55,7 @@ func readApps(ctx context.Context, q queryer, where string, args ...any) ([]aw.A
 		var ups []byte
 		var numbers []int
 		var made []time.Time
-		if err := row.Scan(&a.Name, &a.Sessions, &a.CapUSD, &ups, &a.CreatedAt, &numbers, &made); err != nil {
+		if err := row.Scan(&a.Name, &a.Sessions, &a.CapUSD, &ups, &a.Webhook, &a.CreatedAt, &numbers, &made); err != nil {
 			return a, err
 		}
 		a.CreatedAt = a.CreatedAt.UTC()
@@ -111,7 +111,13 @@ func (s *Store) ChangeApp(ctx context.Context, name string, change func(*aw.App)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE apps SET sessions = $2, cap_usd = $3, upstreams = $4 WHERE name = $1`, name, app.Sessions, app.CapUSD, string(ups))
+		// The secret is there only when it is a new one.
+		_, err = tx.Exec(ctx, `UPDATE apps SET sessions = $2, cap_usd = $3, upstreams = $4, webhook = $5,
+			webhook_secret = CASE WHEN $5 = '' OR $6 <> '' THEN $6 ELSE webhook_secret END WHERE name = $1`,
+			name, app.Sessions, app.CapUSD, string(ups), app.Webhook, app.WebhookSecret)
+		if err == nil && app.Webhook == "" {
+			_, err = tx.Exec(ctx, `DELETE FROM webhooks WHERE app = $1`, name)
+		}
 		return err
 	})
 	return app, err
@@ -157,7 +163,10 @@ func (s *Store) RemoveApp(ctx context.Context, name string) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM app_keys WHERE app = $1`, name); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE apps SET removed_at = now() WHERE name = $1`, name)
+		if _, err := tx.Exec(ctx, `DELETE FROM webhooks WHERE app = $1`, name); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE apps SET webhook = '', webhook_secret = '', removed_at = now() WHERE name = $1`, name)
 		return err
 	})
 }

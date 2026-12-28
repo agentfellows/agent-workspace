@@ -370,10 +370,53 @@ GET /v1/usage?group_by=label:customer                         one row for each v
 
 `group_by` is `day`, `model`, `app` or `label:NAME`. An application gets its own, and the owner everyone's. It agrees with the sessions' records. The Go SDK has it as `Usage`.
 
+### Webhooks
+
+Instead of asking again and again how a session is doing, an application can be told. Give it an address:
+
+```sh
+aw app set training-site --webhook https://training.example.com/aw    # prints a secret, once
+aw app set training-site --webhook ""                                 # no more messages
+```
+
+| Message | Sent when |
+|---|---|
+| `session.started` | It has a sandbox, and its clock runs |
+| `session.idle` | A turn of a warm session is over |
+| `session.ended` | It is over, with its outcome |
+
+```json
+{"type": "session.ended", "timestamp": "2026-12-28T19:44:50Z",
+ "data": {"id": "…", "app": "training-site", "status": "ended", "outcome": "completed", "labels": {"customer": "c-81"}}}
+```
+
+`data` is the session as `GET /v1/sessions/{id}` gave it at that moment. It never holds the prompt, or what the agent wrote.
+
+**Check each message before you trust it.** Anyone can send a request to your address, but only the service can sign with the secret. In Go:
+
+```go
+body, err := io.ReadAll(r.Body)
+// ...
+msg, err := aw.ReadWebhook(secret, r.Header, body)
+if err != nil {
+	http.Error(w, "not from the service", http.StatusUnauthorized)
+	return
+}
+```
+
+In other languages, use a [Standard Webhooks](https://www.standardwebhooks.com/) library: the headers and the signature are the same.
+
+- **Answer with a 2xx status within 20 seconds.** Do slow work afterwards.
+- **Anything else is tried again** after 5 seconds, 5 minutes, 30 minutes, and then hours apart, for about three days. Then it is dropped, with a line in the service's log. The session is still there to read.
+- **A message can arrive twice.** Its ID (`msg.ID`, the header `webhook-id`) is then the same, so keep the IDs you have dealt with.
+- **Messages can arrive out of order.** `session.ended` is final, whatever comes after it.
+- **Setting the address again makes a new secret,** and the old one stops working at once. Messages you refuse in between are sent again.
+- **The address must be `https`,** unless it is on the service's own machine. A redirect is not followed.
+- Only sessions of an application have webhooks. Those started with the owner's key do not.
+
 ## 9. What the service does not do yet
 
 - **No templates.** Each request carries its manifest.
-- **No webhooks.** Follow the stream or poll.
 - **Revoking needs the same process.** A session started by `aw run` can be read here but
   not stopped.
 - **Only shared sessions go on after a restart.** Others end with the service. If it was

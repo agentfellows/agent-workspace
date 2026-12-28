@@ -44,7 +44,8 @@ func TestSQLiteAddsUpUsage(t *testing.T) {
 	appstest.Usage(t, s)
 
 	// A database from before usage was added up has the same after an upgrade.
-	for _, q := range []string{`DROP TABLE usage`, `ALTER TABLE apps DROP COLUMN cap_usd`, `PRAGMA user_version = 5`} {
+	for _, q := range []string{`DROP TABLE webhooks`, `ALTER TABLE apps DROP COLUMN webhook`, `ALTER TABLE apps DROP COLUMN webhook_secret`,
+		`DROP TABLE usage`, `ALTER TABLE apps DROP COLUMN cap_usd`, `PRAGMA user_version = 5`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

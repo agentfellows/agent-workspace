@@ -25,12 +25,12 @@ type Waiting struct {
 // at most max of them. Without it, nothing is written there.
 func (s *SQLite) UseOutbox(max int64) { s.outboxMax.Store(max) }
 
-// append writes one event, and with it what it says was used and its place in
-// the outbox when there is one, in one transaction: an event is never recorded
-// and then not counted, or not sent, because aw stopped in between.
+// append writes one event, and with it what it says was used, the message to its
+// application and its place in the outbox, in one transaction: an event is never
+// recorded and then not counted, or not sent, because aw stopped in between.
 func (s *SQLite) append(ev Event) error {
 	max := s.outboxMax.Load()
-	if max <= 0 && !spends(ev) {
+	if max <= 0 && !spends(ev) && !tells(ev) {
 		return insert(s.db, ev)
 	}
 	tx, err := s.db.Begin()
@@ -43,6 +43,9 @@ func (s *SQLite) append(ev Event) error {
 	}
 	if err := addUsage(tx, ev); err != nil {
 		return fmt.Errorf("ledger: usage: %s #%d: %w", ev.Type, ev.Seq, err)
+	}
+	if err := addWebhook(tx, ev); err != nil {
+		return fmt.Errorf("ledger: webhook: %s #%d: %w", ev.Type, ev.Seq, err)
 	}
 	if max > 0 {
 		if err := enqueue(tx, ev, max); err != nil {

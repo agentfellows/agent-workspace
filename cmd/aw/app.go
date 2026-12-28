@@ -27,6 +27,8 @@ const appUsage = `usage: aw app <command>
   remove <name>               its keys stop working and its sessions end; their record stays
 
 Flags of add and set:
+  --webhook https://...       the address to tell when its sessions start, are idle and end; prints a new
+                              secret to check the messages with; "" is none
   --cap 200                   the most its sessions may cost in a calendar month, in US dollars; 0 is no cap
   --sessions 10               how many sessions it may have at once, waiting ones included; 0 is no limit
   --upstream main,cheap       the upstream profiles its sessions may name; "" is the default one only
@@ -59,6 +61,10 @@ func appCmd(ctx context.Context, args []string) error {
 			usd, err := strconv.ParseFloat(strings.TrimPrefix(s, "$"), 64)
 			change.CapUSD = &usd
 			return err
+		})
+		fs.Func("webhook", "", func(s string) error {
+			change.Webhook = &s
+			return nil
 		})
 		fs.Func("sessions", "", func(s string) error {
 			n, err := strconv.Atoi(s)
@@ -100,6 +106,9 @@ func runApp(ctx context.Context, c *aw.Client, cmd string, names []string, chang
 		if change.CapUSD != nil {
 			req.CapUSD = *change.CapUSD
 		}
+		if change.Webhook != nil {
+			req.Webhook = *change.Webhook
+		}
 		if change.Upstreams != nil {
 			req.Upstreams = *change.Upstreams
 		}
@@ -108,6 +117,7 @@ func runApp(ctx context.Context, c *aw.Client, cmd string, names []string, chang
 			return err
 		}
 		printKey(app.Name, 1, app.Key)
+		printSecret(app.App)
 	case "list":
 		list, err := c.Apps(ctx)
 		if err != nil {
@@ -119,6 +129,7 @@ func runApp(ctx context.Context, c *aw.Client, cmd string, names []string, chang
 		if err != nil {
 			return err
 		}
+		printSecret(*app)
 		return printApps(ctx, c, []aw.App{*app})
 	case "new-key":
 		k, err := c.NewAppKey(ctx, names[0])
@@ -143,6 +154,12 @@ func printKey(app string, number int, key string) {
 	fmt.Printf("Key %d of %s, which is not shown again:\n\n  %s\n\n", number, app, key)
 }
 
+func printSecret(app aw.App) {
+	if app.WebhookSecret != "" {
+		fmt.Printf("The secret to check webhooks with, which is not shown again:\n\n  %s\n\n", app.WebhookSecret)
+	}
+}
+
 func printApps(ctx context.Context, c *aw.Client, list []aw.App) error {
 	used, err := c.Usage(ctx, aw.UsageQuery{GroupBy: "app"})
 	if err != nil {
@@ -153,7 +170,7 @@ func printApps(ctx context.Context, c *aw.Client, list []aw.App) error {
 		spent[u.Group] = u.CostUSD
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSPENT THIS MONTH\tCAP\tSESSIONS AT ONCE\tUPSTREAMS\tKEYS\tADDED")
+	fmt.Fprintln(tw, "NAME\tSPENT THIS MONTH\tCAP\tSESSIONS AT ONCE\tUPSTREAMS\tWEBHOOK\tKEYS\tADDED")
 	for _, a := range list {
 		sessions, limit := "no limit", "none"
 		if a.CapUSD > 0 {
@@ -166,7 +183,8 @@ func printApps(ctx context.Context, c *aw.Client, list []aw.App) error {
 		for _, k := range a.Keys {
 			keys = append(keys, fmt.Sprintf("%d (%s)", k.Number, k.CreatedAt.Local().Format(time.DateOnly)))
 		}
-		fmt.Fprintf(tw, "%s\t$%.2f\t%s\t%s\t%s\t%s\t%s\n", a.Name, spent[a.Name], limit, sessions, cmp.Or(strings.Join(a.Upstreams, ", "), "the default"),
+		fmt.Fprintf(tw, "%s\t$%.2f\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Name, spent[a.Name], limit, sessions, cmp.Or(strings.Join(a.Upstreams, ", "), "the default"),
+			cmp.Or(a.Webhook, "none"),
 			cmp.Or(strings.Join(keys, ", "), "none"), a.CreatedAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()

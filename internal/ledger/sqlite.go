@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 6
+const schemaVersion = 7
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -111,6 +111,23 @@ INSERT INTO usage
 	ON CONFLICT DO NOTHING;
 `
 
+// schemaV7 adds the messages that applications are sent (RFC 0036).
+const schemaV7 = `
+ALTER TABLE apps ADD COLUMN webhook TEXT NOT NULL DEFAULT '';
+ALTER TABLE apps ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT ''; -- readable, since it signs
+CREATE TABLE webhooks (
+	id         TEXT    NOT NULL PRIMARY KEY,
+	app        TEXT    NOT NULL,
+	session_id TEXT    NOT NULL,
+	seq        INTEGER NOT NULL, -- the event it is about
+	type       TEXT    NOT NULL,
+	time       TEXT    NOT NULL, -- the event's
+	tries      INTEGER NOT NULL DEFAULT 0,
+	next       INTEGER NOT NULL  -- when to send it, in milliseconds since 1970
+) WITHOUT ROWID;
+CREATE INDEX webhooks_by_app ON webhooks (app, next);
+`
+
 // SQLite is a Store in one SQLite database file shared by every session on
 // the machine. Several aw processes may use it at once: readers never block,
 // and writers take turns.
@@ -195,6 +212,11 @@ func (s *SQLite) migrate() error {
 	}
 	if v < 6 {
 		if _, err := tx.Exec(schemaV6); err != nil {
+			return err
+		}
+	}
+	if v < 7 {
+		if _, err := tx.Exec(schemaV7); err != nil {
 			return err
 		}
 	}

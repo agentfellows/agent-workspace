@@ -120,8 +120,13 @@ func (s *Store) over(ctx context.Context, id, state string, final aw.Session) er
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE sessions SET state = $2, request = NULL, final = $3 WHERE id = $1`, id, state, b)
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := tellGivenUp(ctx, tx, id, final, b); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE sessions SET state = $2, request = NULL, final = $3 WHERE id = $1`, id, state, b)
+		return err
+	})
 }
 
 // forget removes a session no worker took, and its key.

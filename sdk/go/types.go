@@ -284,9 +284,15 @@ type App struct {
 	CapUSD float64 `json:"cap_usd"`
 	// Upstreams are the upstream profiles its sessions may name. Empty is the
 	// service's default one only.
-	Upstreams []string  `json:"upstreams,omitempty"`
-	Keys      []AppKey  `json:"keys"`
-	CreatedAt time.Time `json:"created_at"`
+	Upstreams []string `json:"upstreams,omitempty"`
+	// Webhook is the address that is told when its sessions start, are idle and
+	// end. See ReadWebhook.
+	Webhook string `json:"webhook,omitempty"`
+	// WebhookSecret signs the messages. It is only in the answer to the request
+	// that set the address.
+	WebhookSecret string    `json:"webhook_secret,omitempty"`
+	Keys          []AppKey  `json:"keys"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // AppKey is one of an application's keys, without the key itself: the service
@@ -322,6 +328,7 @@ type CreateAppRequest struct {
 	Sessions  int      `json:"sessions,omitempty"`
 	CapUSD    float64  `json:"cap_usd,omitempty"`
 	Upstreams []string `json:"upstreams,omitempty"`
+	Webhook   string   `json:"webhook,omitempty"`
 }
 
 // ChangeAppRequest is the body of PATCH /v1/apps/{name}. What is nil stays as
@@ -330,6 +337,9 @@ type ChangeAppRequest struct {
 	Sessions  *int      `json:"sessions,omitempty"`
 	CapUSD    *float64  `json:"cap_usd,omitempty"`
 	Upstreams *[]string `json:"upstreams,omitempty"`
+	// Webhook makes a new secret each time it is set, also to the address it
+	// has. "" is none, and what waits to be sent is dropped.
+	Webhook *string `json:"webhook,omitempty"`
 }
 
 // Usage is what the sessions of one group used.
