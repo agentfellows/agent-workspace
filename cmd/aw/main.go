@@ -4,7 +4,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -54,6 +53,13 @@ Usage:
   aw prices [model-id]                show the price table, or the price of one model
   aw serve [--addr 127.0.0.1:7171]    run the service API for applications
   aw serve --end-sessions             end the sessions a stopped aw serve left running, and exit
+  aw fleet start --database <url>     run the server of a fleet of machines (RFC 0035, being built)
+  aw fleet join-code                  make a code with which one machine can join
+  aw fleet workers                    list the fleet's machines
+  aw fleet drain <name>               give a machine no new sessions; aw fleet resume <name> undoes it
+  aw fleet remove <name>              take a machine out of the fleet
+  aw worker join <server> <code>      make this machine a worker of a fleet
+  aw worker start [--slots 8]         connect to the fleet, and run the sessions it sends
   aw version
 
 Headless sessions also take the prompt from --prompt-file, or from stdin when
@@ -68,7 +74,10 @@ Environment:
   AW_HOME              state directory (default ~/.agent-workspace)
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
   AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
-  AW_API_KEY           the key aw serve requires (default: $AW_HOME/api-key, created on first use)
+  AW_API_KEY           the key aw serve and aw fleet require (default: $AW_HOME/api-key, created on first use)
+  AW_DATABASE_URL      the fleet's Postgres database, instead of --database
+  AW_FLEET             the fleet server's address, for aw fleet's other commands (default http://127.0.0.1:7272)
+  AW_FLEET_ROOT_CERT   the authority of that server's certificate, PEM, when it is not a public one
   OTEL_EXPORTER_OTLP_ENDPOINT   an OpenTelemetry collector to send telemetry to (default: none, nothing is sent)
 `
 
@@ -106,6 +115,10 @@ func main() {
 		err = pricesCmd(args)
 	case "serve":
 		err = serveCmd(ctx, args)
+	case "fleet":
+		err = fleetCmd(ctx, args)
+	case "worker":
+		err = workerCmd(ctx, args)
 	case "edge":
 		err = edgeCmd(ctx)
 	case "version":
@@ -527,17 +540,12 @@ func loadUpstreams(path, flagURL string) (*upstream.Set, error) {
 // docs/rfcs/0004-platform-api-and-sdks.md, slice 1.
 func serveCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on: loopback only, unless --tls-cert and --tls-key are given")
-	tlsCert := fs.String("tls-cert", "", "the certificate to serve HTTPS with, PEM (RFC 0025); with --tls-key, any address may be used")
-	tlsKey := fs.String("tls-key", "", "the certificate's private key, PEM")
-	sb := fs.String("sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | lambda (AWS Lambda MicroVMs, docs/aws-lambda.md) | none (no isolation, for local experiments)")
-	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
-	upstreamsFile := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
-	gwAddr := fs.String("gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
-	dockerRuntime := fs.String("docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
+	var on listenFlags
+	on.register(fs, "127.0.0.1:7171")
+	var o serviceFlags
+	o.register(fs)
 	publicURL := fs.String("public-url", "", "where browsers reach this service, for the links of shared sessions, such as https://aw.example.com (RFC 0005); empty uses the address the application calls")
 	embed := fs.String("embed-origin", "", "sites whose pages may hold a shared session's terminal, comma separated, such as https://app.example.com")
-	slots := fs.Int("slots", 0, "how many sessions to have at once; more are refused as full (RFC 0035); 0 is no limit")
 	endSessions := fs.Bool("end-sessions", false, "end the sessions a stopped aw serve left running, their files and records saved, and exit (RFC 0034)")
 	fs.Parse(args)
 	// Which signal stops the service matters, and ctx does not say.
@@ -545,81 +553,27 @@ func serveCmd(ctx context.Context, args []string) error {
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 
 	if *endSessions {
-		return endLeftSessions(*sb)
-	}
-	if *slots < 0 {
-		return errors.New("--slots must be 0 or more")
+		return endLeftSessions(o.sandbox)
 	}
 	pub, origins, err := shareFlags(*publicURL, *embed)
 	if err != nil {
 		return err
 	}
-	if err := checkListen(*addr, *tlsCert, *tlsKey); err != nil {
-		return err
-	}
 	// Read before anything starts, so a wrong file stops the service here.
-	var certs *certReloader
-	if *tlsCert != "" {
-		var err error
-		if certs, err = newCertReloader(*tlsCert, *tlsKey); err != nil {
-			return err
-		}
+	certs, err := on.certs()
+	if err != nil {
+		return err
 	}
 	apiKey, keyFrom, err := serviceKey(home())
 	if err != nil {
 		return err
 	}
-	prices, err := gateway.LoadPrices(pricesPath())
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, PublicURL: pub, EmbedOrigins: origins})
 	if err != nil {
 		return err
 	}
-	ups, err := loadUpstreams(*upstreamsFile, *upstreamFlag)
-	if err != nil {
-		return err
-	}
-	provider, err := sandbox.New(*sb)
-	if err != nil {
-		return err
-	}
-	if *dockerRuntime != "" {
-		d, ok := provider.(sandbox.Docker)
-		if !ok {
-			return fmt.Errorf("--docker-runtime %s: only the docker sandbox has a runtime, not %s", *dockerRuntime, *sb)
-		}
-		// Checked now, so a missing runtime stops the service here and is
-		// never replaced by runc in silence.
-		d.Runtime = *dockerRuntime
-		if err := d.CheckRuntime(ctx); err != nil {
-			return fmt.Errorf("--docker-runtime: %w", err)
-		}
-		provider = d
-	}
-	if l, ok := provider.(sandbox.Lambda); ok {
-		if err := l.Check(ctx); err != nil {
-			return err
-		}
-		n, err := l.EndLeftovers(ctx)
-		if err != nil {
-			return fmt.Errorf("ending the machines an earlier aw serve left: %w", err)
-		}
-		fmt.Fprintf(os.Stderr, "aw: the sandboxes' network is closed; ended %d machines left from before\n", n)
-	}
-	if *sb == "none" {
-		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs every harness on this machine with no isolation")
-	}
-	st, err := session.OpenStore(home())
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	defer publish(publisher(st))()
-
-	srv := controlplane.New(controlplane.Config{
-		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
-		Upstreams: ups, Prices: prices, Log: os.Stderr,
-		PublicURL: pub, EmbedOrigins: origins, Slots: *slots,
-	})
-	ln, err := net.Listen("tcp", *addr)
+	defer done()
+	ln, where, err := on.listen(certs)
 	if err != nil {
 		return err
 	}
@@ -627,13 +581,8 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err := srv.PickUp(); err != nil {
 		fmt.Fprintln(os.Stderr, "aw: looking for sessions an earlier aw serve left:", err)
 	}
-	scheme := "http"
-	if certs != nil {
-		ln = tls.NewListener(ln, tlsConfig(certs))
-		scheme = "https"
-	}
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	fmt.Fprintf(os.Stderr, "aw: serving on %s://%s  (API key: %s)\n", scheme, ln.Addr(), keyFrom)
+	fmt.Fprintf(os.Stderr, "aw: serving on %s  (API key: %s)\n", where, keyFrom)
 
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
@@ -645,30 +594,107 @@ func serveCmd(ctx context.Context, args []string) error {
 	}
 }
 
+// serviceFlags are how aw serve and aw worker start run sessions.
+type serviceFlags struct {
+	sandbox, upstream, upstreams, gatewayAddr, dockerRuntime string
+	slots                                                    int
+}
+
+func (o *serviceFlags) register(fs *flag.FlagSet) {
+	fs.StringVar(&o.sandbox, "sandbox", "docker", "sandbox provider for sessions: docker | apple (Apple containers, macOS 26) | lambda (AWS Lambda MicroVMs, docs/aws-lambda.md) | none (no isolation, for local experiments)")
+	fs.StringVar(&o.upstream, "upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
+	fs.StringVar(&o.upstreams, "upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
+	fs.StringVar(&o.gatewayAddr, "gateway-addr", "127.0.0.1:0", "where each session's gateway listens on the host")
+	fs.StringVar(&o.dockerRuntime, "docker-runtime", os.Getenv("AW_DOCKER_RUNTIME"), "the Docker runtime sessions run under, such as kata or runsc, for a kernel of their own (RFC 0026); empty is Docker's default ($AW_DOCKER_RUNTIME)")
+	fs.IntVar(&o.slots, "slots", 0, "how many sessions to have at once; more are refused as full (RFC 0035); 0 is no limit")
+}
+
+// start makes the service from the flags and cfg, which has the rest. done is
+// called once the service has stopped.
+func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config) (srv *controlplane.Server, done func(), err error) {
+	if o.slots < 0 {
+		return nil, nil, errors.New("--slots must be 0 or more")
+	}
+	if cfg.Prices, err = gateway.LoadPrices(pricesPath()); err != nil {
+		return nil, nil, err
+	}
+	if cfg.Upstreams, err = loadUpstreams(o.upstreams, o.upstream); err != nil {
+		return nil, nil, err
+	}
+	if cfg.Sandbox, err = o.provider(ctx); err != nil {
+		return nil, nil, err
+	}
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return nil, nil, err
+	}
+	stop := publish(publisher(st))
+	cfg.Home, cfg.Store, cfg.GatewayAddr, cfg.Slots, cfg.Log = home(), st, o.gatewayAddr, o.slots, os.Stderr
+	return controlplane.New(cfg), func() { stop(); st.Close() }, nil
+}
+
+func (o *serviceFlags) provider(ctx context.Context) (sandbox.Provider, error) {
+	provider, err := sandbox.New(o.sandbox)
+	if err != nil {
+		return nil, err
+	}
+	if o.dockerRuntime != "" {
+		d, ok := provider.(sandbox.Docker)
+		if !ok {
+			return nil, fmt.Errorf("--docker-runtime %s: only the docker sandbox has a runtime, not %s", o.dockerRuntime, o.sandbox)
+		}
+		// Checked now, so a missing runtime stops the service here and is
+		// never replaced by runc in silence.
+		d.Runtime = o.dockerRuntime
+		if err := d.CheckRuntime(ctx); err != nil {
+			return nil, fmt.Errorf("--docker-runtime: %w", err)
+		}
+		provider = d
+	}
+	if l, ok := provider.(sandbox.Lambda); ok {
+		if err := l.Check(ctx); err != nil {
+			return nil, err
+		}
+		n, err := l.EndLeftovers(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("ending the machines an earlier aw serve left: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "aw: the sandboxes' network is closed; ended %d machines left from before\n", n)
+	}
+	if o.sandbox == "none" {
+		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs every harness on this machine with no isolation")
+	}
+	return provider, nil
+}
+
 // stopServing lets shared sessions run on for the next aw serve when a service
 // manager stops this one, and ends every session when a person pressed Ctrl-C
 // (RFC 0034).
 func stopServing(hs *http.Server, srv *controlplane.Server, sig os.Signal) error {
-	stop := srv.Shutdown
-	if sig == syscall.SIGTERM {
-		stop = srv.LetGo
-		fmt.Fprintln(os.Stderr, "aw: stopping; shared sessions run on for the next aw serve, others are interrupted")
-	} else {
-		fmt.Fprintln(os.Stderr, "aw: stopping; interrupting running sessions")
-	}
 	sctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	// Both at once: whoever follows a session's events is answered until the
 	// session stops, and hs waits for them.
 	closed := make(chan struct{})
 	go func() { _ = hs.Shutdown(sctx); close(closed) }()
-	err := stop(sctx)
+	err := stopSessions(sctx, srv, sig)
 	select {
 	case <-closed:
 	case <-time.After(3 * time.Second): // someone follows a session run elsewhere
 		_ = hs.Close()
 	}
 	return err
+}
+
+// stopSessions ends what srv runs, or on SIGTERM leaves shared sessions
+// running for the next aw (RFC 0034).
+func stopSessions(ctx context.Context, srv *controlplane.Server, sig os.Signal) error {
+	if sig == syscall.SIGTERM {
+		fmt.Fprintln(os.Stderr, "aw: stopping; shared sessions run on until aw starts again, others are interrupted")
+		return srv.LetGo(ctx)
+	}
+	fmt.Fprintln(os.Stderr, "aw: stopping; interrupting running sessions")
+	return srv.Shutdown(ctx)
 }
 
 // endLeftSessions is aw serve --end-sessions. It needs no model key.

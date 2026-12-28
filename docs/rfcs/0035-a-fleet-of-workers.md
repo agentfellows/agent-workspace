@@ -59,7 +59,8 @@ aw worker start --slots 8 --label region=eu
 
 # later, on the server
 aw fleet workers
-aw fleet drain worker-2
+aw fleet drain worker-2    # no new sessions; aw fleet resume undoes it
+aw fleet remove worker-2   # its key stops working at once
 ```
 
 A **slot** is room for one session.
@@ -88,7 +89,7 @@ The worker opens one encrypted WebSocket to the server. Inside it runs HTTP/2 **
  "labels": {"region": "eu"}, "sessions": ["...", "..."]}
 ```
 
-It says this every 10 seconds. The server keeps it in memory, and writes to the database only when something changes. `generation` goes up with each connection, so an old line that wakes up late is ignored.
+The server asks for this down the line every 10 seconds. It keeps it in memory, and writes to the database only when a worker connects. `generation` goes up with each connection, so an old line that wakes up late is ignored.
 
 ### 5. A session, from request to end
 
@@ -105,8 +106,8 @@ It says this every 10 seconds. The server keeps it in memory, and writes to the 
 
 | Table | Main columns | Why |
 |---|---|---|
-| `workers` | ID, name, public key, labels, slots, state, last seen, generation | Who is in the fleet, and who may connect |
-| `join_codes` | hash of the code, when it expires, who used it | A code works once |
+| `workers` | ID, name, public key, draining, generation, when it last connected and what it then said about itself | Who is in the fleet, and who may connect |
+| `join_codes` | hash of the code, when it expires | A code works once: a used one is removed |
 | `sessions` | ID, state, worker, needs, labels, when made, copied up to | The queue, and where each session runs |
 | `events` | session, number, time, type, data | The record. Session and number together are unique, so copying twice changes nothing |
 | `session_keys` | key, session, fingerprint | A repeated request returns the first session |
@@ -199,8 +200,15 @@ Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`]
 
 Step 2, a better worker, is built: `aw serve --slots`, `GET` and `PUT /v1/capacity`, and refusals with `full` and `draining` ([the service API](../service-api.md#how-much-room-there-is)).
 
-Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copies a session's events and passes over those it has. Nothing uses it until step 4. The tables `workers`, `join_codes`, `sessions` and `session_keys` come with the steps that need them.
+Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copies a session's events and passes over those it has. Nothing uses it yet. The tables `sessions` and `session_keys` come with the steps that need them.
 
 Session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
+
+Of step 4, joining and the line are built: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. Sessions do not go through the server yet, so a worker needs the model key itself for now.
+
+- **Two workers with one identity,** as when a disk is copied: the newest stays, and the other stops and says why.
+- **A removed worker** stops and ends its sessions, since nobody could reach them.
+- **A certificate no public authority signed:** `aw worker join --root-cert`, and `AW_FLEET_ROOT_CERT` for `aw fleet`'s commands.
+- **The database's password** is best given in `AW_DATABASE_URL`. Other users of the machine can see a command's flags.
 
 The rest is not built.

@@ -30,6 +30,23 @@ var migrations = []string{
 		PRIMARY KEY (session_id, seq)
 	);
 	CREATE INDEX events_by_type ON events (type, session_id);`,
+
+	// Who is in the fleet, and the codes to join it with, as hashes. A used
+	// code is removed. status is what the worker said when it last connected.
+	`CREATE TABLE workers (
+		id           text        PRIMARY KEY,
+		name         text        NOT NULL UNIQUE,
+		public_key   bytea       NOT NULL,
+		draining     boolean     NOT NULL DEFAULT false,
+		generation   bigint      NOT NULL DEFAULT 0,
+		joined_at    timestamptz NOT NULL DEFAULT now(),
+		connected_at timestamptz,
+		status       json
+	);
+	CREATE TABLE join_codes (
+		hash    bytea       PRIMARY KEY,
+		expires timestamptz NOT NULL
+	);`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so

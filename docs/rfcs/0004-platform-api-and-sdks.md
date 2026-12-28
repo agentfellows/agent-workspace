@@ -113,6 +113,10 @@ It is enough for an application to hand an agent a job and get back a result and
 | `GET /v1/workspaces` | The named workspaces |
 | `GET /v1/capacity` | `{slots, used, free, draining}` ([RFC 0035](0035-a-fleet-of-workers.md)) |
 | `PUT /v1/capacity` | `{draining}`: take no new sessions, or take them again |
+| `POST /v1/fleet/join-codes` | On a fleet's server only: `{code, expires_at}`, for one machine to join with |
+| `GET /v1/fleet/workers` | The fleet's machines, whether each is online, and what it says about itself |
+| `PUT /v1/fleet/workers/{name}` | `{draining}`: give it no new sessions, or give it some again |
+| `DELETE /v1/fleet/workers/{name}` | Take it out of the fleet at once |
 
 What slice 1 decides:
 
