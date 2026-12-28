@@ -20,7 +20,7 @@ Left out by RFC 0036: templates stored in the service, and model keys sent over 
 
 ## Known limitations
 
-- Not yet run on a cloud, or with a real model.
+- Not yet run on a cloud. With a real model it ran once, on one Mac (RFC 0036).
 - The TypeScript and Python SDKs are not on npm or PyPI.
 - A message that a webhook's address refuses for three days is dropped. The session is still there to read.
 
