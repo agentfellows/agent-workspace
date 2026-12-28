@@ -8,7 +8,6 @@ package controlplane
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -26,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/gateway"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
@@ -136,7 +136,7 @@ func New(cfg Config) *Server {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		apihttp.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/manifests/validate", s.validate)
@@ -155,7 +155,7 @@ func New(cfg Config) *Server {
 	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
 	api.HandleFunc("GET /v1/capacity", s.getCapacity)
 	api.HandleFunc("PUT /v1/capacity", s.setCapacity)
-	mux.Handle("/v1/", s.authenticate(api))
+	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
 	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins}
 	pages.Register(mux)
 	s.handler = mux
@@ -185,56 +185,45 @@ func (s *Server) stop(ctx context.Context, why error) error {
 	}
 }
 
-func (s *Server) authenticate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || s.cfg.APIKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.cfg.APIKey)) != 1 {
-			writeError(w, http.StatusUnauthorized, aw.CodeUnauthorized, "a valid API key is required: Authorization: Bearer <key>")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 	var req aw.ValidateRequest
-	if !decode(w, r, &req) {
+	if !apihttp.Decode(w, r, &req) {
 		return
 	}
 	res := aw.ValidateResult{OK: true}
 	if _, err := manifest.Parse([]byte(req.Manifest)); err != nil {
 		res.OK, res.Errors = false, splitErrors(err)
 	}
-	writeJSON(w, http.StatusOK, res)
+	apihttp.WriteJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var req aw.CreateSessionRequest
-	if !decode(w, r, &req) {
+	if !apihttp.Decode(w, r, &req) {
 		return
 	}
 	m, err := manifest.Parse([]byte(req.Manifest))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
 		return
 	}
 	if strings.TrimSpace(req.Prompt) == "" && !m.Sharing.Join {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required, unless the manifest has sharing.join")
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required, unless the manifest has sharing.join")
 		return
 	}
 	joinBy, err := joinBy(req, m)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	up, err := s.cfg.Upstreams.Get(req.Upstream)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	id, err := s.newID()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	opts := session.Options{
@@ -261,7 +250,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		opts.Share, opts.JoinBy = share.set, joinBy
 	}
 	if err := session.Check(opts); err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	// An idempotency key: a valid repeat is answered with the session it
@@ -280,27 +269,27 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		defer s.keyMu.Unlock()
 		k, found, err := s.cfg.Store.SessionKey(key)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
 		if known = found; known {
 			if k.Fingerprint != fp {
-				writeError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different request")
+				apihttp.WriteError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different request")
 				return
 			}
 			st, _, found, err := s.lookup(k.SessionID)
 			switch {
 			case err != nil:
-				writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+				apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 				return
 			case found:
 				w.Header().Set(aw.IdempotentReplayedHeader, "true")
-				writeJSON(w, http.StatusOK, st)
+				apihttp.WriteJSON(w, http.StatusOK, st)
 				return
 			case time.Since(k.Created) < keyStartGrace:
 				// Reserved moments ago, perhaps by another process that is
 				// starting the session now.
-				writeError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
+				apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
 				return
 			}
 			// Reserved, but its session never started: the process that
@@ -317,7 +306,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if code != "" {
 		w.Header().Set("Retry-After", "5")
-		writeError(w, http.StatusServiceUnavailable, code, why)
+		apihttp.WriteError(w, http.StatusServiceUnavailable, code, why)
 		return
 	}
 	launched := false
@@ -330,28 +319,28 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if key != "" && !known {
 		_, created, err := s.cfg.Store.ReserveSessionKey(key, id, fp)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
 		if !created { // another process was first, since we looked
-			writeError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
+			apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, "the session for this idempotency key is being created; retry shortly")
 			return
 		}
 	}
 	// An idle warm session gives way to a session that needs its named
 	// workspace (RFC 0032); a running one does not.
 	if name != "" && s.workspaceInUse(name) && !s.endIdleHolder(name) {
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
 		return
 	}
 	dir := session.Dir(s.cfg.Home, id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	logFile, err := openLog(dir)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	opts.Log = logFile
@@ -368,7 +357,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 
 	created := rn.created
 	w.Header().Set("Location", "/v1/sessions/"+id)
-	writeJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
+	apihttp.WriteJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
 		Status: aw.StatusCreated, Workspace: m.Workspace.Name, Labels: req.Labels, CreatedAt: &created})
 }
 
@@ -459,9 +448,9 @@ func (s *Server) session(w http.ResponseWriter, id string) (aw.Session, bool) {
 	st, _, found, err := s.lookup(id)
 	switch {
 	case err != nil:
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 	case !found:
-		writeError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 	default:
 		return st, true
 	}
@@ -470,14 +459,14 @@ func (s *Server) session(w http.ResponseWriter, id string) (aw.Session, bool) {
 
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	if st, ok := s.session(w, r.PathValue("id")); ok {
-		writeJSON(w, http.StatusOK, st)
+		apihttp.WriteJSON(w, http.StatusOK, st)
 	}
 }
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	ids, err := s.cfg.Store.Sessions()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	seen := map[string]bool{}
@@ -485,7 +474,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for _, id := range ids {
 		evs, err := s.cfg.Store.Events(id, 0)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
 		list.Sessions = append(list.Sessions, toAPI(replay.Fold(evs)))
@@ -503,7 +492,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 		a, b := list.Sessions[i].CreatedAt, list.Sessions[j].CreatedAt
 		return a != nil && (b == nil || a.After(*b))
 	})
-	writeJSON(w, http.StatusOK, list)
+	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
 const (
@@ -516,12 +505,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	after, err := intParam(q.Get("after"), 0)
 	if err != nil || after < 0 {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "after must be a sequence number, 0 or more")
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "after must be a sequence number, 0 or more")
 		return
 	}
 	limit, err := intParam(q.Get("limit"), defaultPage)
 	if err != nil || limit < 1 || limit > maxPage {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, fmt.Sprintf("limit must be between 1 and %d", maxPage))
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, fmt.Sprintf("limit must be between 1 and %d", maxPage))
 		return
 	}
 	if _, ok := s.session(w, id); !ok {
@@ -541,7 +530,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	evs, err := s.cfg.Store.Events(id, from)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	if turn > 0 {
@@ -562,7 +551,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		page.Events = append(page.Events, toAPIEvent(ev))
 		page.Next = ev.Seq
 	}
-	writeJSON(w, http.StatusOK, page)
+	apihttp.WriteJSON(w, http.StatusOK, page)
 }
 
 // follow streams a session's events as server-sent events until the session
@@ -571,7 +560,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after int64, turn int) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -704,7 +693,7 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	defer f.Close()
@@ -716,7 +705,7 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id, path string, turn int) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -774,7 +763,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if here {
 		rn.cancel(session.ErrRevoked)
-		writeJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
+		apihttp.WriteJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
 		return
 	}
 	st, ok := s.session(w, id)
@@ -783,9 +772,9 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case st.Outcome != "":
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
 	default:
-		writeError(w, http.StatusConflict, aw.CodeConflict,
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict,
 			fmt.Sprintf("session %s is not run by this service, so it cannot be revoked here", id))
 	}
 }
@@ -793,7 +782,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	list, err := s.cfg.Workspaces.List()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	out := aw.WorkspaceList{Workspaces: []aw.Workspace{}}
@@ -806,7 +795,7 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Workspaces = append(out.Workspaces, item)
 	}
-	writeJSON(w, http.StatusOK, out)
+	apihttp.WriteJSON(w, http.StatusOK, out)
 }
 
 func toAPI(st replay.State) aw.Session {
@@ -853,30 +842,6 @@ func intParam(v string, def int64) (int64, error) {
 	return strconv.ParseInt(v, 10, 64)
 }
 
-const maxBody = 1 << 20
-
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "request body: "+err.Error())
-		return false
-	}
-	return true
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, status int, code, msg string) {
-	var body aw.ErrorBody
-	body.Error.Code, body.Error.Message = code, msg
-	writeJSON(w, status, body)
-}
-
 // keyStartGrace is how long after a key is reserved its session may still be
 // starting. A repeat within it, finding no session, is told to retry.
 const keyStartGrace = 30 * time.Second
@@ -901,7 +866,7 @@ func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
 	for _, u := range s.cfg.Upstreams.List() {
 		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
 	}
-	writeJSON(w, http.StatusOK, list)
+	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
 // fingerprint identifies a create request by its content: the manifest,
