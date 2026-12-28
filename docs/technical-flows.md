@@ -26,7 +26,7 @@ marked **Built** or **Planned**, with its milestone.
         │    └──────┬───────┘
         ▼           ▼
  ┌─────────────────────────────┐      ┌───────────────────────────────┐
- │ Ledger (per-session events) │─────►│ Timeline · Metering · Webhooks│──► application
+ │ Ledger (per-session events) │─────►│ Telemetry · Metering · Webhooks│──► application
  └─────────────────────────────┘      └───────────────────────────────┘
 ```
 
@@ -36,7 +36,7 @@ marked **Built** or **Planned**, with its milestone.
 | Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
 | Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
 | SSH joining, MCP allow-list | Planned (M1) |
-| Timeline and summary data | Planned (M2) |
+| Telemetry to an OpenTelemetry collector | Planned (M2, RFC 0007 draft) |
 | Tenants, a key per application, webhooks, metering | Planned (M3) |
 
 ## 2. Trust boundaries
@@ -142,8 +142,7 @@ On `session.ended` the platform sends a signed webhook to the application (M3).
 
 ```text
 M0:  aw events <id> | jq                  raw record
-M2:  GET /v1/sessions/{id}/timeline       prompts, agent actions, commands, file changes, test runs
-     GET /v1/sessions/{id}/summary        counts, cost, files, tests
+M2:  OpenTelemetry collector              model calls, tool calls, blocked connections (RFC 0007, draft)
 ```
 Applications build their own review experience (annotations, grading, reports) on this data.
 

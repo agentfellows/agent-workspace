@@ -64,9 +64,9 @@ the log, not changing every component.
 | `participant.left` / `observer.left` | relay | `{connection, reason}`: `disconnected`, `moved`, `slow` or `ended` (RFC 0005) | M1 |
 | `join.rejected` | relay | `{role, reason}`: `used` or `expired`, once for each token (RFC 0005) | M1 |
 | `recording.started` / `recording.stopped` | relay | `{file, format}` / `{file, reason}` (RFC 0005) | M1 |
-| `model.response` | gateway | content (for replay) | M2 |
-| `tool.requested` / `tool.executed` | gateway (parsed from model traffic) | `{name, input}` / `{result}` | M2 |
-| `command.executed`, `file.modified`, `test.executed`, `git.commit` | sandbox | varies | M2 |
+
+What an agent did inside a session, such as its tool calls, is not in the ledger. The draft of
+[RFC 0007](0007-telemetry.md) sends it out as telemetry instead.
 
 `budget.consumed` carries running `totals` so any reader can get current spend from the
 latest event without replaying the whole log.
@@ -110,7 +110,7 @@ envelope above, one event per line.
 ## Open questions
 
 - Hash chain format, and whether to sign the final hash at `session.ended`.
-- Retention and redaction of prompt/response content (M2) for privacy.
+- How long the ledger is kept. Prompts and answers are not in it, and are not to be (RFC 0007).
 
 ## Implementation status
 
