@@ -1,6 +1,8 @@
 //! The service API's wire format, as the Go SDK's `types.go` defines it.
 //! Times are RFC 3339 text, as sent.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -90,6 +92,13 @@ pub struct CreateSessionRequest {
     /// (RFC 0010); empty is the service's default.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub upstream: String,
+    /// Your own names for the session, such as a run ID: at most 16, a key
+    /// of up to 40 lowercase letters, digits, `_`, `.` or `-`, a value of up
+    /// to 200 characters. They come back with the session, are in its record
+    /// and on its telemetry (RFC 0007), and never reach the sandbox. Do not
+    /// put a person's name or email in them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, String>,
     /// If set, makes the request safe to repeat: a later request with the
     /// same key and the same content returns the session the first one
     /// created. Sent as the Idempotency-Key header, not in the body.
@@ -150,6 +159,9 @@ pub struct Session {
     pub reason: String,
     /// When a shared session ends if nobody has joined it.
     pub join_by: Option<String>,
+    /// Those the session was created with.
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
     /// Set by `create_session` when the request repeated an earlier one with
     /// the same idempotency key, and this is the session that one created.
     #[serde(skip)]

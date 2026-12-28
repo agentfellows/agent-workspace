@@ -103,7 +103,7 @@ It is enough for an application to hand an agent a job and get back a result and
 |---|---|
 | `GET /v1/health` | `{"ok": true}`. The only call without a key |
 | `POST /v1/manifests/validate` | `{manifest}` → `{ok, errors[]}`, every problem at once |
-| `POST /v1/sessions` | `{manifest, prompt, output_format?}` → `201` with the session, before it runs |
+| `POST /v1/sessions` | `{manifest, prompt, output_format?, labels?}` → `201` with the session, before it runs |
 | `GET /v1/sessions` | Every session in the store, newest first, including ones run by `aw run` |
 | `GET /v1/sessions/{id}` | The session's state, folded from its record |
 | `GET /v1/sessions/{id}/events?after=&limit=` | A page of events after a sequence number |

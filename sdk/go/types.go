@@ -55,6 +55,12 @@ type CreateSessionRequest struct {
 	// Upstream names the service's upstream profile the session's model
 	// calls go to (RFC 0010); empty is the service's default.
 	Upstream string `json:"upstream,omitempty"`
+	// Labels are your own names for the session, such as a run ID: at most
+	// 16, a key of up to 40 lowercase letters, digits, '_', '.' or '-', a
+	// value of up to 200 characters. They come back with the session, are in
+	// its record and on its telemetry (RFC 0007), and never reach the
+	// sandbox. Do not put a person's name or email in them.
+	Labels map[string]string `json:"labels,omitempty"`
 	// IdempotencyKey, if set, makes the request safe to repeat: a later
 	// request with the same key and the same content returns the session the
 	// first one created, in whatever state it is, instead of starting another.
@@ -96,6 +102,8 @@ type Session struct {
 	Reason     string     `json:"reason,omitempty"`
 	// JoinBy is when a shared session ends if nobody has joined it.
 	JoinBy *time.Time `json:"join_by,omitempty"`
+	// Labels are those the session was created with.
+	Labels map[string]string `json:"labels,omitempty"`
 	// Replayed is set by CreateSession when the request repeated an earlier
 	// one with the same idempotency key, and the session returned is the one
 	// that request created.

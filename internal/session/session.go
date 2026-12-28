@@ -66,6 +66,10 @@ type Options struct {
 	// so it can answer with the ID before the session has started.
 	ID string
 
+	// Labels are the application's own names for the session, such as a run
+	// ID (RFC 0007). They are recorded and mean nothing to aw.
+	Labels map[string]string
+
 	// Turns delivers a warm session's later turns (RFC 0032). Run reads it
 	// only while the session is idle, so a caller sends a turn only to an
 	// idle session, its manifest checked with manifest.TurnMismatch. Nil
@@ -167,6 +171,8 @@ type Created struct {
 	// Upstream is the upstream profile its model calls go to (RFC 0010):
 	// its name only, never its credential.
 	Upstream string `json:"upstream,omitempty"`
+	// Labels are the application's own (RFC 0007).
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // WorkspaceAttached is the payload of workspace.attached.
@@ -391,6 +397,9 @@ func check(o Options) (p plan, err error) {
 	m := o.Manifest
 	if m == nil {
 		return p, errors.New("no manifest")
+	}
+	if err := checkLabels(o.Labels); err != nil {
+		return p, err
 	}
 	p.harness = o.Harness
 	if p.harness == "" {

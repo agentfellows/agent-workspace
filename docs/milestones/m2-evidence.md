@@ -13,7 +13,7 @@ worth seeing differs from one kind of agent to the next
 
 - [ ] A session's model calls, tool calls and blocked connections reach any OpenTelemetry
       collector, and a collector that is away loses nothing within the outbox's limit
-- [ ] An application can put its own run ID on a session, and find it on all the session's data
+- [x] An application can put its own run ID on a session, and find it on all the session's data
 - [ ] No prompt, command or result is in the ledger or in telemetry
 - [ ] The ledger is tamper-evident (hash chain)
 
@@ -22,7 +22,7 @@ worth seeing differs from one kind of agent to the next
 | Item | Package | Doc |
 |---|---|---|
 | Outbox and publisher (built) | `internal/ledger`, `internal/telemetry` | [RFC 0007](../rfcs/0007-telemetry.md) |
-| Labels on a session | `internal/controlplane`, `internal/session`, `sdk/` | RFC 0007 |
+| Labels on a session (built) | `internal/controlplane`, `internal/session`, `sdk/` | RFC 0007 |
 | Tool calls, read from model traffic | `internal/gateway` | RFC 0007 |
 | Count of files changed | `internal/session` | RFC 0007 |
 | Ledger hash chain | `internal/ledger` | RFC 0002 open questions |

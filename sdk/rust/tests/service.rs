@@ -216,7 +216,9 @@ async fn an_idempotency_key_returns_the_same_session() {
     let c = &svc.client;
     let mut req = request("hello");
     req.idempotency_key = Some("job-4711".into());
+    req.labels.insert("run_id".into(), "run-81".into());
     let first = c.create_session(&req).await.unwrap();
+    assert_eq!(first.labels, req.labels);
     let again = c.create_session(&req).await.unwrap();
     assert_eq!(again.id, first.id);
     assert!(!first.replayed && again.replayed);

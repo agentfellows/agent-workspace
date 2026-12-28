@@ -200,7 +200,7 @@ func (s *running) create() error {
 	}
 	s.emit(ledger.SessionCreated, Created{
 		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: s.p.harness, Sandbox: sandboxName, SandboxRuntime: sandboxRuntime, Mode: s.p.mode,
-		Workspace: m.Workspace.Name, Upstream: o.UpstreamName,
+		Workspace: m.Workspace.Name, Upstream: o.UpstreamName, Labels: o.Labels,
 	})
 	if err := s.led.Err(); err != nil {
 		return err

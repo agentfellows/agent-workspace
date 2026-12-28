@@ -36,8 +36,8 @@ marked **Built** or **Planned**, with its milestone.
 | Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
 | Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
 | SSH joining, MCP allow-list | Planned (M1) |
-| Telemetry to an OpenTelemetry collector: sessions, turns, model calls, blocked connections | **Built (M2)**, RFC 0007 |
-| Labels, tool calls and a count of changed files in telemetry | Planned (M2, RFC 0007) |
+| Telemetry to an OpenTelemetry collector: sessions, turns, model calls, blocked connections, and an application's labels | **Built (M2)**, RFC 0007 |
+| Tool calls and a count of changed files in telemetry | Planned (M2, RFC 0007) |
 | Tenants, a key per application, webhooks, metering | Planned (M3) |
 
 ## 2. Trust boundaries

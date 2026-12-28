@@ -166,6 +166,21 @@ s, err := c.CreateSession(ctx, aw.CreateSessionRequest{
 | Seen before, different request | `422 idempotency_key_reused`; nothing starts |
 | Reserved under 30 seconds ago, its session not started yet | `409 conflict`: retry shortly |
 
+### Your own labels
+
+`labels` ties a session to your own name for the work, such as a run ID ([RFC 0007](rfcs/0007-telemetry.md)):
+
+```json
+{"manifest": "…", "prompt": "…", "labels": {"run_id": "run-81"}}
+```
+
+- They come back with the session, are in its record, and are on every span of its telemetry, as `aw.label.run_id`. The agent never sees them.
+- At most 16. A key is up to 40 lowercase letters, digits, `_`, `.` or `-`. A value is 1 to 200 characters on one line.
+- **No names or emails of people.** Labels go wherever your telemetry goes. Use an ID that means something only to you.
+- A retry with the same idempotency key must have the same labels.
+
+`aw run --label run_id=run-81` does the same.
+
 ## 3. Revoking
 
 ```text
