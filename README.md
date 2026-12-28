@@ -233,7 +233,7 @@ curl -sN -H "Authorization: Bearer $KEY" "$API/sessions/$ID/events?follow=1"
 curl -s -H "Authorization: Bearer $KEY" $API/sessions/$ID/output
 ```
 
-The SDKs for [Go](sdk/go), [Rust](sdk/rust), [TypeScript](sdk/typescript) and [Python](sdk/python) do the same from code. For other languages there is an [OpenAPI file](docs/openapi.json). [How the service API works](docs/service-api.md) has every request and answer.
+To give your own users an agent, start with [Building an application](docs/building-an-application.md): a small web page with a Start button, a terminal and a result. The SDKs for [Go](sdk/go), [Rust](sdk/rust), [TypeScript](sdk/typescript) and [Python](sdk/python) do the same from code. For other languages there is an [OpenAPI file](docs/openapi.json). [How the service API works](docs/service-api.md) has every request and answer.
 
 To reach it from another machine it needs HTTPS: see [serving over TLS](docs/service-api.md#serving-over-tls), or [one cloud server](docs/cloud-server.md) for the whole setup.
 
@@ -309,7 +309,7 @@ internal/
 images/            a sandbox image per agent, the edge's, and aw's own
 deploy/            set-ups for Kubernetes and AWS
 sdk/               the SDKs for Go, Rust, TypeScript and Python, and the browser terminal
-examples/          session files, and a tool service
+examples/          a sample application, session files, and a tool service
 docs/              how it works, decisions, RFCs, milestones
 ```
 

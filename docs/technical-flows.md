@@ -64,7 +64,7 @@ application ──► POST /v1/templates {manifest}      validated by internal/m
                   ◄── { id: "tmpl_…", version }       immutable versions
 ```
 - **Built (M0):** manifest file and `aw manifest validate`.
-- **Planned (M3):** templates API.
+- **Left out:** templates kept by the service. An application keeps its own session files (RFC 0036).
 
 ### 3.2 Create a session
 
@@ -121,7 +121,7 @@ agent ──POST /v1/messages (x-api-key: aw-sess-…)──► gateway
 ```
 - **Built:** every step, with the session's budget and Anthropic metering (RFC 0003). Step 3
   applies when the manifest sets `agent.model`.
-- **Planned:** the MCP allow-list and OpenAI metering (M1); tenant caps (M3).
+- **Planned:** the MCP allow-list and OpenAI metering (M1); and each application's monthly cap is built (M3).
 
 ### 3.5 Watching live
 
@@ -149,13 +149,11 @@ M2:  OpenTelemetry collector              model calls, tool calls, blocked conne
 ```
 Applications build their own review experience (annotations, grading, reports) on this data.
 
-## 4. Metering (Planned, M3)
+## 4. Metering (Built, M3)
 
 ```text
-ledger events ──► usage extractor (idempotent: session_id + seq) ──► usage records per tenant
-                                                                       │
-                                                                       ├──► GET /v1/usage  (applications bill their own customers from this)
-                                                                       └──► tenant spend total ──► gateway tenant-cap check
+budget.consumed event ──► added to usage, in the same write ──► GET /v1/usage  (applications bill their own customers from this)
+                                                          └──► spent this month ──► may a new session's budget still fit under the cap?
 ```
 - Bring your own provider key: usage is metered for caps and reporting only.
 - The platform does not invoice an application's end customers. That's the application's job.
