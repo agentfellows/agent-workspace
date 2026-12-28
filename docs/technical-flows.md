@@ -36,7 +36,8 @@ marked **Built** or **Planned**, with its milestone.
 | Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
 | Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
 | SSH joining, MCP allow-list | Planned (M1) |
-| Telemetry to an OpenTelemetry collector | Planned (M2, RFC 0007) |
+| Telemetry to an OpenTelemetry collector: sessions, turns, model calls, blocked connections | **Built (M2)**, RFC 0007 |
+| Labels, tool calls and a count of changed files in telemetry | Planned (M2, RFC 0007) |
 | Tenants, a key per application, webhooks, metering | Planned (M3) |
 
 ## 2. Trust boundaries
@@ -142,7 +143,7 @@ On `session.ended` the platform sends a signed webhook to the application (M3).
 
 ```text
 M0:  aw events <id> | jq                  raw record
-M2:  OpenTelemetry collector              model calls, tool calls, blocked connections (RFC 0007)
+M2:  OpenTelemetry collector              model calls, blocked connections (RFC 0007)
 ```
 Applications build their own review experience (annotations, grading, reports) on this data.
 

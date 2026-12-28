@@ -26,7 +26,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 |---|---|---|
 | M0 Local | manifest → sandbox → gateway → ledger → `aw watch` on one machine | Done |
 | M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser built |
-| M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | Planned |
+| M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | In progress: telemetry step 1 built |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
 
 Next: check `--sandbox lambda` (step 5 of [RFC 0033](docs/rfcs/0033-running-in-the-cloud.md))
@@ -34,7 +34,7 @@ on AWS itself, which costs money, so only on the maintainer's word. Until then i
 against a stand-in: `deploy/aws/test-local.sh`, which is to pass after any change to it.
 `aw serve` and its sandboxes run in the same place, both local or both in
 the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
-(telemetry) is accepted, and is built next, a step at a time.
+(telemetry) is accepted, and is built a step at a time: step 1 is, labels are next.
 
 ## Conventions
 

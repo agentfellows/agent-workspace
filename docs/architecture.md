@@ -91,6 +91,7 @@ Pages with pictures for each part:
 | `internal/session` | Lifecycle orchestration (M0 control plane) | all of the above | how events are rendered |
 | `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |
 | `internal/replay` | Derive a session's state from events | ledger (+ payload types) | how events were produced |
+| `internal/telemetry` | Send events to an OpenTelemetry collector, as spans | ledger (+ payload types) | how events were produced |
 | `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
 | `cmd/aw` | CLI wiring | everything | — |
 

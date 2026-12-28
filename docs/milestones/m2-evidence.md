@@ -1,6 +1,6 @@
 # M2: Evidence
 
-- **Status:** ⚪ Planned
+- **Status:** 🟡 In progress: telemetry of what the ledger has is built
 - **Goal:** An owner can trust the record of a session, and study what agents do across
   many sessions with the monitoring tools they already have.
 
@@ -21,7 +21,7 @@ worth seeing differs from one kind of agent to the next
 
 | Item | Package | Doc |
 |---|---|---|
-| Outbox and publisher | `internal/ledger`, `internal/telemetry` | [RFC 0007](../rfcs/0007-telemetry.md) |
+| Outbox and publisher (built) | `internal/ledger`, `internal/telemetry` | [RFC 0007](../rfcs/0007-telemetry.md) |
 | Labels on a session | `internal/controlplane`, `internal/session`, `sdk/` | RFC 0007 |
 | Tool calls, read from model traffic | `internal/gateway` | RFC 0007 |
 | Count of files changed | `internal/session` | RFC 0007 |

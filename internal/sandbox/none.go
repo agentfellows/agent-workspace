@@ -26,7 +26,8 @@ func (None) Create(_ context.Context, spec Spec) (Instance, error) {
 	// owner's model credential or redirect the harness elsewhere.
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "AW_") || strings.HasPrefix(k, "CLAUDE_CODE_") {
+		if strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "AW_") || strings.HasPrefix(k, "CLAUDE_CODE_") ||
+			strings.HasPrefix(k, "OTEL_") { // the collector's key (RFC 0007)
 			continue
 		}
 		n.env = append(n.env, kv)
