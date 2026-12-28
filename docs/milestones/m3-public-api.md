@@ -1,6 +1,6 @@
 # M3: Public API and SDKs
 
-- **Status:** ⚪ Planned
+- **Status:** ⚪ Planned. [RFC 0036](../rfcs/0036-several-applications.md) is the design, a draft. It proposes to leave out some of what is below
 - **Goal:** An application can use Agent Workspace entirely through the public API and SDKs:
   create templates and sessions, embed the participant's terminal, get webhooks, read
   usage.
