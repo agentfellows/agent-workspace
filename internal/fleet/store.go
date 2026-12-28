@@ -68,6 +68,14 @@ var migrations = []string{
 		session_id  text NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
 		fingerprint text NOT NULL
 	);`,
+
+	// A session may wait before it is placed, and may be given up while its
+	// worker is away, whose record is then still to be completed.
+	`ALTER TABLE sessions DROP CONSTRAINT sessions_state_check;
+	ALTER TABLE sessions ADD CONSTRAINT sessions_state_check
+		CHECK (state IN ('queued', 'placed', 'started', 'lost', 'ended'));
+	DROP INDEX sessions_not_ended;
+	CREATE INDEX sessions_not_ended ON sessions (worker) WHERE state <> 'ended';`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so

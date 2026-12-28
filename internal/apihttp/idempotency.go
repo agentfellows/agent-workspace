@@ -63,5 +63,9 @@ func Fingerprint(req aw.CreateSessionRequest) string {
 		v := req.Labels[k]
 		fmt.Fprintf(h, "label%d:%s%d:%s", len(k), k, len(v), v)
 	}
+	for _, k := range slices.Sorted(maps.Keys(req.Needs)) {
+		v := req.Needs[k]
+		fmt.Fprintf(h, "need%d:%s%d:%s", len(k), k, len(v), v)
+	}
 	return hex.EncodeToString(h.Sum(nil))
 }

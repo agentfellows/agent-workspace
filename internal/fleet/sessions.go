@@ -82,7 +82,11 @@ func (s *Server) state(ctx context.Context, row sessionRow) (aw.Session, error) 
 	if len(evs) > 0 {
 		return record.State(replay.Fold(evs)), nil
 	}
-	return aw.Session{ID: row.id, Name: row.name, Mode: "headless", Status: aw.StatusCreated,
+	status := aw.StatusCreated
+	if row.state == stateQueued {
+		status = aw.StatusQueued
+	}
+	return aw.Session{ID: row.id, Name: row.name, Mode: "headless", Status: status,
 		Workspace: row.workspace, Labels: row.labels, CreatedAt: &row.createdAt}, nil
 }
 
@@ -154,114 +158,82 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	// may have the session already.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
-	refused := map[string]bool{} // the workers that had no room after all
-	for {
-		worker, no := s.choose(ctx, m.Workspace.Name, refused)
-		if no != nil {
-			if no.Status == http.StatusServiceUnavailable {
-				w.Header().Set("Retry-After", "5")
-			}
-			apihttp.WriteError(w, no.Status, no.Code, no.Message)
+	s.mu.Lock()
+	draining, waiting := s.draining, s.waiting()
+	s.mu.Unlock()
+	if draining {
+		refuse(w, aw.CodeDraining, "this fleet takes no new sessions: it is being emptied")
+		return
+	}
+	row := sessionRow{state: statePlaced, createdAt: time.Now().UTC().Truncate(time.Microsecond),
+		name: m.Name, workspace: m.Workspace.Name, labels: req.Labels, request: body}
+	// Those that wait go first. Otherwise it is tried at once, so that what
+	// is wrong with a request is said in the answer to it.
+	for waiting == 0 {
+		if row.worker, err = s.choose(ctx, row.workspace, req.Needs); err != nil {
+			fail(w, err)
 			return
 		}
-		row := sessionRow{id: session.NewID(), worker: worker, state: statePlaced, createdAt: time.Now().UTC().Truncate(time.Microsecond),
-			name: m.Name, workspace: m.Workspace.Name, labels: req.Labels, request: body}
+		if row.worker == "" {
+			break
+		}
+		row.id = session.NewID()
 		if err := s.store.addSession(ctx, row, key, fp); err != nil {
-			s.release(worker)
+			s.release(row.worker)
 			fail(w, err)
 			return
 		}
 		err := s.deliver(ctx, row)
-		var no2 *aw.APIError
-		if errors.As(err, &no2) {
-			s.release(worker)
-			if err := s.store.forget(ctx, row.id); err != nil {
-				fail(w, err)
-				return
+		var no *aw.APIError
+		if !errors.As(err, &no) {
+			// When the line broke, the worker may or may not have it: whoever
+			// tracks it asks until it knows.
+			s.follow(s.track(row), err == nil)
+			if err == nil {
+				s.catchUp(ctx, row.worker, row.id)
 			}
-			if no2.Code == aw.CodeFull || no2.Code == aw.CodeDraining {
-				refused[worker] = true
-				continue
-			}
-			apihttp.WriteError(w, no2.Status, no2.Code, no2.Message)
+			s.created(ctx, w, row)
 			return
 		}
-		// When the line broke, the worker may or may not have it: track asks
-		// until it knows.
-		s.track(row, err == nil)
-		if err == nil {
-			s.catchUp(ctx, row.worker, row.id)
-		}
-		fmt.Fprintf(s.log, "session %s: created (%s)\n", row.id, m.Name)
-		st, _, err := source{s}.Lookup(ctx, row.id)
-		if err != nil {
+		s.release(row.worker)
+		if err := s.store.forget(ctx, row.id); err != nil {
 			fail(w, err)
 			return
 		}
-		w.Header().Set("Location", "/v1/sessions/"+row.id)
-		apihttp.WriteJSON(w, http.StatusCreated, st)
+		if !noRoom(no) {
+			apihttp.WriteError(w, no.Status, no.Code, no.Message)
+			return
+		}
+		s.markFull(row.worker)
+	}
+	if waiting >= s.maxQueued {
+		refuse(w, aw.CodeFull, "no worker has a free slot, and no more sessions may wait: try again when one has ended")
 		return
 	}
+	row.id, row.worker, row.state = session.NewID(), "", stateQueued
+	if err := s.store.addSession(ctx, row, key, fp); err != nil {
+		fail(w, err)
+		return
+	}
+	s.track(row)
+	s.moveQueue()
+	s.created(ctx, w, row)
 }
 
-// choose picks a worker for a session and takes a slot on it, which is the
-// session's once it is tracked, or given back with release. no says why there
-// is none.
-func (s *Server) choose(ctx context.Context, workspace string, refused map[string]bool) (worker string, no *aw.APIError) {
-	unavailable := func(code, why string) *aw.APIError {
-		return &aw.APIError{Status: http.StatusServiceUnavailable, Code: code, Message: why}
-	}
-	broken := func(err error) *aw.APIError {
-		return &aw.APIError{Status: http.StatusInternalServerError, Code: aw.CodeInternal, Message: err.Error()}
-	}
-	var home string // the worker that has the workspace's files
-	if workspace != "" {
-		var err error
-		if home, err = s.store.workspaceAt(ctx, workspace); err != nil {
-			return "", broken(err)
-		}
-	}
-	rows, err := s.store.workers(ctx)
+func refuse(w http.ResponseWriter, code, why string) {
+	w.Header().Set("Retry-After", "5")
+	apihttp.WriteError(w, http.StatusServiceUnavailable, code, why)
+}
+
+func (s *Server) created(ctx context.Context, w http.ResponseWriter, row sessionRow) {
+	fmt.Fprintf(s.log, "session %s: created (%s)\n", row.id, row.name)
+	st, _, err := source{s}.Lookup(ctx, row.id)
 	if err != nil {
-		return "", broken(err)
+		fail(w, err)
+		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.draining {
-		return "", unavailable(aw.CodeDraining, "this fleet takes no new sessions: it is being emptied")
-	}
-	if home != "" && s.lines[home] == nil {
-		return "", unavailable(aw.CodeUnavailable, "the worker that has this workspace's files is not connected")
-	}
-	best := -1
-	for _, row := range rows {
-		l := s.lines[row.id]
-		if l == nil || row.draining || l.status.Draining || refused[row.id] || home != "" && row.id != home {
-			continue
-		}
-		free := 1<<30 - s.used[row.id] // no limit
-		if l.status.Slots > 0 {
-			free = l.status.Slots - s.used[row.id]
-		}
-		// The worker that has the files may have an idle session that gives
-		// its place to this one (RFC 0032): it is the one to say.
-		if free > best && (free > 0 || home != "") {
-			worker, best = row.id, free
-		}
-	}
-	if worker == "" {
-		return "", unavailable(aw.CodeFull, "no worker has a free slot: try again when a session has ended")
-	}
-	s.used[worker]++
-	return worker, nil
-}
-
-func (s *Server) release(worker string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.used[worker]--; s.used[worker] <= 0 {
-		delete(s.used, worker)
-	}
+	w.Header().Set("Location", "/v1/sessions/"+row.id)
+	apihttp.WriteJSON(w, http.StatusCreated, st)
 }
 
 // toWorker sends requests down whichever line the worker has now. With wait
@@ -358,7 +330,13 @@ func (s *Server) passOn(w http.ResponseWriter, r *http.Request) {
 	case !found:
 		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 		return
-	case row.state == statePlaced:
+	case row.state == stateQueued && strings.HasSuffix(r.URL.Path, "/revoke"):
+		if s.revokeQueued(id) {
+			apihttp.WriteJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
+			return
+		}
+		fallthrough // it was placed just now
+	case row.state == stateQueued || row.state == statePlaced:
 		w.Header().Set("Retry-After", "1")
 		apihttp.WriteError(w, http.StatusServiceUnavailable, aw.CodeUnavailable, "session "+id+" is on its way to its worker")
 		return
@@ -422,7 +400,8 @@ func (s *Server) getCapacity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	c := aw.Capacity{Used: len(s.tracked), Draining: s.draining}
+	waiting := s.waiting()
+	c := aw.Capacity{Used: len(s.tracked) - waiting, Waiting: waiting, Draining: s.draining}
 	limited := true
 	for _, row := range rows {
 		l := s.lines[row.id]

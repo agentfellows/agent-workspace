@@ -16,8 +16,10 @@ import (
 // A session's state in the fleet. What the session itself is doing is in its
 // record.
 const (
+	stateQueued  = "queued"  // no worker had room, so worker is ""
 	statePlaced  = "placed"  // a worker is chosen, and may not have it yet
 	stateStarted = "started" // the worker has it
+	stateLost    = "lost"    // given up while its worker was away: over for callers, and its record may still grow
 	stateEnded   = "ended"   // it is over, and all of its record is copied
 )
 
@@ -76,7 +78,7 @@ func (s *Store) addSession(ctx context.Context, r sessionRow, key, fingerprint s
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO sessions (id, worker, state, created_at, name, workspace, labels, request)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			r.id, r.worker, statePlaced, r.createdAt, r.name, r.workspace, labels, r.request)
+			r.id, r.worker, r.state, r.createdAt, r.name, r.workspace, labels, r.request)
 		if err != nil || key == "" {
 			return err
 		}
@@ -94,18 +96,29 @@ func (s *Store) sessionFor(ctx context.Context, key string) (id, fingerprint str
 	return id, fingerprint, err == nil, err
 }
 
+// place gives a session to a worker, or with "" back to the queue.
+func (s *Store) place(ctx context.Context, id, worker string) error {
+	state := statePlaced
+	if worker == "" {
+		state = stateQueued
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE sessions SET worker = $2, state = $3 WHERE id = $1 AND state IN ('queued', 'placed')`, id, worker, state)
+	return err
+}
+
 // started says that the worker has the session, and forgets the request.
 func (s *Store) started(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE sessions SET state = $2, request = NULL WHERE id = $1 AND state = $3`, id, stateStarted, statePlaced)
 	return err
 }
 
-func (s *Store) ended(ctx context.Context, id string, final aw.Session) error {
+// over keeps how a session ended. state is stateEnded, or stateLost.
+func (s *Store) over(ctx context.Context, id, state string, final aw.Session) error {
 	b, err := json.Marshal(final)
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE sessions SET state = $2, request = NULL, final = $3 WHERE id = $1`, id, stateEnded, b)
+	_, err = s.pool.Exec(ctx, `UPDATE sessions SET state = $2, request = NULL, final = $3 WHERE id = $1`, id, state, b)
 	return err
 }
 

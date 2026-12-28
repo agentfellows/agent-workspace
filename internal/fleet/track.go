@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,38 +15,59 @@ import (
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
-// tracked is a session that is not over: the server copies its record as its
-// worker writes it.
+// tracked is a session that is not over: one that waits for a worker, or one
+// whose record the server copies as its worker writes it.
 type tracked struct {
-	row    sessionRow
-	cancel context.CancelCauseFunc
-	done   chan struct{} // closed when it is over, and all of it is copied
+	row    sessionRow              // worker and state change, under Server.mu
+	cancel context.CancelCauseFunc // nil while it waits
+	done   chan struct{}           // closed when it is over, and all of it is copied
 }
 
-// abandoned is why a session is given up.
-type abandoned string
+// givenUp is why a session ends that its worker did not end.
+type givenUp struct {
+	why  string
+	lost bool // the worker may come back, with more of the record
+	// outcome is aw.OutcomeError when empty.
+	outcome string
+}
 
-func (a abandoned) Error() string { return string(a) }
+func (g givenUp) Error() string { return g.why }
 
 // takeUp goes on with the sessions an earlier server left.
 func (s *Server) takeUp(ctx context.Context) error {
-	rows, err := s.store.sessions(ctx, `WHERE state <> 'ended'`)
+	rows, err := s.store.sessions(ctx, `WHERE state IN ('queued', 'placed', 'started')`)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
+		t := s.track(row)
+		if row.state == stateQueued {
+			continue
+		}
+		s.mu.Lock()
 		s.used[row.worker]++
-		s.track(row, row.state == stateStarted)
+		s.away[row.worker] = time.Now() // until it connects
+		s.mu.Unlock()
+		s.follow(t, row.state == stateStarted)
 	}
 	return nil
 }
 
-// track follows a session until it is over. Its slot is taken already.
-func (s *Server) track(row sessionRow, delivered bool) {
-	ctx, cancel := context.WithCancelCause(s.base)
-	t := &tracked{row: row, cancel: cancel, done: make(chan struct{})}
+func (s *Server) track(row sessionRow) *tracked {
+	t := &tracked{row: row, done: make(chan struct{})}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.tracked[row.id] = t
+	return t
+}
+
+// follow sees a session that has a worker through to its end. Its slot is
+// taken already.
+func (s *Server) follow(t *tracked, delivered bool) {
+	ctx, cancel := context.WithCancelCause(s.base)
+	s.mu.Lock()
+	t.cancel = cancel
+	row := t.row
 	s.mu.Unlock()
 	s.wg.Go(func() {
 		defer cancel(nil)
@@ -53,17 +75,37 @@ func (s *Server) track(row sessionRow, delivered bool) {
 		if s.base.Err() != nil {
 			return // the next server goes on with it
 		}
+		var no *aw.APIError
+		if errors.As(err, &no) { // it had no room after all
+			s.markFull(row.worker)
+			if s.untilDone(func(ctx context.Context) error { return s.store.place(ctx, row.id, "") }) {
+				s.mu.Lock()
+				t.row.worker, t.row.state, t.cancel = "", stateQueued, nil
+				s.mu.Unlock()
+				s.release(row.worker)
+			}
+			return
+		}
 		s.finish(row, err)
-		s.mu.Lock()
-		delete(s.tracked, row.id)
-		s.mu.Unlock()
+		s.over(t)
 		s.release(row.worker)
-		close(t.done)
+		if g := (givenUp{}); errors.As(err, &g) && g.lost && slices.Contains(s.online(), row.worker) {
+			s.settle(row.worker) // it came back just now
+		}
 	})
 }
 
+// over ends the tracking of a session.
+func (s *Server) over(t *tracked) {
+	s.mu.Lock()
+	delete(s.tracked, t.row.id)
+	s.mu.Unlock()
+	close(t.done)
+}
+
 // see delivers a session if need be, and copies its record to the end. It
-// returns why the session is given up, if it is.
+// returns why the session is given up, if it is, or the worker's answer when it
+// has no room for it.
 func (s *Server) see(ctx context.Context, row sessionRow, delivered bool) error {
 	wait := 100 * time.Millisecond
 	conflicts := 0
@@ -77,8 +119,10 @@ func (s *Server) see(ctx context.Context, row sessionRow, delivered bool) error 
 				delivered = true
 			case errors.As(err, &no) && no.Status == http.StatusConflict && conflicts < 20:
 				conflicts++ // most likely the first try, still being answered
+			case no != nil && noRoom(no):
+				return no
 			case no != nil:
-				return abandoned("its worker did not take it: " + no.Message)
+				return givenUp{why: "its worker did not take it: " + no.Message}
 			}
 		}
 		if delivered {
@@ -87,7 +131,7 @@ func (s *Server) see(ctx context.Context, row sessionRow, delivered bool) error 
 				return nil
 			}
 			if errors.As(err, &no) && no.Code == aw.CodeNotFound {
-				return abandoned("its worker does not have it")
+				return givenUp{why: "its worker does not have it"}
 			}
 		}
 		if err == nil {
@@ -153,44 +197,99 @@ func (s *Server) copy(ctx context.Context, row sessionRow) (ended bool, err erro
 	return slices.ContainsFunc(evs, func(ev ledger.Event) bool { return ev.Type == ledger.SessionEnded }), nil
 }
 
-// finish keeps how a session ended. given is why it was given up, or nil.
-func (s *Server) finish(row sessionRow, given error) {
+// untilDone does something with the database, again and again while that is
+// away. It returns false when the server stops first.
+func (s *Server) untilDone(do func(context.Context) error) bool {
 	for wait := time.Second; ; wait = min(2*wait, 30*time.Second) {
-		err := func() error {
-			ctx, cancel := context.WithTimeout(s.base, 10*time.Second)
-			defer cancel()
-			st, err := s.state(ctx, row)
-			if err != nil {
-				return err
-			}
-			if given != nil && st.Outcome == "" {
-				now := time.Now().UTC()
-				st.Status, st.Outcome, st.Error, st.EndedAt = aw.StatusEnded, aw.OutcomeError, given.Error(), &now
-			}
-			if err := s.store.ended(ctx, row.id, st); err != nil {
-				return err
-			}
-			fmt.Fprintf(s.log, "session %s: %s\n", row.id, strings.TrimSpace(st.Outcome+" "+st.Error))
-			return nil
-		}()
+		ctx, cancel := context.WithTimeout(s.base, 10*time.Second)
+		err := do(ctx)
+		cancel()
 		if err == nil {
-			return
+			return true
 		}
-		select { // the database is away
+		if s.base.Err() == nil {
+			fmt.Fprintln(s.log, "aw: the fleet's database:", err)
+		}
+		select {
 		case <-s.base.Done():
-			return
+			return false
 		case <-time.After(wait):
 		}
 	}
 }
 
+// finish keeps how a session ended. why is a givenUp, or nil when it ended
+// by itself.
+func (s *Server) finish(row sessionRow, why error) {
+	s.untilDone(func(ctx context.Context) error {
+		row.final = nil // from the record, also when it was given up before
+		st, err := s.state(ctx, row)
+		if err != nil {
+			return err
+		}
+		state := stateEnded
+		var g givenUp
+		if errors.As(why, &g) {
+			now := time.Now().UTC()
+			if st.EndedAt == nil {
+				st.EndedAt = &now
+			}
+			st.Status, st.Outcome, st.Error = aw.StatusEnded, cmp.Or(g.outcome, aw.OutcomeError), g.why
+			if g.lost {
+				state = stateLost
+			}
+		}
+		if err := s.store.over(ctx, row.id, state, st); err != nil {
+			return err
+		}
+		fmt.Fprintf(s.log, "session %s: %s\n", row.id, strings.TrimSpace(st.Outcome+" "+st.Error))
+		return nil
+	})
+}
+
 // abandon gives up every session of a worker.
-func (s *Server) abandon(worker, why string) {
+func (s *Server) abandon(worker string, why givenUp) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, t := range s.tracked {
-		if t.row.worker == worker {
-			t.cancel(abandoned(why))
+		if t.row.worker == worker && t.cancel != nil {
+			t.cancel(why)
+		}
+	}
+}
+
+// giveUpLost gives up the sessions of the workers that have been away for too
+// long. They are not started again: a task done twice may do harm twice.
+func (s *Server) giveUpLost() {
+	var lost []string
+	s.mu.Lock()
+	for worker, since := range s.away {
+		if time.Since(since) >= s.lostAfter {
+			lost = append(lost, worker)
+			delete(s.away, worker)
+		}
+	}
+	s.mu.Unlock()
+	for _, worker := range lost {
+		s.abandon(worker, givenUp{why: fmt.Sprintf("its worker was not connected for %v", s.lostAfter), lost: true})
+	}
+}
+
+// settle is for a worker that is back: the sessions that were given up
+// meanwhile are stopped, and the rest of their record is copied, so that what
+// they cost is right.
+func (s *Server) settle(worker string) {
+	rows, err := s.store.sessions(s.base, `WHERE worker = $1 AND state = 'lost'`, worker)
+	if err != nil {
+		return // when it next connects
+	}
+	for _, row := range rows {
+		ctx, cancel := context.WithTimeout(s.base, time.Minute)
+		_ = s.client(worker).Revoke(ctx, row.id) // refused when it has ended
+		ended, err := s.copy(ctx, row)
+		cancel()
+		if ended || aw.IsNotFound(err) {
+			s.finish(row, givenUp{why: row.final.Error})
 		}
 	}
 }

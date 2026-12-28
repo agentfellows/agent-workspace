@@ -18,6 +18,8 @@ pub mod status {
     pub const IDLE: &str = "idle";
     /// A shared session nobody has joined yet (RFC 0005).
     pub const WAITING: &str = "waiting";
+    /// Accepted by a fleet, and no worker has room yet (RFC 0035).
+    pub const QUEUED: &str = "queued";
 }
 
 /// Session outcomes, set when a session has ended.
@@ -106,6 +108,10 @@ pub struct CreateSessionRequest {
     /// put a person's name or email in them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub labels: BTreeMap<String, String>,
+    /// Labels that the worker must have, such as `region` = `eu`. Only a
+    /// fleet has workers to choose between (RFC 0035).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub needs: BTreeMap<String, String>,
     /// If set, makes the request safe to repeat: a later request with the
     /// same key and the same content returns the session the first one
     /// created. Sent as the Idempotency-Key header, not in the body.
@@ -279,6 +285,9 @@ pub struct Capacity {
     pub free: i64,
     /// Whether it takes no new sessions now.
     pub draining: bool,
+    /// How many sessions a fleet has accepted and has no room for yet.
+    #[serde(default)]
+    pub waiting: i64,
 }
 
 #[derive(Deserialize)]

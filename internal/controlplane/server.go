@@ -204,6 +204,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required, unless the manifest has sharing.join")
 		return
 	}
+	if len(req.Needs) > 0 && !s.cfg.Worker {
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "needs is for a fleet, which has workers to choose between")
+		return
+	}
 	joinBy, err := joinBy(req, m)
 	if err != nil {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())

@@ -24,6 +24,7 @@ const (
 	StatusEnded   = "ended"
 	StatusIdle    = "idle"    // a warm session between turns (RFC 0032)
 	StatusWaiting = "waiting" // a shared session nobody has joined yet (RFC 0005)
+	StatusQueued  = "queued"  // accepted by a fleet, and no worker has room yet (RFC 0035)
 )
 
 // Session outcomes, set when a session has ended.
@@ -61,6 +62,9 @@ type CreateSessionRequest struct {
 	// its record and on its telemetry (RFC 0007), and never reach the
 	// sandbox. Do not put a person's name or email in them.
 	Labels map[string]string `json:"labels,omitempty"`
+	// Needs are labels that the worker must have, such as region=eu. Only a
+	// fleet has workers to choose between (RFC 0035).
+	Needs map[string]string `json:"needs,omitempty"`
 	// IdempotencyKey, if set, makes the request safe to repeat: a later
 	// request with the same key and the same content returns the session the
 	// first one created, in whatever state it is, instead of starting another.
@@ -248,6 +252,9 @@ type Capacity struct {
 	Free int `json:"free"`
 	// Draining is true while it takes no new sessions.
 	Draining bool `json:"draining"`
+	// Waiting is how many sessions a fleet has accepted and has no room for
+	// yet. Start more machines when it stays above 0.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // SetCapacityRequest is the body of PUT /v1/capacity.

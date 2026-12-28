@@ -117,6 +117,7 @@ func fleetStart(ctx context.Context, args []string) error {
 	var on listenFlags
 	on.register(fs, "127.0.0.1:7272")
 	database := fs.String("database", "", "the fleet's own Postgres database, postgres://user:password@host/name (default $AW_DATABASE_URL, which other users of this machine cannot see)")
+	queue := fs.Int("queue", 1000, "how many sessions may wait when every worker is full; more are refused, and 0 has none wait")
 	fs.Parse(args)
 	url := cmp.Or(*database, os.Getenv("AW_DATABASE_URL"))
 	if url == "" {
@@ -135,7 +136,7 @@ func fleetStart(ctx context.Context, args []string) error {
 		return err
 	}
 	defer st.Close()
-	srv, err := fleet.NewServer(ctx, st, key, os.Stderr)
+	srv, err := fleet.NewServer(ctx, st, key, *queue, os.Stderr)
 	if err != nil {
 		return err
 	}
