@@ -113,6 +113,12 @@ It says this every 10 seconds. The server keeps it in memory, and writes to the 
 
 The queue is the rows in `sessions`, taken with Postgres' `FOR UPDATE SKIP LOCKED`. No Kafka or Redis is needed at this size.
 
+**Why Postgres.** The server's own disk may go away with its container, so what the fleet knows is kept outside it. It also leaves room for several servers later. One machine does not need it, and keeps SQLite.
+
+**A database of its own.** The fleet's tables have common names, such as `sessions`, and change with its version. An application that has a Postgres server can use the same one, with a separate database and login for the fleet. It never reads those tables: it uses the API, and keeps the session's ID.
+
+**The copy is the same as the original.** The payload is kept as `json`, which stays as it was written, and not as `jsonb`, which does not. Events are timed to the microsecond, which is what Postgres can hold.
+
 Telemetry is not here. Each worker sends it straight to the owner's collector (RFC 0007).
 
 ### 7. When something breaks
@@ -193,6 +199,8 @@ Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`]
 
 Step 2, a better worker, is built: `aw serve --slots`, `GET` and `PUT /v1/capacity`, and refusals with `full` and `draining` ([the service API](../service-api.md#how-much-room-there-is)).
 
-Of step 3, session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
+Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copies a session's events and passes over those it has. Nothing uses it until step 4. The tables `workers`, `join_codes`, `sessions` and `session_keys` come with the steps that need them.
+
+Session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
 
 The rest is not built.

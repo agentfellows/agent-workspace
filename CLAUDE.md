@@ -28,7 +28,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser built |
 | M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | In progress: telemetry and labels built |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
-| M4 Fleet | one server, many workers that connect out to it, record in Postgres ([RFC 0035](docs/rfcs/0035-a-fleet-of-workers.md), accepted); after telemetry | Planned |
+| M4 Fleet | one server, many workers that connect out to it, record in Postgres ([RFC 0035](docs/rfcs/0035-a-fleet-of-workers.md), accepted) | In progress: slots, long session IDs and the record in Postgres built |
 
 Next: check `--sandbox lambda` (step 5 of [RFC 0033](docs/rfcs/0033-running-in-the-cloud.md))
 on AWS itself, which costs money, so only on the maintainer's word. Until then it has run only
@@ -55,6 +55,7 @@ the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
   pass on real sandboxes: `make edge-image`, then
   `AW_TEST_DOCKER=1 go test ./internal/sandbox -run TestProvidersConform`, and with
   `AW_TEST_APPLE=1` on a Mac that has Apple's containers.
+- The fleet's tests need a Postgres: `AW_TEST_POSTGRES=postgres://… go test ./internal/fleet`. They are skipped without one.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
 - License: Apache 2.0. The repository is public: nothing private goes in it, its issues or its
   pull requests.

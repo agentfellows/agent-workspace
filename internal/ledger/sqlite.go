@@ -179,7 +179,10 @@ func (w *sessionWriter) Append(source, typ string, data any) (Event, error) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	ev := Event{Seq: w.seq + 1, Time: w.now().UTC(), SessionID: w.sessionID, Source: source, Type: typ, Data: raw}
+	// To the microsecond, as Postgres keeps it: a fleet's copy is then the
+	// same as the original (RFC 0035).
+	at := w.now().UTC().Truncate(time.Microsecond)
+	ev := Event{Seq: w.seq + 1, Time: at, SessionID: w.sessionID, Source: source, Type: typ, Data: raw}
 	if err := w.store.append(ev); err != nil {
 		return Event{}, err
 	}

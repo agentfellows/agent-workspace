@@ -1,6 +1,6 @@
 # M4: Fleet
 
-- **Status:** 🟡 In progress: the trial of the line is done
+- **Status:** 🟡 In progress: the trial of the line, a better worker and the record in Postgres are done
 - **Goal:** One server runs sessions on many machines, and an application talks to it as it
   talks to one `aw serve`.
 
@@ -21,7 +21,7 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 |---|---|---|
 | Trial of the line (done) | `bench/` | [RFC 0035](../rfcs/0035-a-fleet-of-workers.md) |
 | Free slots, refusing when full, draining (built) | `internal/controlplane` | RFC 0035 |
-| Record in Postgres, longer session IDs | `internal/ledger`, `internal/session` | RFC 0035 |
+| Record in Postgres, longer session IDs (built) | `internal/fleet`, `internal/session` | RFC 0035 |
 | Server, joining and the line | `internal/fleet` | RFC 0035 |
 | Queue and placement | `internal/fleet` | RFC 0035 |
 | Terminals and model calls through the server | `internal/fleet`, `internal/relay` | RFC 0035 |

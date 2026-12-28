@@ -11,7 +11,7 @@ go test ./...
 (cd sdk/rust && cargo test)
 ```
 
-The tests need no Docker. Apple containers' run with `AW_TEST_APPLE=1` on macOS 26, after `make image-apple`.
+The tests need no Docker. The fleet's run on a Postgres named by `AW_TEST_POSTGRES=postgres://...`, each in a schema of its own that it removes, and are skipped without one. Apple containers' run with `AW_TEST_APPLE=1` on macOS 26, after `make image-apple`.
 
 ## The code
 
