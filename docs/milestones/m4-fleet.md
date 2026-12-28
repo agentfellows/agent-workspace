@@ -1,6 +1,6 @@
 # M4: Fleet
 
-- **Status:** 🟡 In progress: the trial of the line, a better worker and the record in Postgres are done
+- **Status:** 🟡 Built, and checked on one computer. A round on rented machines is left
 - **Goal:** One server runs sessions on many machines, and an application talks to it as it
   talks to one `aw serve`.
 
@@ -25,4 +25,4 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 | Server, joining, the line and passing sessions on (built) | `internal/fleet` | RFC 0035 |
 | Queue and placement (built) | `internal/fleet` | RFC 0035 |
 | Terminals and model calls through the server (built) | `internal/fleet`, `internal/relay` | RFC 0035 |
-| Guides | `docs/` | RFC 0035 |
+| [Guide](../fleet.md), for Docker, Kubernetes and AWS (written) | `docs/`, `deploy/kubernetes` | RFC 0035 |

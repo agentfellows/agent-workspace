@@ -237,7 +237,7 @@ sudo -u aw AW_HOME=/var/lib/agent-workspace aw serve --end-sessions
 ## What this setup does not do
 
 - **It does not carry sessions through a restart of Docker or the server,** only through one of `aw`, and only shared ones.
-- **It does not grow by itself.** [Sandboxes on AWS](aws-lambda.md) do.
+- **It is one machine.** For more, see [a fleet](fleet.md).
 - **It has one API key,** for everything. Give it to your application only, never to participants.
 
 ## How this page was checked
