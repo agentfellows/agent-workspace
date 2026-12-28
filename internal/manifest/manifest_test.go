@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"testing"
@@ -345,5 +346,19 @@ agent:
 		if err.Error() != first {
 			t.Fatalf("messages differ between runs:\n%s\n---\n%s", first, err)
 		}
+	}
+}
+
+func TestTheHashIsOfTheTextAsGiven(t *testing.T) {
+	text := "version: 1\nname: a\nduration: 1m\n"
+	m, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(text))); m.SHA256 != want {
+		t.Errorf("%s, want %s", m.SHA256, want)
+	}
+	if _, err := Parse([]byte(text + "sha256: abc\n")); err == nil {
+		t.Error("a session file can set its own hash")
 	}
 }

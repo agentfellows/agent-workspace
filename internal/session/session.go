@@ -185,6 +185,9 @@ type Created struct {
 	Labels map[string]string `json:"labels,omitempty"`
 	// App is the application that asked for it (RFC 0036); empty is the owner.
 	App string `json:"app,omitempty"`
+	// ManifestSHA256 is the hash of the session file, as it was given. Two
+	// sessions with the same one had the same rules (RFC 0036).
+	ManifestSHA256 string `json:"manifest_sha256,omitempty"`
 }
 
 // WorkspaceAttached is the payload of workspace.attached.

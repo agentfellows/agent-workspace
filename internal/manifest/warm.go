@@ -78,6 +78,7 @@ func TurnMismatch(session, turn *Manifest) string {
 // turnShape is a copy of m without the fields a turn may change.
 func turnShape(m *Manifest) Manifest {
 	c := *m
+	c.SHA256 = ""
 	c.Name, c.Duration, c.Budget, c.Inputs, c.Skills = "", Duration{}, Budget{}, Inputs{}, Skills{}
 	c.Tools.Services = slices.Clone(m.Tools.Services)
 	for i := range c.Tools.Services {
