@@ -211,4 +211,12 @@ Each step is a pull request that is useful by itself.
 
 ## Implementation status
 
-Nothing is built. The measurements in [`bench/timeline-traffic`](../../bench/timeline-traffic/README.md) and [`bench/otlp-receiver`](../../bench/otlp-receiver/README.md) are done.
+Step 1 is built: the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Steps 2 to 4 are not.
+
+- **Checked with real agents** in Docker and a stand-in model: Claude Code to OpenTelemetry's own collector (0.167.0), OpenCode to agent-top, and goose to a collector that was away, whose session went out with the next `aw`. The prompt was in none of what arrived.
+- **The outbox has no `time`, `type` and `data` yet.** Nothing is telemetry only until step 3, which adds them.
+- **`gen_ai.provider.name` is always `anthropic`,** the format the gateway speaks, also when `--upstream` names another provider that speaks it.
+- **A collector that answers 401, 403 or 404** is tried again too: a wrong key or address is the owner's to put right, and the data is good.
+- **Also read:** `OTEL_SERVICE_NAME`, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER=none`, and the settings for traces alone (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `..._HEADERS`). When they ask for gRPC, `aw` says that it does not speak it, and sends nothing.
+
+The measurements in [`bench/timeline-traffic`](../../bench/timeline-traffic/README.md) and [`bench/otlp-receiver`](../../bench/otlp-receiver/README.md) are done.

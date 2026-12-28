@@ -135,6 +135,7 @@ A session's files are in `~/.agent-workspace/sessions/ID/`.
 | `AW_PRICES` | Your price file. Default `$AW_HOME/prices.toml` |
 | `AW_API_KEY` | The key callers of `aw serve` must send. By default one is created in `$AW_HOME/api-key` |
 | `AW_DOCKER_RUNTIME` | The Docker runtime `aw serve` uses. The same as `--docker-runtime` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | An OpenTelemetry collector to send telemetry to, such as `http://127.0.0.1:4318`. Without it nothing is sent. [What is sent](docs/rfcs/0007-telemetry.md) |
 
 ## A session file
 

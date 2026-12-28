@@ -68,6 +68,7 @@ Environment:
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
   AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
   AW_API_KEY           the key aw serve requires (default: $AW_HOME/api-key, created on first use)
+  OTEL_EXPORTER_OTLP_ENDPOINT   an OpenTelemetry collector to send telemetry to (default: none, nothing is sent)
 `
 
 // exitError carries the exit status for a session that ran but did not complete.
@@ -186,9 +187,18 @@ func runCmd(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "aw: warning: --sandbox=none runs the harness on this machine with no isolation")
 	}
 
+	st, err := session.OpenStore(home())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	pub := publisher(st)
+	defer flush(pub)
+
 	res, err := session.Run(ctx, session.Options{
 		Manifest:     m,
 		Home:         home(),
+		Ledger:       st,
 		Sandbox:      provider,
 		Harness:      *harness,
 		GatewayAddr:  *addr,
@@ -570,6 +580,7 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer st.Close()
+	defer publish(publisher(st))()
 
 	srv := controlplane.New(controlplane.Config{
 		Home: home(), APIKey: apiKey, Store: st, Sandbox: provider, GatewayAddr: *gwAddr,
@@ -642,6 +653,8 @@ func endLeftSessions(sb string) error {
 		return err
 	}
 	defer st.Close()
+	pub := publisher(st)
+	defer flush(pub)
 	srv := controlplane.New(controlplane.Config{Home: home(), Store: st, Sandbox: provider, Log: os.Stderr})
 	ended, held, failed, err := srv.EndLeft()
 	if err != nil {
