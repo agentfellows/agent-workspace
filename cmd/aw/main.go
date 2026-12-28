@@ -416,16 +416,19 @@ func edgeCmd(ctx context.Context) error {
 	if err != nil || gw.Host == "" {
 		return errors.New("edge: AW_EDGE_GATEWAY must be the gateway's URL")
 	}
-	var allow []string
-	for _, r := range strings.Split(os.Getenv("AW_EDGE_ALLOW"), ",") {
-		if r = strings.TrimSpace(r); r != "" {
-			allow = append(allow, r)
+	list := func(name string) (hosts []string) {
+		for _, h := range strings.Split(os.Getenv(name), ",") {
+			if h = strings.TrimSpace(h); h != "" {
+				hosts = append(hosts, h)
+			}
 		}
+		return hosts
 	}
-	policy, err := edge.NewPolicy(os.Getenv("AW_EDGE_EGRESS"), allow)
+	policy, err := edge.NewPolicy(os.Getenv("AW_EDGE_EGRESS"), list("AW_EDGE_ALLOW"))
 	if err != nil {
 		return err
 	}
+	policy.Refuse = list("AW_EDGE_REFUSE")
 	return edge.Run(ctx, edge.Config{Gateway: gw, Secret: os.Getenv("AW_EDGE_SECRET"), Policy: policy, Log: os.Stderr})
 }
 

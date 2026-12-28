@@ -404,3 +404,45 @@ func TestAProxyWithAPassword(t *testing.T) {
 		t.Errorf("a caller without the password was recorded as blocked: %+v", rep.Blocked)
 	}
 }
+
+// A refused host is not reached by its name, whatever the rules say, nor by
+// another name for the same address.
+func TestARefusedHost(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "hello") }))
+	defer backend.Close()
+	for _, policy := range []Policy{mustPolicy(t, "allow"), mustPolicy(t, "deny", "fleet.test", "alias.test")} {
+		policy.Refuse = []string{"Fleet.test"}
+		at := "127.0.0.1"
+		p := &Proxy{Policy: policy, Recorder: NewRecorder(),
+			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, network, strings.TrimPrefix(backend.URL, "http://"))
+			},
+			lookup: func(context.Context, string) ([]net.IPAddr, error) {
+				return []net.IPAddr{{IP: net.ParseIP(at)}}, nil
+			}}
+		proxy := httptest.NewServer(p)
+		pu, _ := url.Parse(proxy.URL)
+		get := func(host string) string {
+			c := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(pu), DisableKeepAlives: true}}
+			resp, err := c.Get("http://" + host + "/")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(resp.Body)
+			return string(b)
+		}
+		for _, host := range []string{"fleet.test", "FLEET.test.", "alias.test"} {
+			if got := get(host); !strings.Contains(got, ReasonRefusedHost) {
+				t.Errorf("%s: %q", host, got)
+			}
+		}
+		at = "192.0.2.1" // the refused host is somewhere else
+		p.transport.CloseIdleConnections()
+		if got := get("alias.test"); got != "hello" {
+			t.Errorf("another host: %q", got)
+		}
+		proxy.Close()
+	}
+}

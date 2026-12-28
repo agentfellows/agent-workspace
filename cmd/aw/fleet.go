@@ -224,7 +224,7 @@ func workerStart(ctx context.Context, args []string) error {
 		return err
 	}
 	apiKey := rand.Text() // the service is reached through the line only
-	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, Worker: true})
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, Worker: true, RefuseHosts: []string{id.Host()}})
 	if err != nil {
 		return err
 	}

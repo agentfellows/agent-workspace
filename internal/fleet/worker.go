@@ -39,6 +39,15 @@ type Identity struct {
 	RootCert string `json:"root_cert,omitempty"`
 }
 
+// Host is the server's host name.
+func (id *Identity) Host() string {
+	u, err := url.Parse(id.Server)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 func identityPath(home string) string { return filepath.Join(home, "worker.json") }
 
 // LoadIdentity returns the identity under home.

@@ -204,7 +204,7 @@ Step 3 is built. The record in Postgres is `internal/fleet`'s store, which copie
 
 Session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
 
-Step 4, the server and the line, is built but for one part: a sandbox's way out does not refuse the server's address yet. Joining: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. A worker needs the model key itself until step 6.
+Step 4, the server and the line, is built. Joining: `aw fleet start`, `join-code`, `workers`, `drain`, `resume` and `remove`, and `aw worker join` and `start`. A worker needs the model key itself until step 6.
 
 - **Two workers with one identity,** as when a disk is copied: the newest stays, and the other stops and says why.
 - **A removed worker** stops and ends its sessions, since nobody could reach them.
@@ -213,6 +213,7 @@ Step 4, the server and the line, is built but for one part: a sandbox's way out 
 
 Sessions go through the server, which answers the same API as `aw serve`:
 
+- **No sandbox reaches the server,** even when a session file allows it: by its name, or by another name for the same address. When the server shares its address with other sites, as behind some hosting services, those sites are refused too.
 - **What a session did is read from the copy,** so it is there when the worker is not. What the agent printed stays on the worker. While that is not connected, asking for it is answered with `503 unavailable`.
 - **What acts on a session** (a turn, ending, revoking) goes to its worker. The copy is brought up to date before the server answers, so the caller then finds the result there.
 - **The prompt** is in the database only until the worker has the session.

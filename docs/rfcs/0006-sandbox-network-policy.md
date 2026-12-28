@@ -128,7 +128,7 @@ To keep the ledger small, the edge aggregates per host per minute:
 | Event | Payload |
 |---|---|
 | `network.allowed` | `{host, port, connections, bytes_in, bytes_out}` per host per minute |
-| `network.blocked` | `{host, port, reason: not_allowed \| private_address \| ip_literal \| sni_mismatch \| cap_exceeded, count}` |
+| `network.blocked` | `{host, port, reason: not_allowed \| private_address \| ip_literal \| refused_host \| sni_mismatch \| cap_exceeded, count}` |
 | `network.dns_refused` | `{name_hash, count}` (names are hashed; lookups can contain data) |
 | `network.cap_exceeded` | `{limit_mb}` once |
 

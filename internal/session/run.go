@@ -366,7 +366,7 @@ func (s *running) createSandbox(ctx context.Context) error {
 			SkillsDir:   s.skillsDir,
 			CommandsDir: s.commandsDir,
 			GatewayAddr: s.ln.Addr().String(),
-			Network:     sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow},
+			Network:     sandbox.Network{Egress: m.Network.Egress, Allow: m.Network.Allow, Refuse: o.RefuseHosts},
 			EdgeSecret:  s.edgeSecret,
 			Longest:     longest(m, o.JoinBy),
 		})

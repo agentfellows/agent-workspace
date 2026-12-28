@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,8 @@ type Proxy struct {
 	// that other sessions' sandboxes can reach needs one, or a sandbox could
 	// go out under another session's rules (RFC 0033).
 	Password string
+
+	lookup func(ctx context.Context, host string) ([]net.IPAddr, error) // nil is the system's
 
 	once      sync.Once
 	transport *http.Transport
@@ -75,10 +78,45 @@ func (p *Proxy) setAway(away bool) bool {
 }
 
 func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	if p.Dial != nil {
-		return p.Dial(ctx, network, addr)
+	dial := p.Dial
+	if dial == nil {
+		dial = publicDialer().DialContext
 	}
-	return publicDialer().DialContext(ctx, network, addr)
+	conn, err := dial(ctx, network, addr)
+	if err != nil || len(p.Policy.Refuse) == 0 {
+		return conn, err
+	}
+	// Looked at once connected, and before anything is sent: this is the
+	// address really reached, whatever name led there.
+	if p.refusedAddress(ctx, conn.RemoteAddr()) {
+		conn.Close()
+		return nil, errRefusedHost
+	}
+	return conn, nil
+}
+
+var errRefusedHost = errors.New("is another name for a refused host")
+
+// refusedAddress reports whether addr is one a refused host has now.
+func (p *Proxy) refusedAddress(ctx context.Context, addr net.Addr) bool {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return false
+	}
+	lookup := p.lookup
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupIPAddr
+	}
+	for _, host := range p.Policy.Refuse {
+		ips, err := lookup(ctx, host)
+		if err != nil {
+			continue // it has no address that this edge can find, or reach
+		}
+		if slices.ContainsFunc(ips, func(ip net.IPAddr) bool { return ip.IP.Equal(tcp.IP) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Proxy) roundTripper() *http.Transport {
@@ -118,6 +156,9 @@ func (p *Proxy) refuse(w http.ResponseWriter, host string, port int, reason stri
 func dialReason(err error) string {
 	if errors.Is(err, errPrivateAddress) {
 		return ReasonPrivateAddress
+	}
+	if errors.Is(err, errRefusedHost) {
+		return ReasonRefusedHost
 	}
 	return ReasonUnreachable
 }
