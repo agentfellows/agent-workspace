@@ -20,6 +20,10 @@ func TestApplicationsShareAService(t *testing.T) {
 	apihttptest.Applications(t, apihttptest.Service{URL: f.url, Owner: f.client, Addresses: f.srv.Addresses()})
 }
 
+func TestTheAPIIsAsDescribed(t *testing.T) {
+	apihttptest.Described(t, setup(t).srv.Addresses(), "/v1/fleet/")
+}
+
 func TestTheOwnerSetsWhichUpstreams(t *testing.T) {
 	f := setup(t)
 	ctx := ctxT(t)

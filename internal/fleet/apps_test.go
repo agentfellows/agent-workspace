@@ -21,6 +21,10 @@ func (f *testFleet) shared() apihttptest.Service {
 	return apihttptest.Service{URL: f.hs.URL, Owner: f.client, Addresses: f.srv.api.Addresses()}
 }
 
+func TestTheFleetsAPIIsAsDescribed(t *testing.T) {
+	apihttptest.Described(t, newFleet(t).srv.api.Addresses(), "")
+}
+
 func TestApplicationsShareAFleet(t *testing.T) {
 	f := newFleet(t)
 	f.srv.Close()

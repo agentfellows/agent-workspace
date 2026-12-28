@@ -4,3 +4,6 @@ images/shared/aw-tool
 images/shared/aw-shim
 sdk/embed/node_modules/
 images/aw/aw
+sdk/typescript/node_modules/
+sdk/typescript/dist/
+__pycache__/

@@ -18,7 +18,7 @@ It starts on your laptop with one command. The same session files then run on a 
 |---|---|
 | Let an agent work on a task alone | `aw run --prompt`: a prompt in, a result and an exit code out, in a sandbox that reaches only what the task needs |
 | Give someone an agent without your API key: a teammate, a student, a contractor | A [link to a session](docs/sharing-a-session.md) with your budget, deadline and rules. They use it in a browser, and you can watch |
-| Run agents from your own application | [`aw serve`](docs/service-api.md), an HTTP API, with SDKs for Go and Rust and a terminal for your own page |
+| Run agents from your own application | [`aw serve`](docs/service-api.md), an HTTP API, with SDKs for Go, Rust, TypeScript and Python, and a terminal for your own page |
 | Give the agent your application's tools | [Tool services](docs/aw-tool.md) over MCP, a standard way to offer tools. Their credentials stay out of the sandbox |
 | Know what an agent did and what it cost | A record of every session, to read back or watch live, and [telemetry](docs/rfcs/0007-telemetry.md) for any OpenTelemetry collector |
 | Run more sessions than one machine holds | [A fleet](docs/fleet.md): one server, and machines that connect to it, with Docker or on Kubernetes |
@@ -233,7 +233,7 @@ curl -sN -H "Authorization: Bearer $KEY" "$API/sessions/$ID/events?follow=1"
 curl -s -H "Authorization: Bearer $KEY" $API/sessions/$ID/output
 ```
 
-The SDKs in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust) do the same from code. [How the service API works](docs/service-api.md) has every request and answer.
+The SDKs for [Go](sdk/go), [Rust](sdk/rust), [TypeScript](sdk/typescript) and [Python](sdk/python) do the same from code. For other languages there is an [OpenAPI file](docs/openapi.json). [How the service API works](docs/service-api.md) has every request and answer.
 
 To reach it from another machine it needs HTTPS: see [serving over TLS](docs/service-api.md#serving-over-tls), or [one cloud server](docs/cloud-server.md) for the whole setup.
 
@@ -308,7 +308,7 @@ internal/
   tui/             aw watch
 images/            a sandbox image per agent, the edge's, and aw's own
 deploy/            set-ups for Kubernetes and AWS
-sdk/               the Go and Rust SDKs, and the browser terminal
+sdk/               the SDKs for Go, Rust, TypeScript and Python, and the browser terminal
 examples/          session files, and a tool service
 docs/              how it works, decisions, RFCs, milestones
 ```

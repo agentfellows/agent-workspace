@@ -50,6 +50,9 @@ the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
 - The Rust SDK is `sdk/rust` (crate `agent-workspace`). Its contract tests build `aw` and run
   a real `aw serve --sandbox none`; run them with `cargo test` there.
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
+- After changing `sdk/go/types.go` or an address of the API: `make api`. It writes `docs/openapi.json`
+  and the types of the TypeScript and Python SDKs. New addresses go in `internal/apigen/api.go`.
+- Tests of those SDKs: `npm test` in `sdk/typescript`, `python3 -m unittest` in `sdk/python`.
 - **Nothing outside `internal/sandbox` assumes Docker,** or a disk shared with the sandbox, and
   nothing in it knows about models (ADR 0010). After changing it, run what every provider must
   pass on real sandboxes: `make edge-image`, then

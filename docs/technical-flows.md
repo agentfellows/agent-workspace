@@ -38,7 +38,7 @@ marked **Built** or **Planned**, with its milestone.
 | SSH joining, MCP allow-list | Planned (M1) |
 | Telemetry to an OpenTelemetry collector: sessions, turns, model calls, tool calls, blocked connections, a count of changed files, and an application's labels | **Built (M2)**, RFC 0007 |
 | Several applications on one service: a key for each, a spending cap, usage and webhooks | **Built (M3)**, RFC 0036 |
-| SDKs for TypeScript and Python servers | Planned (M3) |
+| SDKs for servers in Go, Rust, TypeScript and Python, and an OpenAPI file | **Built (M3)**, RFC 0036 |
 
 ## 2. Trust boundaries
 
