@@ -254,6 +254,32 @@ func (c *Client) SetDraining(ctx context.Context, draining bool) (*Capacity, err
 	return &r, c.do(ctx, http.MethodPut, "/v1/capacity", SetCapacityRequest{Draining: draining}, &r)
 }
 
+// NewJoinCode makes a code with which one machine can join the fleet. The
+// calls about workers are answered by a fleet's server only (RFC 0035).
+func (c *Client) NewJoinCode(ctx context.Context) (*JoinCode, error) {
+	var r JoinCode
+	return &r, c.do(ctx, http.MethodPost, "/v1/fleet/join-codes", nil, &r)
+}
+
+// Workers lists the fleet's machines.
+func (c *Client) Workers(ctx context.Context) ([]Worker, error) {
+	var r WorkerList
+	err := c.do(ctx, http.MethodGet, "/v1/fleet/workers", nil, &r)
+	return r.Workers, err
+}
+
+// SetWorkerDraining has the server give a worker no new sessions, or give it
+// some again. Those it has go on.
+func (c *Client) SetWorkerDraining(ctx context.Context, name string, draining bool) error {
+	return c.do(ctx, http.MethodPut, "/v1/fleet/workers/"+url.PathEscape(name), SetWorkerRequest{Draining: draining}, nil)
+}
+
+// RemoveWorker takes a worker out of the fleet at once. It has to join again
+// to come back.
+func (c *Client) RemoveWorker(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/fleet/workers/"+url.PathEscape(name), nil, nil)
+}
+
 // Follow yields a session's events with seq greater than after as they are
 // written, and stops after the session's last event. Stop early by breaking
 // out of the loop or cancelling ctx.

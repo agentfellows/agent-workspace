@@ -252,6 +252,46 @@ type SetCapacityRequest struct {
 	Draining bool `json:"draining"`
 }
 
+// JoinCode lets one machine join a fleet, once (RFC 0035).
+type JoinCode struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// Worker is a machine of a fleet.
+type Worker struct {
+	Name string `json:"name"`
+	// Online is whether it is connected now.
+	Online bool `json:"online"`
+	// Draining is true while the server gives it no new sessions.
+	Draining    bool       `json:"draining"`
+	JoinedAt    time.Time  `json:"joined_at"`
+	ConnectedAt *time.Time `json:"connected_at,omitempty"` // when it last connected
+	// Status is what it last said about itself, nil when it has never
+	// connected.
+	Status *WorkerStatus `json:"status,omitempty"`
+}
+
+// WorkerStatus is what a worker says about itself.
+type WorkerStatus struct {
+	Version string            `json:"version"`
+	Sandbox string            `json:"sandbox"`
+	OS      string            `json:"os"`
+	Arch    string            `json:"arch"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	Capacity
+}
+
+// WorkerList is the answer to GET /v1/fleet/workers.
+type WorkerList struct {
+	Workers []Worker `json:"workers"`
+}
+
+// SetWorkerRequest is the body of PUT /v1/fleet/workers/{name}.
+type SetWorkerRequest struct {
+	Draining bool `json:"draining"`
+}
+
 // Upstream is one of the service's upstream profiles, as GET /v1/upstreams
 // lists them: never its credential (RFC 0010).
 type Upstream struct {

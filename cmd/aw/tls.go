@@ -6,12 +6,42 @@ package main
 
 import (
 	"crypto/tls"
+	"flag"
 	"fmt"
 	"net"
 	"os"
 	"sync"
 	"time"
 )
+
+// listenFlags are where a service listens, and with which certificate.
+type listenFlags struct{ addr, cert, key string }
+
+func (l *listenFlags) register(fs *flag.FlagSet, addr string) {
+	fs.StringVar(&l.addr, "addr", addr, "address to listen on: loopback only, unless --tls-cert and --tls-key are given")
+	fs.StringVar(&l.cert, "tls-cert", "", "the certificate to serve HTTPS with, PEM (RFC 0025); with --tls-key, any address may be used")
+	fs.StringVar(&l.key, "tls-key", "", "the certificate's private key, PEM")
+}
+
+// certs checks the flags and reads the certificate, nil when there is none.
+func (l *listenFlags) certs() (*certReloader, error) {
+	if err := checkListen(l.addr, l.cert, l.key); err != nil || l.cert == "" {
+		return nil, err
+	}
+	return newCertReloader(l.cert, l.key)
+}
+
+// listen takes the address, and returns it as a URL too.
+func (l *listenFlags) listen(certs *certReloader) (net.Listener, string, error) {
+	ln, err := net.Listen("tcp", l.addr)
+	if err != nil {
+		return nil, "", err
+	}
+	if certs == nil {
+		return ln, "http://" + ln.Addr().String(), nil
+	}
+	return tls.NewListener(ln, tlsConfig(certs)), "https://" + ln.Addr().String(), nil
+}
 
 // checkListen says whether aw serve may listen on addr: on any address
 // with both a certificate and its key, on loopback only with neither.
