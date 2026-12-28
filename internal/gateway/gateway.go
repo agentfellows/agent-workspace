@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/url"
 	"slices"
@@ -101,8 +102,9 @@ type Consumed struct {
 	Tokens       int64   `json:"tokens"`
 	CostUSD      float64 `json:"cost_usd"`
 	PriceUnknown bool    `json:"price_unknown,omitempty"`
-	// UsageEstimated is true when the reply was cut off before the provider
-	// counted its output, so the count is the gateway's estimate.
+	// UsageEstimated is true when the call was cut off before the provider
+	// counted all of it, so the count is, in part or whole, the gateway's
+	// estimate.
 	UsageEstimated bool   `json:"usage_estimated,omitempty"`
 	Totals         Totals `json:"totals"`
 }
@@ -123,6 +125,9 @@ type Gateway struct {
 	// active counts the requests being served, so Drain can wait for them
 	// to be metered.
 	active int
+	// over is closed when Drain stops waiting: calls still open then end.
+	over     chan struct{}
+	overOnce sync.Once
 }
 
 type ctxKey struct{}
@@ -131,6 +136,51 @@ type reqInfo struct {
 	call    int64
 	model   string
 	metered bool
+	guess   Usage       // charged when the provider's count never comes
+	sent    atomic.Bool // the whole request went to the provider
+	counted chan struct{}
+	once    sync.Once
+}
+
+// gotCount says that there is no more to wait for: the provider has said what
+// the call used so far, or that it failed.
+func (i *reqInfo) gotCount() { i.once.Do(func() { close(i.counted) }) }
+
+// countWait is how long a call whose agent has hung up is kept open for the
+// provider's count. After it the call is charged a guess.
+const countWait = 2 * time.Minute
+
+// stayOn returns the context for the provider's side of a metered call. It
+// outlives the agent's: the provider charges for a call that the agent hangs
+// up on, so the gateway stays on until it is told how much. Call the function
+// it returns when the call is over.
+func (g *Gateway) stayOn(agent context.Context, info *reqInfo) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(agent))
+	go func() {
+		defer cancel()
+		select {
+		case <-agent.Done():
+		case <-g.over:
+			return
+		case <-ctx.Done():
+			return
+		}
+		limit := time.NewTimer(countWait)
+		defer limit.Stop()
+		select {
+		case <-info.counted:
+		case <-limit.C:
+		case <-g.over:
+		case <-ctx.Done():
+		}
+	}()
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(w httptrace.WroteRequestInfo) {
+			if w.Err == nil {
+				info.sent.Store(true)
+			}
+		},
+	}), cancel
 }
 
 // New builds a Gateway.
@@ -144,7 +194,7 @@ func New(cfg Config) *Gateway {
 	if cfg.Calls == nil {
 		cfg.Calls = new(atomic.Int64)
 	}
-	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused}
+	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused, over: make(chan struct{})}
 	g.exhausted = g.overBudget(cfg.Used)
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -167,7 +217,14 @@ func New(cfg Config) *Gateway {
 		FlushInterval:  -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			msg := "agent-workspace gateway: upstream error: " + err.Error()
-			info, _ := r.Context().Value(ctxKey{}).(reqInfo)
+			info, _ := r.Context().Value(ctxKey{}).(*reqInfo)
+			if info != nil && info.sent.Load() && r.Context().Err() != nil {
+				// The gateway gave up waiting for the count (see stayOn).
+				// The provider has the request, and may charge for it.
+				g.consume(info.call, info.model, info.guess, true)
+				writeError(w, http.StatusBadGateway, "api_error", msg)
+				return
+			}
 			g.failed(info, http.StatusBadGateway, msg)
 			writeError(w, http.StatusBadGateway, "api_error", msg)
 		},
@@ -186,8 +243,8 @@ type Failed struct {
 	Message string `json:"message"`
 }
 
-func (g *Gateway) failed(info reqInfo, status int, message string) {
-	if !info.metered {
+func (g *Gateway) failed(info *reqInfo, status int, message string) {
+	if info == nil || !info.metered {
 		return
 	}
 	g.record(ledger.ModelFailed, Failed{Call: info.call, Model: info.model, Status: status, Message: message})
@@ -245,18 +302,29 @@ func (g *Gateway) end() {
 
 // Drain waits up to timeout for the requests in flight to finish, so the
 // totals read after it agree with the budget.consumed events before it.
-// Call it after Idle, which stops new ones.
+// Model calls still open then are ended and charged with what is known of
+// them, or a guess. Call it after Idle, which stops new ones.
 func (g *Gateway) Drain(timeout time.Duration) {
+	if g.drained(timeout) {
+		return
+	}
+	g.overOnce.Do(func() { close(g.over) })
+	g.drained(time.Second) // they only have to be recorded
+}
+
+// drained waits up to timeout for no request to be in flight.
+func (g *Gateway) drained(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		g.mu.Lock()
 		n := g.active
 		g.mu.Unlock()
 		if n == 0 {
-			return
+			return true
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return false
 }
 
 // BudgetRejections returns how many requests were refused because a budget was
@@ -308,7 +376,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info := reqInfo{metered: r.Method == http.MethodPost && r.URL.Path == "/v1/messages"}
+	info := &reqInfo{counted: make(chan struct{}), metered: r.Method == http.MethodPost && r.URL.Path == "/v1/messages"}
 	if info.metered {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 		if err != nil {
@@ -359,6 +427,15 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
+		// A stream's first event has the count, before any of the answer. A
+		// reply in one piece may have been written in full.
+		info.guess = guessUsage(int64(len(body)), 0)
+		if !req.Stream {
+			info.guess = guessUsage(int64(len(body)), longestAnswer(req.MaxTokens))
+		}
+		ctx, done := g.stayOn(r.Context(), info)
+		defer done()
+		r = r.WithContext(ctx)
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
 }
@@ -434,8 +511,11 @@ func (g *Gateway) blocked() string {
 }
 
 func (g *Gateway) modifyResponse(resp *http.Response) error {
-	info, _ := resp.Request.Context().Value(ctxKey{}).(reqInfo)
-	if info.metered && resp.StatusCode != http.StatusOK {
+	info, _ := resp.Request.Context().Value(ctxKey{}).(*reqInfo)
+	if info == nil || !info.metered {
+		return nil
+	}
+	if resp.StatusCode != http.StatusOK {
 		// The error's start is read for its words, then put back for the
 		// harness, which reads the whole reply as before.
 		head, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -444,13 +524,11 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
 		g.failed(info, resp.StatusCode, ErrorMessage(head))
-		return nil
-	}
-	if !info.metered {
+		info.gotCount()
 		return nil
 	}
 	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
-	resp.Body = newMeter(resp.Body, sse, func(model string, u Usage, estimated bool) {
+	resp.Body = newMeter(resp.Body, sse, info.guess, info.gotCount, func(model string, u Usage, estimated bool) {
 		if model == "" {
 			model = info.model
 		}

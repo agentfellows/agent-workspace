@@ -47,7 +47,7 @@ the log, not changing every component.
 | `session.started` | control-plane | `{expires_at}` | M0 |
 | `harness.started` / `harness.exited` | control-plane | `{harness}` / `{code}` | M0 |
 | `model.request` | gateway | `{call, model, stream, bytes, max_tokens?}`; `call` numbers the session's model calls, and is repeated in the event that ends one (RFC 0034). Plus `effort` when the gateway set it (RFC 0020) and `tools_sorted` when it rewrote the tools (RFC 0022) | M0 |
-| `budget.consumed` | gateway | `{call, model, usage, tokens, cost_usd, price_unknown?, usage_estimated?, totals}`; `usage_estimated` when the reply was cut off before the provider counted it (RFC 0003) | M0 |
+| `budget.consumed` | gateway | `{call, model, usage, tokens, cost_usd, price_unknown?, usage_estimated?, totals}`; `usage_estimated` when the call was cut off before the provider counted all of it (RFC 0003) | M0 |
 | `budget.exhausted` | gateway | `totals` | M0 |
 | `gateway.rejected` | gateway | `{path, reason}`, and `call` when it was a model call the record has already | M0 |
 | `session.expired` | control-plane | — | M0 |

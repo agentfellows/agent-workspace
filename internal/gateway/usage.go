@@ -45,10 +45,17 @@ const bytesPerToken = 3
 // Close, with whatever was observed. The provider counts a reply's output
 // only near its end, so for one cut off before that the output is estimated
 // from what was passed on, and estimated is true.
+//
+// An agent may hang up before the provider has counted even the input. Close
+// then reads on until it has. When that fails too, guess is what is charged.
 type meter struct {
-	rc   io.ReadCloser
-	sse  bool
-	done func(model string, u Usage, estimated bool)
+	rc       io.ReadCloser
+	sse      bool
+	guess    Usage
+	gotCount func() // called when the provider's count is in, maybe many times
+	done     func(model string, u Usage, estimated bool)
+
+	counted bool // SSE: the input's count is in. JSON: the whole reply is
 
 	pending   []byte       // SSE: bytes of an incomplete line
 	uncounted int64        // SSE: bytes of output since the provider's last count
@@ -59,8 +66,8 @@ type meter struct {
 	once      sync.Once
 }
 
-func newMeter(rc io.ReadCloser, sse bool, done func(string, Usage, bool)) *meter {
-	return &meter{rc: rc, sse: sse, done: done}
+func newMeter(rc io.ReadCloser, sse bool, guess Usage, gotCount func(), done func(string, Usage, bool)) *meter {
+	return &meter{rc: rc, sse: sse, guess: guess, gotCount: gotCount, done: done}
 }
 
 func (m *meter) Read(p []byte) (int, error) {
@@ -69,12 +76,24 @@ func (m *meter) Read(p []byte) (int, error) {
 		m.observe(p[:n])
 	}
 	if err == io.EOF {
+		m.counted = true
 		m.finish()
+	}
+	if m.counted {
+		m.gotCount()
 	}
 	return n, err
 }
 
 func (m *meter) Close() error {
+	// The gateway ends the call when this takes too long (see stayOn), and
+	// the read then fails.
+	buf := make([]byte, 4096)
+	for !m.counted {
+		if _, err := m.Read(buf); err != nil {
+			break
+		}
+	}
 	m.finish()
 	return m.rc.Close()
 }
@@ -127,7 +146,10 @@ func (m *meter) sseLine(line []byte) {
 		if ev.Message != nil {
 			m.model = ev.Message.Model
 			m.usage = ev.Message.Usage
+			m.counted = true
 		}
+	case "error":
+		m.counted = true // the call failed, and no count will come
 	case "content_block_delta":
 		m.uncounted += int64(len(ev.Delta.Text) + len(ev.Delta.PartialJSON) + len(ev.Delta.Thinking))
 	case "message_delta":
@@ -153,6 +175,10 @@ func (m *meter) sseLine(line []byte) {
 func (m *meter) finish() {
 	m.once.Do(func() {
 		uncounted := m.uncounted
+		if !m.counted {
+			m.done(m.model, m.guess, true)
+			return
+		}
 		if !m.sse {
 			var msg struct {
 				Model string `json:"model"`
@@ -161,10 +187,35 @@ func (m *meter) finish() {
 			if json.Unmarshal(m.body.Bytes(), &msg) == nil {
 				m.model, m.usage = msg.Model, msg.Usage
 			} else {
-				uncounted = m.size // cut off, or too long to buffer
+				uncounted = m.size // not JSON, or too long to buffer
 			}
 		}
 		m.usage.OutputTokens += (uncounted + bytesPerToken - 1) / bytesPerToken
 		m.done(m.model, m.usage, uncounted > 0)
 	})
+}
+
+const (
+	// unsaidAnswer is the longest answer assumed of a call that named no
+	// limit: as long as any model's we know of.
+	unsaidAnswer = 128_000
+	// maxAnswer keeps a limit made up by the agent from overflowing a sum. No
+	// model answers at such length, so it is still a guess on the high side.
+	maxAnswer = 10_000_000
+)
+
+// longestAnswer is the most a call may have been answered with, in tokens.
+func longestAnswer(maxTokens int64) int64 {
+	if maxTokens <= 0 {
+		return unsaidAnswer
+	}
+	return min(maxTokens, maxAnswer)
+}
+
+// guessUsage is what a call that nobody counted is taken to have used. It is
+// meant to be too high: all of the input is the dearest kind there is, a long
+// cache write.
+func guessUsage(requestBytes, answer int64) Usage {
+	in := (requestBytes + bytesPerToken - 1) / bytesPerToken
+	return Usage{CacheCreationInputTokens: in, CacheCreation: &CacheCreation{Ephemeral1h: in}, OutputTokens: answer}
 }

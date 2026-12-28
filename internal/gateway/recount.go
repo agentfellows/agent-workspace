@@ -7,15 +7,6 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 )
 
-const (
-	// unsaidAnswer is the longest answer assumed of a call that named no
-	// limit: as long as any model's we know of.
-	unsaidAnswer = 128_000
-	// maxAnswer keeps a limit made up by the agent from overflowing a sum. No
-	// model answers at such length, so it is still a guess on the high side.
-	maxAnswer = 10_000_000
-)
-
 // Recounted is what a session's record says of its model calls.
 type Recounted struct {
 	Used    Totals // Guessed included
@@ -74,13 +65,7 @@ func Recount(evs []ledger.Event, prices *Prices) (Recounted, error) {
 		}
 	}
 	for _, r := range open {
-		answer := r.MaxTokens
-		if answer <= 0 {
-			answer = unsaidAnswer
-		}
-		in := (r.Bytes + bytesPerToken - 1) / bytesPerToken
-		// All of the input as the dearest kind there is, a long cache write.
-		u := Usage{CacheCreationInputTokens: in, CacheCreation: &CacheCreation{Ephemeral1h: in}, OutputTokens: min(answer, maxAnswer)}
+		u := guessUsage(r.Bytes, longestAnswer(r.MaxTokens))
 		cost, _ := prices.Cost(r.Model, u)
 		for model := range served {
 			c, _ := prices.Cost(model, u)

@@ -51,8 +51,17 @@ The meter passes bytes through unchanged (streaming is preserved with `FlushInte
   end, so an agent that hung up just before that would have been charged almost nothing.
   The gateway estimates the output it has no count for, at 3 bytes a token, and marks the
   event `usage_estimated`. The estimate errs towards charging more. It covers the text, tool
-  arguments and thinking passed on. It does not cover thinking the provider keeps hidden, or
-  a call cut off before the provider's first event.
+  arguments and thinking passed on. It does not cover thinking the provider keeps hidden.
+- **A call the agent hangs up on before any count.** The provider may still charge for it, so
+  the gateway stays on the line without the agent, for up to 2 minutes, until the provider
+  says what the call used: in the first event of a stream, or at the end of a reply sent in
+  one piece. Then it hangs up too, and charges that count. If the provider refuses the call
+  instead, it is `model.failed` and costs nothing.
+- **When that count never comes,** or the session ends first (the end waits 3 seconds), the
+  gateway charges a guess and marks it `usage_estimated`: a token for every 3 bytes sent, at
+  the price of a long cache write. For a reply in one piece it adds the longest answer the
+  call allowed, since all of it may have been written. A call that never reached the provider
+  is not charged.
 
 ### What counts against the budget
 
@@ -80,6 +89,11 @@ completes. Overshoot is therefore bounded by the concurrent requests at the cros
   provision, and no per-session evidence. May complement the gateway later as a backstop.
 - **Pre-estimating cost with `count_tokens` and rejecting mid-request:** extra latency on
   every call to avoid a small overshoot. Not worth it yet.
+
+- **Charging a guess for every call hung up on:** simpler, but unfair. In a long session most
+  of what a call sends is in the provider's cache, which costs little and does not count
+  against the token budget. A person who stops the agent just before it answers would be
+  charged for the whole conversation again.
 
 ## Security considerations
 
