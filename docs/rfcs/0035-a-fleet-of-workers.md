@@ -227,7 +227,7 @@ Step 5, placement, is built:
 - **A worker away for 5 minutes is lost.** Its sessions end as an error that says so. When it comes back, it is told to stop them, and the rest of their record is copied. What callers were told stays, with the right cost.
 - **A request that is wrong in a way only a worker can tell,** such as one that names an upstream it does not have, is refused at once when a worker has room. A session that waited ends as an error instead.
 
-Of step 6, model calls through the server are built:
+Step 6 is built. Model calls:
 
 - **The key is on the server only.** Start it with `AW_UPSTREAM_API_KEY`, or with upstream profiles (RFC 0010). Workers need none.
 - **A worker calls the model through the server,** which adds the key. The worker signs each call with the key it joined with. The server accepts it only for a session that is on that worker and not over, so a removed worker, or a lost one, can spend nothing more.
@@ -236,6 +236,11 @@ Of step 6, model calls through the server are built:
 - **Clocks matter.** A call is refused when the worker's clock is more than 5 minutes off.
 - **With no key on either,** the session is refused, and the answer says which setting is missing.
 
-Until terminals are built, shared sessions are refused.
+Terminals:
+
+- **Links lead to the server,** and work as on one machine: the same page, links and rules. `--public-url` and `--embed-origin` are flags of `aw fleet start`. The server checks which site a page is from.
+- **Each terminal has a line of its own,** at most 150 for a session. The worker opens it when the server asks, and proves again who it is.
+- **A broken connection is not the end.** When the worker's or the server's connection breaks, the page connects again, to the same agent. It waits up to 10 seconds for a worker that is not there.
+- **A session that waits in the queue has no link yet.** Asking for one answers `503 unavailable`, with `Retry-After`, until a worker has it.
 
 The rest is not built.

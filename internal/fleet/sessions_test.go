@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/controlplane"
-	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/session"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
@@ -86,7 +85,7 @@ func (f *testFleet) machine(name string, ups *upstream.Set, slots int, labels ..
 	if ups == nil { // no key of its own: through the server
 		ups = &upstream.Set{Fallback: id.Upstream}
 	}
-	m.api = controlplane.New(controlplane.Config{Home: home, APIKey: "inner", Worker: true, Store: st, Sandbox: sandbox.None{},
+	m.api = controlplane.New(controlplane.Config{Home: home, APIKey: "inner", Worker: true, Store: st, Sandbox: f.sandbox,
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups, PollEvery: 20 * time.Millisecond, Slots: slots})
 	has := map[string]string{}
 	for _, l := range labels {
@@ -284,10 +283,13 @@ func TestARefusalLeavesNothingBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.waitStatus(s.ID, aw.StatusRunning)
+	if _, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: plain}); code(err) != aw.CodeInvalid {
+		t.Errorf("no prompt: %v", err)
+	}
 	if _, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: "nonsense", Prompt: "y"}); code(err) != aw.CodeInvalid {
 		t.Errorf("a wrong manifest: %v", err)
 	}
-	if _, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: plain + "sharing: {join: true}\n"}); code(err) != aw.CodeInvalid {
+	if _, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: plain + "sharing: {join: true}\n"}); code(err) != aw.CodeFull {
 		t.Errorf("a shared session: %v", err)
 	}
 }

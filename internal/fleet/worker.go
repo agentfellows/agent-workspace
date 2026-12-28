@@ -171,9 +171,10 @@ func Work(ctx context.Context, id *Identity, h http.Handler, log io.Writer) erro
 	if err != nil {
 		return err
 	}
+	h = withTerminals(ctx, hc, id, h, log)
 	wait := firstWait
 	for {
-		conn, err := connect(ctx, hc, id)
+		conn, err := connect(ctx, hc, id, "")
 		if err == nil {
 			wait = firstWait
 			fmt.Fprintln(log, "aw: connected to", id.Server)
@@ -198,8 +199,9 @@ func Work(ctx context.Context, id *Identity, h http.Handler, log io.Writer) erro
 	}
 }
 
-// connect opens a line and proves who this worker is.
-func connect(ctx context.Context, hc *http.Client, id *Identity) (*lineConn, error) {
+// connect opens a line and proves who this worker is. terminal is empty but
+// for a terminal's own line.
+func connect(ctx context.Context, hc *http.Client, id *Identity, terminal string) (*lineConn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	ws, _, err := websocket.Dial(ctx, id.Server+linePath, &websocket.DialOptions{HTTPClient: hc})
@@ -211,7 +213,7 @@ func connect(ctx context.Context, hc *http.Client, id *Identity) (*lineConn, err
 		if err := wsjson.Read(ctx, ws, &c); err != nil {
 			return err
 		}
-		if err := wsjson.Write(ctx, ws, proof{Worker: id.Worker, Signature: ed25519.Sign(id.Key, signed(id.Worker, c.Challenge))}); err != nil {
+		if err := wsjson.Write(ctx, ws, proof{Worker: id.Worker, Terminal: terminal, Signature: ed25519.Sign(id.Key, signed(id.Worker, c.Challenge))}); err != nil {
 			return err
 		}
 		return wsjson.Read(ctx, ws, &welcome{})
@@ -235,5 +237,7 @@ func Answers(api http.Handler, apiKey string, status func() aw.WorkerStatus) htt
 		r.Header.Set("Authorization", "Bearer "+apiKey)
 		api.ServeHTTP(w, r)
 	})
+	mux.Handle("/join/", api) // a page has a token of its own
+	mux.Handle("/watch/", api)
 	return mux
 }

@@ -161,7 +161,7 @@ func New(cfg Config) *Server {
 	api.HandleFunc("GET /v1/capacity", s.getCapacity)
 	api.HandleFunc("PUT /v1/capacity", s.setCapacity)
 	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
-	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins}
+	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins, Fronted: cfg.Worker}
 	pages.Register(mux)
 	s.handler = mux
 	return s
@@ -200,15 +200,11 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(apihttp.SplitErrors(err), "; "))
 		return
 	}
-	if strings.TrimSpace(req.Prompt) == "" && !m.Sharing.Join {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required, unless the manifest has sharing.join")
-		return
-	}
 	if len(req.Needs) > 0 && !s.cfg.Worker {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "needs is for a fleet, which has workers to choose between")
 		return
 	}
-	joinBy, err := joinBy(req, m)
+	joinBy, err := apihttp.CheckSession(req, m)
 	if err != nil {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return

@@ -86,7 +86,7 @@ func (s *Server) state(ctx context.Context, row sessionRow) (aw.Session, error) 
 	if row.state == stateQueued {
 		status = aw.StatusQueued
 	}
-	return aw.Session{ID: row.id, Name: row.name, Mode: "headless", Status: status,
+	return aw.Session{ID: row.id, Name: row.name, Mode: row.mode(), Status: status,
 		Workspace: row.workspace, Labels: row.labels, CreatedAt: &row.createdAt}, nil
 }
 
@@ -118,8 +118,8 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(apihttp.SplitErrors(err), "; "))
 		return
 	}
-	if m.Sharing.Join {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "a fleet does not run shared sessions yet (sharing.join)")
+	if _, err := apihttp.CheckSession(req, m); err != nil {
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	key, ok := apihttp.IdempotencyKey(w, r)
@@ -351,7 +351,7 @@ func (s *Server) passOn(w http.ResponseWriter, r *http.Request) {
 	}
 	proxy := httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {
-			p.Out.URL.Scheme, p.Out.URL.Host = "http", "worker"
+			s.toOwnAddress(p)
 			p.Out.Header.Del("Authorization")
 		},
 		Transport:     toWorker{s: s, worker: row.worker},
