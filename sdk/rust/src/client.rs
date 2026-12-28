@@ -9,7 +9,8 @@ use crate::Error;
 use crate::types::status;
 use crate::types::{
     Capacity, CreateSessionRequest, CreateTurnRequest, ErrorBody, Event, EventPage, Session,
-    SessionList, ShareToken, Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
+    SessionList, ShareToken, Upstream, UpstreamList, UsageReport, ValidateResult, Workspace,
+    WorkspaceList,
 };
 
 /// The header that makes creating a session safe to repeat (RFC 0015).
@@ -169,6 +170,20 @@ impl Client {
         let list: UpstreamList =
             json(send(self.request(Method::GET, "/v1/upstreams")).await?).await?;
         Ok(list.upstreams)
+    }
+
+    /// Adds up what sessions used (RFC 0036). `from` is the first day and `to`
+    /// the day after the last, such as `2026-12-31`; without them it is this
+    /// month. `group_by` is `day`, `model`, `app` or `label:NAME`.
+    pub async fn usage(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        group_by: Option<&str>,
+    ) -> Result<UsageReport, Error> {
+        // A `None` is left out of the query.
+        let query = [("from", from), ("to", to), ("group_by", group_by)];
+        json(send(self.request(Method::GET, "/v1/usage").query(&query)).await?).await
     }
 
     /// How much room the service has (RFC 0035).

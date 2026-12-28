@@ -77,6 +77,8 @@ pub mod code {
     pub const UNAVAILABLE: &str = "unavailable";
     /// Only the owner's key may do this (RFC 0036).
     pub const FORBIDDEN: &str = "forbidden";
+    /// The budget does not fit under the application's spending cap (RFC 0036).
+    pub const SPEND_CAP: &str = "spend_cap";
     /// A turn's manifest differs from its session's in a field a turn
     /// cannot change (RFC 0032).
     pub const TURN_MISMATCH: &str = "turn_mismatch";
@@ -301,6 +303,57 @@ pub struct Capacity {
 #[derive(Deserialize)]
 pub(crate) struct UpstreamList {
     pub upstreams: Vec<Upstream>,
+}
+
+/// What the sessions of one group used.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Usage {
+    /// The day, model, application or label's value. Empty for a session
+    /// without the label, for the owner's own sessions, and for model calls
+    /// that a crash cut short.
+    pub group: String,
+    /// How many sessions used something.
+    pub sessions: i64,
+    /// `flatten` reads these from the same JSON object as the fields above.
+    #[serde(flatten)]
+    pub totals: Totals,
+}
+
+/// What sessions used from one day until another (RFC 0036).
+#[derive(Clone, Debug, Deserialize)]
+pub struct UsageReport {
+    /// The first day, in UTC.
+    pub from: String,
+    /// The day after the last.
+    pub to: String,
+    pub groups: Vec<Usage>,
+    pub total: Usage,
+}
+
+/// What a webhook is about, in [`WebhookMessage::kind`].
+pub mod webhook_type {
+    /// It has a sandbox, and its clock runs.
+    pub const STARTED: &str = "session.started";
+    /// A turn of a warm session is over.
+    pub const IDLE: &str = "session.idle";
+    /// It is over, with its outcome.
+    pub const ENDED: &str = "session.ended";
+}
+
+/// A webhook's body (RFC 0036).
+#[derive(Clone, Debug, Deserialize)]
+pub struct WebhookMessage {
+    /// The same each time the message is sent. One may arrive twice, so keep
+    /// the IDs of those you have dealt with. It comes from a header.
+    #[serde(skip)]
+    pub id: String,
+    /// One of [`webhook_type`].
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// When it happened.
+    pub timestamp: String,
+    /// The session as it was then. Messages may arrive out of order.
+    pub data: Session,
 }
 
 #[derive(Deserialize)]

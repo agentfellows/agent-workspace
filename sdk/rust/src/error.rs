@@ -16,6 +16,9 @@ pub enum Error {
     Http(reqwest::Error),
     /// An answer that is not the expected JSON.
     Decode(String),
+    /// A webhook that is not to be trusted: it is not signed with the secret
+    /// it was checked with, or is too old.
+    Webhook,
     /// An argument the service would refuse, caught before sending.
     Invalid(String),
 }
@@ -46,6 +49,10 @@ impl fmt::Display for Error {
             } => write!(f, "agent-workspace: {status} {code}: {message}"),
             Error::Http(e) => write!(f, "agent-workspace: {e}"),
             Error::Decode(e) => write!(f, "agent-workspace: unexpected answer: {e}"),
+            Error::Webhook => write!(
+                f,
+                "agent-workspace: not a webhook signed with this secret, or too old"
+            ),
             Error::Invalid(e) => write!(f, "agent-workspace: {e}"),
         }
     }

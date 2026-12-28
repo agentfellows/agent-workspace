@@ -11,6 +11,10 @@ publish = false # until the API is stable
 # rustls for a service served over TLS (RFC 0025), with the public
 # authorities' roots built in.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# These three check the signature of a webhook (RFC 0036).
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
