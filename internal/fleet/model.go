@@ -1,11 +1,13 @@
 package fleet
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -107,6 +109,18 @@ func (s *Server) callModel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		refuse(http.StatusForbidden, "permission_error", err.Error())
 		return
+	}
+	if r.Method == http.MethodPost && len(up.Models) > 0 {
+		// Here and not on the worker, which does not have the profile. It
+		// prices the call by the name in the reply.
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err != nil {
+			refuse(http.StatusBadRequest, "invalid_request_error", "read body: "+err.Error())
+			return
+		}
+		body = up.Models.Rename(body)
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 	}
 	proxy := httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -30,6 +31,7 @@ func Recount(evs []ledger.Event, prices *Prices) (Recounted, error) {
 	type request struct {
 		Call      int64  `json:"call"`
 		Model     string `json:"model"`
+		SentAs    string `json:"sent_as"` // the provider's name for it, when that is another
 		Reason    string `json:"reason"`
 		Bytes     int64  `json:"bytes"`
 		MaxTokens int64  `json:"max_tokens"`
@@ -66,7 +68,7 @@ func Recount(evs []ledger.Event, prices *Prices) (Recounted, error) {
 	}
 	for _, r := range open {
 		u := guessUsage(r.Bytes, longestAnswer(r.MaxTokens))
-		cost, _ := prices.Cost(r.Model, u)
+		cost, _ := prices.Cost(cmp.Or(r.SentAs, r.Model), u)
 		for model := range served {
 			c, _ := prices.Cost(model, u)
 			cost = max(cost, c)

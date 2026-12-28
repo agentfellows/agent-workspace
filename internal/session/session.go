@@ -25,6 +25,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 	"github.com/agentfellows/agent-workspace/internal/workspace"
 )
 
@@ -41,6 +42,8 @@ type Options struct {
 	UpstreamKey string
 	// UpstreamTransport makes the calls to Upstream; nil is the ordinary one.
 	UpstreamTransport http.RoundTripper
+	// UpstreamModels are the provider's own names for models an agent asks for.
+	UpstreamModels upstream.Models
 	// UpstreamName is the upstream profile the session uses (RFC 0010),
 	// recorded in session.created; empty for one set by --upstream.
 	UpstreamName string

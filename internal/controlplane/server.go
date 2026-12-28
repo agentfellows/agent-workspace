@@ -257,6 +257,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		UpstreamKey:       up.Key,
 		UpstreamName:      up.Name,
 		UpstreamTransport: up.For(id),
+		UpstreamModels:    up.Models,
 		Labels:            req.Labels,
 		App:               app.Name,
 		Prompt:            req.Prompt,

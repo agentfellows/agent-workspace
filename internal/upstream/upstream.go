@@ -41,6 +41,8 @@ type Profile struct {
 	URL    *url.URL
 	KeyEnv string
 	Key    string
+	// Models are the provider's own names for models an agent asks for.
+	Models Models
 	// Transport makes a session's calls, for an upstream that wants more than
 	// a key. Nil is the ordinary one.
 	Transport func(sessionID string) http.RoundTripper
@@ -83,6 +85,7 @@ type file struct {
 		Kind    string `toml:"kind"`
 		BaseURL string `toml:"base_url"`
 		KeyEnv  string `toml:"key_env"`
+		Models  Models `toml:"models"`
 	} `toml:"upstream"`
 }
 
@@ -133,7 +136,10 @@ func Load(path string, getenv func(string) string) (*Set, error) {
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 			return nil, fmt.Errorf("upstreams %s: %s's base_url %q is not an http or https address", path, name, base)
 		}
-		p := Profile{Name: name, Kind: kind, URL: parsed, KeyEnv: u.KeyEnv}
+		if err := u.Models.check(); err != nil {
+			return nil, fmt.Errorf("upstreams %s: %s: %w", path, name, err)
+		}
+		p := Profile{Name: name, Kind: kind, URL: parsed, KeyEnv: u.KeyEnv, Models: u.Models}
 		if u.KeyEnv != "" {
 			p.Key = getenv(u.KeyEnv)
 		}

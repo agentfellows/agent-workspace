@@ -1,11 +1,11 @@
 # How pricing works
 
-Status: living document · Last updated: 2026-10-04
+Status: living document · Last updated: 2026-12-28
 Related: [ADR 0011](decisions/0011-price-table-shared-with-agent-top.md) (the price table), [RFC 0003](rfcs/0003-model-gateway.md) (the gateway), [How a headless session works](headless-sessions.md)
 
 A picture-first explanation of how the gateway turns a model's reply into dollars, and how
 those dollars stop a session. The figures below are from real sessions against DeepSeek on
-2026-10-04.
+2026-10-04, when its replies still named its own model. Section 4 says what changed.
 
 ## 1. The picture
 
@@ -35,8 +35,9 @@ those dollars stop a session. The figures below are from real sessions against D
 
 Three things to take from it:
 
-- **The price is for the model that answered,** read from the reply, not the model the
-  agent asked for.
+- **The price is for the model that the reply names,** not the one the agent asked for. Some
+  providers repeat the asked name, and then you name their models
+  ([section 4](#a-provider-that-repeats-the-name-it-was-asked-for)).
 - **Counting happens after a reply, checking happens before the next request.** That is
   why a session can end slightly over its budget.
 - **The table is data, not code.** A new model or a corrected price needs no new release.
@@ -123,6 +124,46 @@ the second:
 | Rates used | the fallback | DeepSeek's list price |
 
 The token counts were right both times. Only the price was wrong, by about seven times.
+
+### A provider that repeats the name it was asked for
+
+Claude Code asks for Claude models by name, whichever provider your key is for. DeepSeek
+answers `claude-opus…` with `deepseek-v4-pro`, and bills that price. On 2026-10-04 its reply
+said `deepseek-v4-pro`. On 2026-12-28 it said `claude-opus-5-6`, the name it was asked for, so
+the gateway charged Claude's price. One session was recorded as $0.098. At DeepSeek's list
+price it was $0.022 at peak hours, and half that at the hour it ran.
+
+There are two ways to put it right:
+
+- **In the session file,** name the provider's own model: `agent.model: deepseek-v4-pro`. The
+  agent then asks for it by that name. This works everywhere, `aw run` included.
+- **In the provider's profile,** say once which model stands for which. This covers every
+  session that names no model, or a Claude one:
+
+```toml
+# ~/.agent-workspace/upstreams.toml
+default = "deepseek"
+
+[upstream.deepseek]
+kind = "compatible"
+base_url = "https://api.deepseek.com/anthropic"
+key_env = "DEEPSEEK_API_KEY"
+models = { "claude-opus" = "deepseek-v4-pro", "claude" = "deepseek-flash" }
+```
+
+- **The left side is how the asked name starts,** in lower case. The longest one that matches
+  wins, so `claude` covers every other Claude model.
+- **The gateway asks for the name on the right.** The reply then has that name, and the price
+  is right.
+- **The record keeps both.** `model.request` has the asked name in `model`, and the other in
+  `sent_as`. In a fleet the server changes the name, so there `sent_as` is not recorded.
+- **Your manifest does not change.** Its list of allowed models has the names the agent asks for.
+
+The model pairs above are from [DeepSeek's guide](https://api-docs.deepseek.com/guides/anthropic_api),
+read on 2026-12-28.
+
+`aw serve` and `aw fleet start` read this file. `aw run` does not, and `models` does not apply
+to the provider given with `--upstream`. For those, use the session file.
 
 ## 5. Where the table comes from
 
