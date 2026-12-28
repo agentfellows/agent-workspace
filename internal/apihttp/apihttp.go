@@ -3,10 +3,8 @@
 package apihttp
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"net/http"
-	"strings"
 
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
@@ -40,14 +38,8 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 	WriteJSON(w, status, body)
 }
 
-// Authenticate passes on to next only the requests that carry key.
-func Authenticate(key string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || key == "" || subtle.ConstantTimeCompare([]byte(got), []byte(key)) != 1 {
-			WriteError(w, http.StatusUnauthorized, aw.CodeUnauthorized, "a valid API key is required: Authorization: Bearer <key>")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// NoSession answers for a session that is not there. One that the caller may
+// not see is answered the same.
+func NoSession(w http.ResponseWriter, id string) {
+	WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
 }

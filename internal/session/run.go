@@ -203,7 +203,7 @@ func (s *running) create() error {
 	}
 	s.emit(ledger.SessionCreated, Created{
 		Name: m.Name, Duration: m.Duration.String(), Budget: m.Budget, Harness: s.p.harness, Sandbox: sandboxName, SandboxRuntime: sandboxRuntime, Mode: s.p.mode,
-		Workspace: m.Workspace.Name, Upstream: o.UpstreamName, Labels: o.Labels,
+		Workspace: m.Workspace.Name, Upstream: o.UpstreamName, Labels: o.Labels, App: o.App,
 	})
 	if err := s.led.Err(); err != nil {
 		return err
@@ -242,7 +242,7 @@ func (s *running) prepareWorkspace(ctx context.Context) error {
 			store = workspace.Local{Root: WorkspacesDir(o.Home)}
 		}
 		lease, err := store.Acquire(ctx, workspace.Request{
-			Name: name, SessionID: s.id, Repository: m.Workspace.Repository, Commit: m.Workspace.Commit,
+			Name: name, App: o.App, SessionID: s.id, Repository: m.Workspace.Repository, Commit: m.Workspace.Commit,
 			Init: func(d string) error { return prepareWorkspace(ctx, m.Workspace, d, o.Log) },
 			Away: func(id string) bool { return hasNote(o.Home, id) },
 		})

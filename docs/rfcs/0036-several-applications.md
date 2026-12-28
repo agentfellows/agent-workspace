@@ -71,7 +71,7 @@ aw app remove training-site                          # its keys stop, and its se
 
 The check is made in one place, before any handler. A test calls every address of the API with the wrong application's key, and fails when a new address is added without the check.
 
-**On a fleet,** the server does all of this. A worker does not know that applications exist.
+**On a fleet,** the server does all of this. A worker has no list of them. With each session it is told the application's name, for the record and to keep named workspaces apart.
 
 ### 3. The spending cap
 
@@ -184,4 +184,13 @@ Made by the maintainer on 2026-12-28:
 
 ## Implementation status
 
-Nothing is built yet.
+**Step 1, applications and their keys, is built**, on one machine and on a fleet. What was settled while building it:
+
+- **An address of the API is the owner's unless it says otherwise.** Each is added with who may call it, and the check runs before its handler. One test runs the same scenario against `aw serve` and a real fleet, and calls every address with the wrong application's key.
+- **A name is not used twice,** also after the application was removed. A new one with the old name would see the old one's sessions.
+- **An application has at most two keys.** One is replaced by adding a second, moving to it, and dropping the first.
+- **`GET /v1/capacity` answers an application about itself:** its own sessions, and how many more it may start.
+- **A worker from before this step refuses an application's sessions,** because it does not know the field with the name. It would otherwise mix their named workspaces. So update the workers with the server.
+- **A session that is running when its application is removed ends as `revoked`,** also when its worker is away at that moment: the server goes on until it is over. A shared session whose application was removed while `aw serve` was stopped ends as `interrupted`.
+
+Not built yet: the spending cap and usage (`--cap`), webhooks (`--webhook`), the SHA-256 of the session file in `session.created`, and steps 4 and 5.

@@ -40,24 +40,11 @@ func fleetCmd(ctx context.Context, args []string) error {
 	if needsName != (len(args) == 1) || !needsName && len(args) > 0 {
 		return errors.New(use)
 	}
-	key, _, err := serviceKey(home())
+	server := cmp.Or(os.Getenv("AW_FLEET"), "http://127.0.0.1:7272")
+	c, err := ownersClient(server)
 	if err != nil {
 		return err
 	}
-	server := cmp.Or(os.Getenv("AW_FLEET"), "http://127.0.0.1:7272")
-	var opts []aw.Option
-	if path := os.Getenv("AW_FLEET_ROOT_CERT"); path != "" {
-		pem, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("AW_FLEET_ROOT_CERT: %w", err)
-		}
-		trust, err := aw.WithRootCertificate(pem)
-		if err != nil {
-			return fmt.Errorf("AW_FLEET_ROOT_CERT: %w", err)
-		}
-		opts = append(opts, trust)
-	}
-	c := aw.New(server, key, opts...)
 	switch cmd {
 	case "join-code":
 		code, err := c.NewJoinCode(ctx)
@@ -80,6 +67,27 @@ func fleetCmd(ctx context.Context, args []string) error {
 		return c.RemoveWorker(ctx, args[0])
 	}
 	return errors.New(use)
+}
+
+// ownersClient calls a service with the owner's key.
+func ownersClient(server string) (*aw.Client, error) {
+	key, _, err := serviceKey(home())
+	if err != nil {
+		return nil, err
+	}
+	var opts []aw.Option
+	if path := os.Getenv("AW_FLEET_ROOT_CERT"); path != "" {
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("AW_FLEET_ROOT_CERT: %w", err)
+		}
+		trust, err := aw.WithRootCertificate(pem)
+		if err != nil {
+			return nil, fmt.Errorf("AW_FLEET_ROOT_CERT: %w", err)
+		}
+		opts = append(opts, trust)
+	}
+	return aw.New(server, key, opts...), nil
 }
 
 func printWorkers(list []aw.Worker) error {

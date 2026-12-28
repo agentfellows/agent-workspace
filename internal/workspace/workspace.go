@@ -20,6 +20,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/agentfellows/agent-workspace/internal/apps"
 )
 
 // ErrBusy is returned by Acquire when another session holds the workspace.
@@ -38,7 +40,10 @@ func ValidName(name string) error {
 
 // Info describes a workspace.
 type Info struct {
-	Name        string    `json:"name"`
+	Name string `json:"name"`
+	// App is the application it belongs to, empty for the owner's own (RFC
+	// 0036). Two may each have one with the same name.
+	App         string    `json:"-"`
 	CreatedAt   time.Time `json:"created_at"`
 	Repository  string    `json:"repository,omitempty"` // what it was first filled from
 	Commit      string    `json:"commit,omitempty"`
@@ -51,6 +56,7 @@ type Info struct {
 // Request asks for a workspace on behalf of a session.
 type Request struct {
 	Name      string
+	App       string // as in Info
 	SessionID string
 	// Repository and Commit are recorded when the workspace is created.
 	Repository string
@@ -92,16 +98,30 @@ type Store interface {
 //	<Root>/<name>/files/      the workspace itself
 //	<Root>/<name>/meta.json   Info
 //	<Root>/<name>/lock        held by the session using it
+//
+// An application's are under <Root>/.apps/<application>, which no name can be.
 type Local struct{ Root string }
 
-func (s Local) dir(name string) string { return filepath.Join(s.Root, name) }
+func (s Local) dir(app, name string) string {
+	if app == "" {
+		return filepath.Join(s.Root, name)
+	}
+	return filepath.Join(s.Root, appsDir, app, name)
+}
+
+const appsDir = ".apps"
 
 // Acquire locks the named workspace, creating it with req.Init on first use.
 func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 	if err := ValidName(req.Name); err != nil {
 		return nil, err
 	}
-	base := s.dir(req.Name)
+	if req.App != "" {
+		if err := apps.ValidName(req.App); err != nil {
+			return nil, err
+		}
+	}
+	base := s.dir(req.App, req.Name)
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		return nil, err
 	}
@@ -159,7 +179,7 @@ func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 			return nil, err
 		}
 		l.created = true
-		l.info = Info{Name: req.Name, CreatedAt: time.Now().UTC(), Repository: req.Repository, Commit: req.Commit}
+		l.info = Info{Name: req.Name, App: req.App, CreatedAt: time.Now().UTC(), Repository: req.Repository, Commit: req.Commit}
 		if err := s.writeInfo(l.info); err != nil {
 			unlock()
 			return nil, err
@@ -168,7 +188,7 @@ func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 		unlock()
 		return nil, err
 	} else {
-		info, err := s.readInfo(req.Name)
+		info, err := s.readInfo(req.App, req.Name)
 		if err != nil {
 			unlock()
 			return nil, err
@@ -178,9 +198,29 @@ func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 	return l, nil
 }
 
-// List returns every workspace in the store, by name.
+// List returns every workspace in the store, by name: the owner's, then each
+// application's.
 func (s Local) List() ([]Info, error) {
-	entries, err := os.ReadDir(s.Root)
+	out, err := s.listOf("")
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(filepath.Join(s.Root, appsDir))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range entries {
+		of, err := s.listOf(e.Name())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, of...)
+	}
+	return out, nil
+}
+
+func (s Local) listOf(app string) ([]Info, error) {
+	entries, err := os.ReadDir(s.dir(app, ""))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -192,19 +232,19 @@ func (s Local) List() ([]Info, error) {
 		if !e.IsDir() || ValidName(e.Name()) != nil {
 			continue
 		}
-		info, err := s.readInfo(e.Name())
+		info, err := s.readInfo(app, e.Name())
 		if err != nil {
 			continue // not a workspace, or never finished being created
 		}
-		info.InUse = s.inUse(e.Name())
+		info.InUse = s.inUse(app, e.Name())
 		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 
-func (s Local) inUse(name string) bool {
-	f, err := os.OpenFile(filepath.Join(s.dir(name), "lock"), os.O_RDWR, 0o600)
+func (s Local) inUse(app, name string) bool {
+	f, err := os.OpenFile(filepath.Join(s.dir(app, name), "lock"), os.O_RDWR, 0o600)
 	if err != nil {
 		return false
 	}
@@ -216,16 +256,16 @@ func (s Local) inUse(name string) bool {
 	return false
 }
 
-func (s Local) readInfo(name string) (Info, error) {
+func (s Local) readInfo(app, name string) (Info, error) {
 	var info Info
-	b, err := os.ReadFile(filepath.Join(s.dir(name), "meta.json"))
+	b, err := os.ReadFile(filepath.Join(s.dir(app, name), "meta.json"))
 	if err != nil {
 		return info, err
 	}
 	if err := json.Unmarshal(b, &info); err != nil {
 		return info, fmt.Errorf("workspace %q: meta.json: %w", name, err)
 	}
-	info.Name = name
+	info.Name, info.App = name, app
 	return info, nil
 }
 
@@ -234,7 +274,7 @@ func (s Local) writeInfo(info Info) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(s.dir(info.Name), "meta.json")
+	path := filepath.Join(s.dir(info.App, info.Name), "meta.json")
 	if err := os.WriteFile(path+".tmp", append(b, '\n'), 0o600); err != nil {
 		return err
 	}

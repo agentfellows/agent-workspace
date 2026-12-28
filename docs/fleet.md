@@ -145,6 +145,8 @@ To try it all on your own computer, in a cluster that is removed again: `make im
 
 ## Looking after it
 
+**Several applications** can share a fleet, each with its own key: `aw app add NAME`, with `AW_FLEET` set as above. See [a key for each application](service-api.md#a-key-for-each-application). Update the workers together with the server: one from before applications existed refuses their sessions.
+
 ```sh
 aw fleet workers             # who is there, and how full
 aw fleet drain worker-3      # no new sessions; the running ones finish

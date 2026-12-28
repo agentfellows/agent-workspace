@@ -21,10 +21,10 @@ func noRoom(no *aw.APIError) bool { return no.Code == aw.CodeFull || no.Code == 
 // passed are the workers that had no room for a session ahead of this one, and
 // choose adds those that have none for this one. Room that one gets meanwhile
 // is not for this session: the one ahead was told there was none.
-func (s *Server) choose(ctx context.Context, workspace string, needs map[string]string, passed map[string]bool) (worker string, err error) {
+func (s *Server) choose(ctx context.Context, app, workspace string, needs map[string]string, passed map[string]bool) (worker string, err error) {
 	var home string // the worker that has the workspace's files
 	if workspace != "" {
-		if home, err = s.store.workspaceAt(ctx, workspace); err != nil {
+		if home, err = s.store.workspaceAt(ctx, app, workspace); err != nil {
 			return "", err
 		}
 	}
@@ -153,7 +153,7 @@ func (s *Server) placeOne(t *tracked, passed map[string]bool) error {
 	if err := json.Unmarshal(t.row.request, &req); err != nil {
 		return err
 	}
-	worker, err := s.choose(ctx, t.row.workspace, req.Needs, passed)
+	worker, err := s.choose(ctx, t.row.app, t.row.workspace, req.Needs, passed)
 	if err != nil || worker == "" {
 		return err
 	}

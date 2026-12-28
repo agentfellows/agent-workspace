@@ -76,6 +76,27 @@ var migrations = []string{
 		CHECK (state IN ('queued', 'placed', 'started', 'lost', 'ended'));
 	DROP INDEX sessions_not_ended;
 	CREATE INDEX sessions_not_ended ON sessions (worker) WHERE state <> 'ended';`,
+
+	// The applications that share the fleet (RFC 0036). A removed one stays, so
+	// that its name is not used again. Of a key there is only the SHA-256.
+	`CREATE TABLE apps (
+		name       text        PRIMARY KEY,
+		sessions   int         NOT NULL,
+		upstreams  json        NOT NULL,
+		keys_made  int         NOT NULL,
+		created_at timestamptz NOT NULL,
+		removed_at timestamptz
+	);
+	CREATE TABLE app_keys (
+		hash       bytea       PRIMARY KEY,
+		app        text        NOT NULL REFERENCES apps (name),
+		number     int         NOT NULL,
+		created_at timestamptz NOT NULL
+	);
+	ALTER TABLE sessions ADD COLUMN app text NOT NULL DEFAULT ''; -- '' is the owner's
+	DROP INDEX sessions_by_workspace;
+	CREATE INDEX sessions_by_workspace ON sessions (app, workspace, created_at) WHERE workspace <> '';
+	CREATE INDEX sessions_by_app ON sessions (app, created_at);`,
 }
 
 // migrationLock is the advisory lock held while the schema is changed, so

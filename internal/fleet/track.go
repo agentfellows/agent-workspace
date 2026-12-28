@@ -35,6 +35,13 @@ func (g givenUp) Error() string { return g.why }
 
 // takeUp goes on with the sessions an earlier server left.
 func (s *Server) takeUp(ctx context.Context) error {
+	gone, err := s.store.RemovedApps(ctx)
+	if err != nil {
+		return err
+	}
+	for _, app := range gone {
+		s.gone[app] = true
+	}
 	rows, err := s.store.sessions(ctx, `WHERE state IN ('queued', 'placed', 'started')`)
 	if err != nil {
 		return err
@@ -54,11 +61,68 @@ func (s *Server) takeUp(ctx context.Context) error {
 }
 
 func (s *Server) track(row sessionRow) *tracked {
-	t := &tracked{row: row, done: make(chan struct{})}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.add(row)
+}
+
+// add is track with Server.mu held.
+func (s *Server) add(row sessionRow) *tracked {
+	t := &tracked{row: row, done: make(chan struct{})}
 	s.tracked[row.id] = t
+	if s.gone[row.app] {
+		s.wg.Go(func() { s.revokeUntilOver(t) })
+	}
 	return t
+}
+
+// sessionsOf counts an application's sessions, those that wait and those that
+// are being created included. Server.mu is held.
+func (s *Server) sessionsOf(app string) int {
+	n := s.creating[app]
+	for _, t := range s.tracked {
+		if t.row.app == app {
+			n++
+		}
+	}
+	return n
+}
+
+// endSessionsOf ends the sessions of an application that was removed. Those
+// being created now are ended by add.
+func (s *Server) endSessionsOf(app string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gone[app] = true
+	for _, t := range s.tracked {
+		if t.row.app == app {
+			s.wg.Go(func() { s.revokeUntilOver(t) })
+		}
+	}
+}
+
+// revokeUntilOver revokes a session, again and again while its worker is away
+// or does not have it yet.
+func (s *Server) revokeUntilOver(t *tracked) {
+	for {
+		s.mu.Lock()
+		id, worker, waits := t.row.id, t.row.worker, t.row.state == stateQueued
+		s.mu.Unlock()
+		if waits {
+			s.revokeQueued(id)
+		} else {
+			ctx, cancel := context.WithTimeout(s.base, 10*time.Second)
+			_ = s.client(worker).Revoke(ctx, id)
+			cancel()
+		}
+		select {
+		case <-t.done:
+			return
+		case <-s.base.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // follow sees a session that has a worker through to its end. Its slot is
@@ -297,20 +361,28 @@ func (s *Server) settle(worker string) {
 func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	list := aw.WorkspaceList{Workspaces: []aw.Workspace{}}
 	for _, a := range each(r.Context(), s, func(ctx context.Context, c *aw.Client) ([]aw.Workspace, error) { return c.Workspaces(ctx) }) {
-		list.Workspaces = append(list.Workspaces, a...)
+		for _, ws := range a {
+			if apihttp.MaySee(r.Context(), ws.App) {
+				list.Workspaces = append(list.Workspaces, ws)
+			}
+		}
 	}
-	slices.SortFunc(list.Workspaces, func(a, b aw.Workspace) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(list.Workspaces, func(a, b aw.Workspace) int {
+		return cmp.Or(strings.Compare(a.App, b.App), strings.Compare(a.Name, b.Name))
+	})
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
 // listUpstreams answers with the server's own or, when it has none, those that
 // at least one worker has.
 func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
+	app := apihttp.Caller(r.Context())
 	list := aw.UpstreamList{Upstreams: []aw.Upstream{}}
 	for _, u := range s.ups.List() {
 		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
 	}
 	if len(list.Upstreams) > 0 { // those are what a session may name
+		list.Upstreams = apihttp.AppUpstreams(list.Upstreams, app)
 		apihttp.WriteJSON(w, http.StatusOK, list)
 		return
 	}
@@ -321,6 +393,7 @@ func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	list.Upstreams = apihttp.AppUpstreams(list.Upstreams, app)
 	slices.SortFunc(list.Upstreams, func(a, b aw.Upstream) int { return strings.Compare(a.Name, b.Name) })
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }

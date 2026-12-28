@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
+	"github.com/agentfellows/agent-workspace/internal/apps"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/record"
@@ -25,21 +26,21 @@ import (
 // the copy of its record, which is there when its worker is not. What acts on
 // a session, and what its agent printed, goes to its worker.
 
-func (s *Server) sessionRoutes(api *http.ServeMux) {
-	api.HandleFunc("POST /v1/manifests/validate", apihttp.ValidateManifest)
-	api.HandleFunc("POST /v1/sessions", s.createSession)
-	api.HandleFunc("GET /v1/sessions", s.listSessions)
-	api.HandleFunc("GET /v1/sessions/{id}", s.record.Get)
-	api.HandleFunc("GET /v1/sessions/{id}/events", s.record.ListEvents)
+func (s *Server) sessionRoutes(api *apihttp.Guard) {
+	api.Add(apihttp.AnyApp, "POST /v1/manifests/validate", apihttp.ValidateManifest)
+	api.Add(apihttp.AnyApp, "POST /v1/sessions", s.createSession)
+	api.Add(apihttp.AnyApp, "GET /v1/sessions", s.listSessions)
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}", s.record.Get)
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/events", s.record.ListEvents)
 	for _, p := range []string{"GET /v1/sessions/{id}/output", "GET /v1/sessions/{id}/recording",
 		"POST /v1/sessions/{id}/revoke", "POST /v1/sessions/{id}/turns", "POST /v1/sessions/{id}/end",
 		"POST /v1/sessions/{id}/join-tokens", "POST /v1/sessions/{id}/observer-tokens"} {
-		api.HandleFunc(p, s.passOn)
+		api.Add(apihttp.SessionsApp, p, s.passOn)
 	}
-	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
-	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
-	api.HandleFunc("GET /v1/capacity", s.getCapacity)
-	api.HandleFunc("PUT /v1/capacity", s.setCapacity)
+	api.Add(apihttp.AnyApp, "GET /v1/workspaces", s.listWorkspaces)
+	api.Add(apihttp.AnyApp, "GET /v1/upstreams", s.listUpstreams)
+	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
+	api.Add(apihttp.OwnerOnly, "PUT /v1/capacity", s.setCapacity)
 }
 
 // source is the server as what a session's record is read from.
@@ -87,11 +88,15 @@ func (s *Server) state(ctx context.Context, row sessionRow) (aw.Session, error) 
 		status = aw.StatusQueued
 	}
 	return aw.Session{ID: row.id, Name: row.name, Mode: row.mode(), Status: status,
-		Workspace: row.workspace, Labels: row.labels, CreatedAt: &row.createdAt}, nil
+		Workspace: row.workspace, Labels: row.labels, App: row.app, CreatedAt: &row.createdAt}, nil
 }
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.sessions(r.Context(), ``)
+	where, args := ``, []any(nil)
+	if app := apihttp.Caller(r.Context()).Name; app != "" {
+		where, args = `WHERE app = $1`, []any{app}
+	}
+	rows, err := s.store.sessions(r.Context(), where, args...)
 	if err != nil {
 		fail(w, err)
 		return
@@ -109,6 +114,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
+	app := apihttp.Caller(r.Context())
 	var req aw.CreateSessionRequest
 	if !apihttp.Decode(w, r, &req) {
 		return
@@ -126,7 +132,12 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	key = apps.IdempotencyKey(app.Name, key)
 	fp := apihttp.Fingerprint(req)
+	if req.Upstream, err = apps.Upstream(app, req.Upstream, s.ups.Default); err != nil {
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+		return
+	}
 	if s.ups.Len() > 0 {
 		up, err := s.ups.Get(req.Upstream)
 		if err != nil {
@@ -157,7 +168,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	body, err := json.Marshal(req)
+	body, err := json.Marshal(apihttp.WorkerRequest{CreateSessionRequest: req, App: app.Name})
 	if err != nil {
 		fail(w, err)
 		return
@@ -168,17 +179,41 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	s.mu.Lock()
 	draining, waiting := s.draining, s.waiting()
+	mayHave := app.Sessions == 0 || s.sessionsOf(app.Name) < app.Sessions
+	creating := !draining && mayHave
+	if creating {
+		s.creating[app.Name]++
+	}
 	s.mu.Unlock()
 	if draining {
 		refuse(w, aw.CodeDraining, "this fleet takes no new sessions: it is being emptied")
 		return
 	}
+	if !mayHave {
+		refuse(w, aw.CodeFull, apps.Full(app))
+		return
+	}
+	// It counts as being created until it is tracked, and never as both.
+	track := func(row sessionRow) *tracked {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.creating[app.Name]--
+		creating = false
+		return s.add(row)
+	}
+	defer func() {
+		if creating {
+			s.mu.Lock()
+			s.creating[app.Name]--
+			s.mu.Unlock()
+		}
+	}()
 	row := sessionRow{state: statePlaced, createdAt: time.Now().UTC().Truncate(time.Microsecond),
-		name: m.Name, workspace: m.Workspace.Name, labels: req.Labels, request: body}
+		app: app.Name, name: m.Name, workspace: m.Workspace.Name, labels: req.Labels, request: body}
 	// Those that wait go first. Otherwise it is tried at once, so that what
 	// is wrong with a request is said in the answer to it.
 	for waiting == 0 {
-		if row.worker, err = s.choose(ctx, row.workspace, req.Needs, map[string]bool{}); err != nil {
+		if row.worker, err = s.choose(ctx, row.app, row.workspace, req.Needs, map[string]bool{}); err != nil {
 			fail(w, err)
 			return
 		}
@@ -196,7 +231,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		if !errors.As(err, &no) {
 			// When the line broke, the worker may or may not have it: whoever
 			// tracks it asks until it knows.
-			s.follow(s.track(row), err == nil)
+			s.follow(track(row), err == nil)
 			if err == nil {
 				s.catchUp(ctx, row.worker, row.id)
 			}
@@ -223,7 +258,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.track(row)
+	track(row)
 	s.moveQueue()
 	s.created(ctx, w, row)
 }
@@ -336,7 +371,7 @@ func (s *Server) passOn(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	case !found:
-		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+		apihttp.NoSession(w, id)
 		return
 	case row.state == stateQueued && strings.HasSuffix(r.URL.Path, "/revoke"):
 		if s.revokeQueued(id) {
@@ -422,9 +457,24 @@ func (s *Server) getCapacity(w http.ResponseWriter, r *http.Request) {
 			c.Free += max(0, l.status.Slots-s.used[row.id])
 		}
 	}
+	app := apihttp.Caller(r.Context())
+	var own, ownWaiting int
+	for _, t := range s.tracked {
+		if t.row.app != app.Name {
+			continue
+		}
+		if t.row.state == stateQueued {
+			ownWaiting++
+		} else {
+			own++
+		}
+	}
 	s.mu.Unlock()
 	if !limited {
 		c.Slots, c.Free = 0, 0
+	}
+	if app.Name != "" {
+		c = apihttp.AppCapacity(c, app, own, ownWaiting)
 	}
 	apihttp.WriteJSON(w, http.StatusOK, c)
 }

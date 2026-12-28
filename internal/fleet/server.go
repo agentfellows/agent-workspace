@@ -60,6 +60,7 @@ type Server struct {
 	maxQueued int
 
 	record *record.API
+	api    *apihttp.Guard
 	base   context.Context
 	stop   context.CancelFunc
 	wg     sync.WaitGroup
@@ -73,6 +74,8 @@ type Server struct {
 	away      map[string]time.Time // since when each worker with sessions has been away
 	expected  map[string]*terminal // the terminals' lines asked for, by their word
 	terminals map[string]int       // how many are open, by session
+	creating  map[string]int       // the sessions being created and not tracked yet, by application
+	gone      map[string]bool      // the applications that were removed
 	draining  bool
 
 	wake chan struct{} // has one when the queue may move
@@ -98,6 +101,7 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 		expected: map[string]*terminal{}, terminals: map[string]int{},
 		statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: cfg.MaxQueued,
 		lines: map[string]*line{}, changed: make(chan struct{}), tracked: map[string]*tracked{}, used: map[string]int{},
+		creating: map[string]int{}, gone: map[string]bool{},
 		away: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	s.base, s.stop = context.WithCancel(context.Background())
 	s.record = &record.API{Source: source{s}, PollEvery: 250 * time.Millisecond, Heartbeat: 15 * time.Second}
@@ -112,14 +116,15 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /fleet/join", s.join)
 	mux.HandleFunc("GET "+linePath, s.takeLine)
 	mux.HandleFunc(modelPath+"{upstream}/", s.callModel)
-	api := http.NewServeMux()
-	api.HandleFunc("POST /v1/fleet/join-codes", s.newJoinCode)
-	api.HandleFunc("GET /v1/fleet/workers", s.listWorkers)
-	api.HandleFunc("PUT /v1/fleet/workers/{name}", s.setWorker)
-	api.HandleFunc("DELETE /v1/fleet/workers/{name}", s.removeWorker)
-	s.sessionRoutes(api)
+	s.api = &apihttp.Guard{OwnerKey: cfg.APIKey, Apps: s.store, AppOf: s.store.appOf}
+	s.api.Add(apihttp.OwnerOnly, "POST /v1/fleet/join-codes", s.newJoinCode)
+	s.api.Add(apihttp.OwnerOnly, "GET /v1/fleet/workers", s.listWorkers)
+	s.api.Add(apihttp.OwnerOnly, "PUT /v1/fleet/workers/{name}", s.setWorker)
+	s.api.Add(apihttp.OwnerOnly, "DELETE /v1/fleet/workers/{name}", s.removeWorker)
+	s.sessionRoutes(s.api)
+	apihttp.AppManager{Apps: s.store, Upstreams: s.ups, EndSessions: s.endSessionsOf}.Register(s.api)
 	mux.Handle("/", s.sharedPages())
-	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
+	mux.Handle("/v1/", s.api)
 	s.handler = mux
 	return s, nil
 }

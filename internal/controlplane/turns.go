@@ -176,14 +176,14 @@ func (s *Server) runHere(w http.ResponseWriter, r *http.Request, id string) (*ru
 	return nil, false
 }
 
-// endIdleHolder ends the idle warm session holding the named workspace, so
-// another session can have it (RFC 0032), and reports whether it did.
-func (s *Server) endIdleHolder(name string) bool {
+// endIdleHolder ends the idle warm session holding an application's named
+// workspace, so another of its sessions can have it (RFC 0032), and reports whether it did.
+func (s *Server) endIdleHolder(app, name string) bool {
 	s.mu.Lock()
 	var holder *run
 	var holderID string
 	for id, rn := range s.running {
-		if rn.turns != nil && rn.manifest.Workspace.Name == name {
+		if rn.turns != nil && rn.app == app && rn.manifest.Workspace.Name == name {
 			holder, holderID = rn, id
 		}
 	}

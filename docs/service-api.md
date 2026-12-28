@@ -1,6 +1,6 @@
 # How the service API works
 
-Status: living document · Last updated: 2026-12-25
+Status: living document · Last updated: 2026-12-28
 Related: [RFC 0004](rfcs/0004-platform-api-and-sdks.md) (slice 1 is what is built), [How a headless session works](headless-sessions.md), [ADR 0012](decisions/0012-sqlite-store.md) (the store), [ADR 0008](decisions/0008-standalone-open-source-platform.md)
 
 A picture-first explanation of `aw serve`: how an application, instead of a person at a
@@ -266,6 +266,7 @@ The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, an
 | Request | Answer |
 |---|---|
 | No `Authorization: Bearer` key, or the wrong one | `401 unauthorized` |
+| An application's key, for what only the owner may do | `403 forbidden` |
 | No prompt, and the manifest does not have `sharing.join` | `400` |
 | A shared session with a prompt, with `warm`, or with `--sandbox none` | `400` |
 | A manifest with problems | `400`, every problem listed |
@@ -273,6 +274,7 @@ The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, an
 | A harness the manifest does not allow | `400` |
 | A named workspace another session is using | `409 conflict` |
 | Every slot is taken (`aw serve --slots 8`) | `503 full`, with `Retry-After` |
+| The application has as many sessions as it may (`aw app add --sessions`) | `503 full`, with `Retry-After` |
 | The service is draining | `503 draining` |
 | On a fleet's server: the session's machine is not connected | `503 unavailable`, with `Retry-After` |
 | Listening beyond this machine (`--addr 0.0.0.0:7171`) without `--tls-cert` and `--tls-key` | `aw serve` will not start: the key would cross the network in clear |
@@ -305,15 +307,40 @@ PUT /v1/capacity  {"draining": true}   no new sessions; those there are go on
 ## 8. Where the key is
 
 ```text
-AW_API_KEY set?   yes ──► that is the key
+AW_API_KEY set?   yes ──► that is the owner's key
                   no  ──► $AW_HOME/api-key, created on first start (owner-only), e.g. aw-key-3f9c…
 ```
 
-Anyone who can read that file can run sessions on the owner's model credential.
+Anyone who can read that file can do everything on this service, and run sessions on the owner's model credential.
+
+### A key for each application
+
+When several applications share a service, give each a key of its own ([RFC 0036](rfcs/0036-several-applications.md)). Do not give them the owner's.
+
+```sh
+aw app add training-site --sessions 10     # prints its key, once
+aw app list
+aw app remove training-site                # its keys stop working, and its sessions end
+```
+
+| | An application | The owner |
+|---|---|---|
+| Sessions, their events, output and links | Its own. Another's answer `404`, as if they were not there | All, each with its `app` |
+| Named workspaces, idempotency keys | Its own. Two applications may use the same name | |
+| Upstream profiles | Those given with `--upstream`, or the default one | All |
+| `GET /v1/capacity` | Its own sessions, and how many more it may start | The whole service |
+| Applications, workers, draining | `403 forbidden` | Yes |
+
+- **`--sessions` is how many it may have at once,** those that wait for a machine included. One more is refused as `503 full`.
+- **To replace a key,** `aw app new-key training-site` gives a second. Both work, so there is no break. Then drop the first: `aw app drop-key training-site 1`.
+- **Only a hash of a key is stored.** If it is lost, make a new one.
+- **A name cannot be used again,** also after the application was removed: its sessions stay in the record under that name.
+- The commands call the `aw serve` on this machine. For a fleet, set `AW_FLEET` to its server's address.
+- They use `/v1/apps`, which the Go SDK has too: `CreateApp`, `Apps`, `ChangeApp`, `RemoveApp`, `NewAppKey` and `DropAppKey`.
 
 ## 9. What the service does not do yet
 
-- **One owner, one key.** No tenants, no per-application keys, no spend cap across sessions.
+- **No spending cap across sessions,** and no sums of what an application used. Both are designed in [RFC 0036](rfcs/0036-several-applications.md), as are webhooks.
 - **No templates.** Each request carries its manifest.
 - **No webhooks.** Follow the stream or poll.
 - **Revoking needs the same process.** A session started by `aw run` can be read here but

@@ -125,6 +125,7 @@ Without `--prompt`, the agent opens in your terminal. A session's files are in `
 | `aw manifest validate FILE` | Checks a session file |
 | `aw prices [MODEL]` | Shows the price table in effect, or one model's price |
 | `aw serve` | Runs sessions for an application, over HTTP |
+| `aw app add NAME`, `list`, `set`, `new-key`, `drop-key`, `remove` | Gives each application that shares a service its own key |
 | `aw fleet start` | Runs the server of a fleet |
 | `aw fleet join-code`, `workers`, `drain`, `resume`, `remove` | Manage the fleet's machines |
 | `aw worker join`, `aw worker start` | Make this machine part of a fleet, and run its sessions |
@@ -152,9 +153,9 @@ The build puts it at `bin/aw`. `aw run -h`, `aw serve -h`, `aw fleet start -h` a
 | `AW_UPSTREAM_API_KEY` | Your model key. Without it, `ANTHROPIC_API_KEY` is used |
 | `AW_HOME` | Where `aw` keeps its state. Default `~/.agent-workspace` |
 | `AW_PRICES` | Your price file. Default `$AW_HOME/prices.toml` |
-| `AW_API_KEY` | The key callers of `aw serve` must send. By default one is created in `$AW_HOME/api-key` |
+| `AW_API_KEY` | The owner's key for `aw serve` and a fleet, which may do everything. By default one is created in `$AW_HOME/api-key` |
 | `AW_DATABASE_URL` | The Postgres database of a fleet's server |
-| `AW_FLEET` | The fleet's server, for the `aw fleet` commands that manage it |
+| `AW_FLEET` | The fleet's server, for `aw app` and the `aw fleet` commands that manage it |
 | `AW_DOCKER_RUNTIME` | The Docker runtime `aw serve` uses. The same as `--docker-runtime` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | An OpenTelemetry collector to send telemetry to, such as `http://127.0.0.1:4318`. Without it nothing is sent. [What is sent](docs/rfcs/0007-telemetry.md) |
 
@@ -299,6 +300,7 @@ internal/
   relay/           a shared session's pages: who may type, who may watch
   shim/            the terminal held by aw-shim
   replay/          works out a session's state from its record
+  apps/            the applications that share a service, and their keys
   controlplane/    aw serve
   fleet/           a fleet's server, and a worker's connection to it
   record/          answers questions about a session, for both

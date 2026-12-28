@@ -50,7 +50,7 @@ func (s *API) Session(w http.ResponseWriter, r *http.Request, id string) (aw.Ses
 	case err != nil:
 		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 	case !found:
-		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
+		apihttp.NoSession(w, id)
 	default:
 		return st, true
 	}
@@ -231,7 +231,7 @@ func State(st replay.State) aw.Session {
 		ID: st.ID, Name: st.Created.Name, Mode: st.Created.Mode, Status: string(st.Status),
 		Outcome: string(st.Outcome), HarnessExitCode: st.ExitCode, Error: st.Error,
 		Workspace: st.Created.Workspace, BudgetExhausted: st.Exhausted, Unenforced: st.Unenforced,
-		Labels: st.Created.Labels,
+		Labels: st.Created.Labels, App: st.Created.App,
 		Totals: aw.Totals{Requests: st.Totals.Requests, Tokens: st.Totals.Tokens, CostUSD: st.Totals.CostUSD},
 		Turns:  st.Turns, Reason: st.Reason,
 	}

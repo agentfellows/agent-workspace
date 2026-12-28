@@ -88,7 +88,7 @@ func setupSlots(t *testing.T, slots int) *fixture {
 		t.Fatal(err)
 	}
 	srv := controlplane.New(controlplane.Config{
-		Home: home, APIKey: "test-key", Store: st, Sandbox: sandbox.None{},
+		Home: home, APIKey: "test-key", Store: st, Apps: st, Sandbox: sandbox.None{},
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups,
 		PollEvery: 20 * time.Millisecond, Slots: slots,
 	})

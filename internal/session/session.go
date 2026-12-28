@@ -76,6 +76,10 @@ type Options struct {
 	// ID (RFC 0007). They are recorded and mean nothing to aw.
 	Labels map[string]string
 
+	// App is the application that asked for the session, empty for the owner
+	// (RFC 0036). It is recorded, and its named workspaces are its own.
+	App string
+
 	// Turns delivers a warm session's later turns (RFC 0032). Run reads it
 	// only while the session is idle, so a caller sends a turn only to an
 	// idle session, its manifest checked with manifest.TurnMismatch. Nil
@@ -179,6 +183,8 @@ type Created struct {
 	Upstream string `json:"upstream,omitempty"`
 	// Labels are the application's own (RFC 0007).
 	Labels map[string]string `json:"labels,omitempty"`
+	// App is the application that asked for it (RFC 0036); empty is the owner.
+	App string `json:"app,omitempty"`
 }
 
 // WorkspaceAttached is the payload of workspace.attached.
