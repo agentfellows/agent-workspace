@@ -170,11 +170,11 @@ from it; nothing keeps a second copy of state.
 
 | Concern | Now | Later |
 |---|---|---|
-| Control plane | In-process in `aw run`, or the `aw serve` service ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1), over HTTPS with a certificate ([RFC 0025](rfcs/0025-serving-over-tls.md)) | Tenants (M3) |
+| Control plane | In-process in `aw run`, or the `aw serve` service ([RFC 0004](rfcs/0004-platform-api-and-sdks.md) slice 1), over HTTPS with a certificate ([RFC 0025](rfcs/0025-serving-over-tls.md)) | |
 | Participant access | Owner's own terminal, or, for a [shared session](sharing-a-session.md), a link or a terminal in the application's page, through the relay in `aw serve` ([RFC 0005](rfcs/0005-relay-and-joining.md)) | SSH ([ADR 0009](decisions/0009-participants-and-joining.md)) |
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
 | Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |
 | Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
-| Applications | Several on one service, each with its own keys, sessions, spending cap, usage and webhooks; SDKs for Go, Rust, TypeScript and Python | A sample application (M3, [RFC 0036](rfcs/0036-several-applications.md)) |
-| Money | Session budgets only | Per-tenant usage metering and spend caps (M3, RFC 0004) |
+| Applications | Several on one service, each with its own keys, sessions, spending cap, usage and webhooks; SDKs for Go, Rust, TypeScript and Python; a [sample](building-an-application.md) ([RFC 0036](rfcs/0036-several-applications.md)) | |
+| Money | A budget for each session, and a monthly cap for each application | |

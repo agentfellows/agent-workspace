@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Try an agent</title>
+<!-- The terminal comes from the service. AW_URL is filled in by app.py. -->
+<script type="module" src="AW_URL/share/aw-terminal.js"></script>
+<style>
+  body { font: 16px/1.5 system-ui; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+  aw-terminal { display: block; height: 32rem; }
+  [hidden] { display: none; }
+</style>
+
+<h1>Try an agent</h1>
+<p id="say">Loading…</p>
+<button id="start" hidden>Start</button>
+<div id="place"></div>
+
+<script type="module">
+  const [say, start, place] = ["say", "start", "place"].map((id) => document.getElementById(id));
+
+  // What this visitor has now: nothing, a session with a link, or a result.
+  function show({ link, result }) {
+    start.hidden = Boolean(link && !result);
+    if (result) {
+      say.textContent = `It is over: ${result.outcome}. It took ${result.requests} model calls, and cost $${result.cost_usd.toFixed(2)}.`;
+      start.textContent = "Start again";
+    } else {
+      say.textContent = link ? "You have 15 minutes and $1. You can reload this page." : "You get an agent of your own, for 15 minutes.";
+    }
+    if (link && place.firstChild?.getAttribute("url") !== link) {
+      const terminal = document.createElement("aw-terminal");
+      terminal.setAttribute("url", link);
+      place.replaceChildren(terminal);
+    }
+  }
+
+  async function ask(path, method = "GET") {
+    const answer = await fetch(path, { method });
+    if (!answer.ok) throw new Error((await answer.json()).error);
+    show(await answer.json());
+  }
+
+  start.onclick = async () => {
+    start.disabled = true;
+    say.textContent = "Preparing your agent…";
+    await ask("/start", "POST").catch((e) => (say.textContent = `That did not work: ${e.message}`));
+    start.disabled = false;
+  };
+
+  await ask("/mine");
+  // The result comes to the server as a webhook. The page asks for it.
+  setInterval(() => start.hidden && ask("/mine").catch(() => {}), 1000);
+</script>

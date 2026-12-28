@@ -1,6 +1,6 @@
 # RFC 0036: Several applications on one service
 
-- **Status:** Accepted, 2026-12-28
+- **Status:** Implemented. Accepted and built on 2026-12-28
 - **Created:** 2026-12-28
 - **Component:** `internal/controlplane`, `internal/fleet`, `internal/ledger`, `internal/apihttp`, `cmd/aw`, `sdk/`
 - **Related:** [RFC 0004](0004-platform-api-and-sdks.md) (the API; this replaces its "later slices"), [RFC 0007](0007-telemetry.md) (labels), [RFC 0010](0010-upstream-credentials.md) (model keys), [RFC 0015](0015-idempotent-session-creation.md) (asking twice), [RFC 0035](0035-a-fleet-of-workers.md) (the fleet), [ADR 0009](../decisions/0009-participants-and-joining.md), [M3](../milestones/m3-public-api.md)
@@ -221,4 +221,6 @@ Made by the maintainer on 2026-12-28:
 - **Not on npm or PyPI yet.** That waits for a first release.
 - The Rust SDK has what an application needs, and not the owner's calls about applications.
 
-Not built yet: step 5.
+**Step 5, the sample application, is built:** [`examples/sample-app`](../../examples/sample-app), explained in [Building an application](../building-an-application.md). A test runs it against the service, from its Start button to the result that the webhook brings.
+
+**Checked on one Mac only:** `aw serve` and a fleet in the tests, and the sample in a browser with Docker. Not yet on a cloud, and not with a real model.

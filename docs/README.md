@@ -8,6 +8,7 @@
 | [aw-tool.md](aw-tool.md) | How an agent calls its application's tools from the shell: using `aw-tool`, one call step by step, how it is built, writing a tool service as an MCP server, and trying it. |
 | [sandbox-runtimes.md](sandbox-runtimes.md) | A kernel of its own for each Docker session on Linux: Kata or gVisor, installed, chosen with `--docker-runtime`, checked and recorded. |
 | [service-api.md](service-api.md) | How an application runs sessions through `aw serve`: create, follow, read output, revoke, what is refused and what to trust. |
+| [building-an-application.md](building-an-application.md) | Giving your own users an agent: a small web application from start to end, with its code. |
 | [pricing.md](pricing.md) | How the gateway turns a reply into dollars: one request priced by hand, how a model finds its row, unknown models, your own prices, and how a budget stops a session. |
 | [workspace-lifecycle.md](workspace-lifecycle.md) | Where a workspace's files are at each moment, and what happens to it when a session starts, ends or fails. |
 | [sharing-a-session.md](sharing-a-session.md) | Letting someone else use a session from their browser, and watching them: links, settings, embedding. |
