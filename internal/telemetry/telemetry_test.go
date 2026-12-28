@@ -407,3 +407,25 @@ func TestFromEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCalls(t *testing.T) {
+	c, home := newCollector(t), t.TempDir()
+	st := openStore(t, home)
+	record(t, st, "A", opening...)
+	flush(newPublisher(t, c, home, st, nil))
+	tell := st.Telemetry("A")
+	tell(gateway.ToolCalled, gateway.ToolCall{Name: "Bash", Started: time.Now().Add(-time.Second), Worked: gateway.WorkedNo})
+	tell(gateway.ToolCalled, gateway.ToolCall{Name: "Bash", Started: time.Now(), Worked: gateway.WorkedUnknown})
+	record(t, st, "A", closing...)
+	// Another aw sends them: it must find the turn they belong to.
+	flush(newPublisher(t, c, home, st, nil))
+	spans, _ := c.got()
+	if len(spans) != 7 || spans[0].Name != "execute_tool Bash" || spans[0].SpanID == spans[1].SpanID {
+		t.Fatalf("%+v", spans)
+	}
+	turn := named(spans, "invoke_agent claude-code")
+	if spans[0].Parent != turn.SpanID || spans[0].Status == nil || spans[1].Status != nil ||
+		spans[1].attr("aw.tool.worked") != "unknown" || spans[0].attr("aw.label.run_id") != "run-81" || spans[0].Start == spans[0].End {
+		t.Errorf("%+v", spans[:2])
+	}
+}

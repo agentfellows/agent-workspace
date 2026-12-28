@@ -66,6 +66,9 @@ type Config struct {
 	Used Totals
 	// Refused is how many requests had been refused for the budget by then.
 	Refused int
+	// Telemetry, when set, is told what is worth studying and not for the
+	// record: which tools the agent used (RFC 0007).
+	Telemetry func(typ string, data any)
 }
 
 // ToolService is one service the agent may call through the gateway.
@@ -128,6 +131,8 @@ type Gateway struct {
 	// over is closed when Drain stops waiting: calls still open then end.
 	over     chan struct{}
 	overOnce sync.Once
+
+	tools toolCalls
 }
 
 type ctxKey struct{}
@@ -194,7 +199,7 @@ func New(cfg Config) *Gateway {
 	if cfg.Calls == nil {
 		cfg.Calls = new(atomic.Int64)
 	}
-	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused, over: make(chan struct{})}
+	g := &Gateway{cfg: cfg, totals: cfg.Used, budgetRejections: cfg.Refused, over: make(chan struct{}), tools: toolCalls{tell: cfg.Telemetry}}
 	g.exhausted = g.overBudget(cfg.Used)
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -305,6 +310,7 @@ func (g *Gateway) end() {
 // Model calls still open then are ended and charged with what is known of
 // them, or a guess. Call it after Idle, which stops new ones.
 func (g *Gateway) Drain(timeout time.Duration) {
+	defer g.tools.over()
 	if g.drained(timeout) {
 		return
 	}
@@ -398,6 +404,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(fields["stream"], &req.Stream)
 		_ = json.Unmarshal(fields["max_tokens"], &req.MaxTokens)
 		info.model, info.call = req.Model, g.cfg.Calls.Add(1)
+		g.tools.answered(fields["messages"])
 		event := map[string]any{"call": info.call, "model": req.Model, "stream": req.Stream, "bytes": len(body)}
 		if req.MaxTokens > 0 {
 			event["max_tokens"] = req.MaxTokens
@@ -528,12 +535,16 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		return nil
 	}
 	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
-	resp.Body = newMeter(resp.Body, sse, info.guess, info.gotCount, func(model string, u Usage, estimated bool) {
+	m := newMeter(resp.Body, sse, info.guess, info.gotCount, func(model string, u Usage, estimated bool) {
 		if model == "" {
 			model = info.model
 		}
 		g.consume(info.call, model, u, estimated)
 	})
+	if g.cfg.Telemetry != nil {
+		m.gotTools = func(uses []toolUse) { g.tools.asked(uses, g.cfg.Now()) }
+	}
+	resp.Body = m
 	return nil
 }
 

@@ -229,6 +229,7 @@ func PickUp(ctx context.Context, o Options, l *Left) (_ *PickedUp, err error) {
 		return nil, err
 	}
 	s.led = &recorder{Writer: writer, stop: stop}
+	s.tell = s.o.Ledger.Telemetry(s.id)
 	if err := s.findFiles(ctx); err != nil {
 		return nil, err
 	}

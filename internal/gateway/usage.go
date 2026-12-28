@@ -63,6 +63,8 @@ type meter struct {
 	size      int64        // JSON: bytes passed on, buffered or not
 	model     string
 	usage     Usage
+	tools     []toolUse       // in the answer, and not told to gotTools yet
+	gotTools  func([]toolUse) // nil when nobody wants to know
 	once      sync.Once
 }
 
@@ -123,7 +125,8 @@ type sseEvent struct {
 		Model string `json:"model"`
 		Usage Usage  `json:"usage"`
 	} `json:"message"`
-	Usage *Usage `json:"usage"`
+	Usage *Usage   `json:"usage"`
+	Block *toolUse `json:"content_block"`
 	// Delta is a piece of output: text, a tool call's arguments or thinking.
 	Delta struct {
 		Text        string `json:"text"`
@@ -150,9 +153,16 @@ func (m *meter) sseLine(line []byte) {
 		}
 	case "error":
 		m.counted = true // the call failed, and no count will come
+	case "content_block_start":
+		if ev.Block != nil {
+			m.sawBlock(*ev.Block)
+		}
 	case "content_block_delta":
 		m.uncounted += int64(len(ev.Delta.Text) + len(ev.Delta.PartialJSON) + len(ev.Delta.Thinking))
 	case "message_delta":
+		// The answer is over. The agent has not been passed this yet, so it
+		// cannot come back with a result before the call is known.
+		m.tellTools()
 		// message_delta usage is cumulative; take any non-zero field.
 		if u := ev.Usage; u != nil {
 			if u.OutputTokens > 0 {
@@ -172,8 +182,22 @@ func (m *meter) sseLine(line []byte) {
 	}
 }
 
+func (m *meter) sawBlock(b toolUse) {
+	if b.Type == "tool_use" && m.gotTools != nil {
+		m.tools = append(m.tools, b)
+	}
+}
+
+func (m *meter) tellTools() {
+	if len(m.tools) > 0 {
+		m.gotTools(m.tools)
+		m.tools = nil
+	}
+}
+
 func (m *meter) finish() {
 	m.once.Do(func() {
+		defer m.tellTools()
 		uncounted := m.uncounted
 		if !m.counted {
 			m.done(m.model, m.guess, true)
@@ -181,11 +205,15 @@ func (m *meter) finish() {
 		}
 		if !m.sse {
 			var msg struct {
-				Model string `json:"model"`
-				Usage Usage  `json:"usage"`
+				Model   string    `json:"model"`
+				Usage   Usage     `json:"usage"`
+				Content []toolUse `json:"content"`
 			}
 			if json.Unmarshal(m.body.Bytes(), &msg) == nil {
 				m.model, m.usage = msg.Model, msg.Usage
+				for _, b := range msg.Content {
+					m.sawBlock(b)
+				}
 			} else {
 				uncounted = m.size // not JSON, or too long to buffer
 			}
