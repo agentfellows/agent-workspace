@@ -58,7 +58,7 @@ func serveShared(t *testing.T, home string, sb sandbox.Provider) *fixture {
 	upURL, _ := url.Parse("http://127.0.0.1:1")
 	ups := &upstream.Set{}
 	ups.Add(upstream.Profile{Name: "default", Kind: upstream.KindAnthropic, URL: upURL, KeyEnv: "K", Key: "sk-owner"})
-	srv := controlplane.New(controlplane.Config{Home: home, APIKey: "test-key", Store: st, Sandbox: sb,
+	srv := controlplane.New(controlplane.Config{Home: home, APIKey: "test-key", Store: st, Apps: st, Sandbox: sb,
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups, PollEvery: 20 * time.Millisecond,
 		EmbedOrigins: []string{"https://app.example"}})
 	hs := httptest.NewServer(srv.Handler())

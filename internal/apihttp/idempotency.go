@@ -16,6 +16,15 @@ import (
 // session it is to create (RFC 0035).
 const SessionIDHeader = "Agent-Workspace-Session-Id"
 
+// WorkerRequest is how a fleet's server asks a worker for a session. The
+// worker knows no applications: App only keeps their named workspaces apart,
+// and is for the record (RFC 0036). A worker from before there were any
+// refuses the field, and does not mix them.
+type WorkerRequest struct {
+	aw.CreateSessionRequest
+	App string `json:"app,omitempty"`
+}
+
 // IdempotencyKey reads the Idempotency-Key header, "" when there is none.
 func IdempotencyKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 	key, ok := r.Header[http.CanonicalHeaderKey(aw.IdempotencyKeyHeader)]

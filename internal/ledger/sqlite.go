@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 4
+const schemaVersion = 5
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -60,6 +60,25 @@ const schemaV4 = `
 ALTER TABLE outbox ADD COLUMN time TEXT;
 ALTER TABLE outbox ADD COLUMN type TEXT;
 ALTER TABLE outbox ADD COLUMN data TEXT;
+`
+
+// schemaV5 adds the applications that share the service (RFC 0036). Which one a
+// session belongs to is in its session.created.
+const schemaV5 = `
+CREATE TABLE apps (
+	name       TEXT    NOT NULL PRIMARY KEY,
+	sessions   INTEGER NOT NULL, -- at most at once, 0 for no limit
+	upstreams  TEXT    NOT NULL, -- a JSON list
+	keys_made  INTEGER NOT NULL,
+	created    TEXT    NOT NULL, -- RFC 3339, UTC, nanoseconds
+	removed    TEXT              -- the same, or NULL
+) WITHOUT ROWID;
+CREATE TABLE app_keys (
+	hash    BLOB    NOT NULL PRIMARY KEY, -- SHA-256 of the key
+	app     TEXT    NOT NULL,
+	number  INTEGER NOT NULL,
+	created TEXT    NOT NULL
+) WITHOUT ROWID;
 `
 
 // SQLite is a Store in one SQLite database file shared by every session on
@@ -136,6 +155,11 @@ func (s *SQLite) migrate() error {
 	}
 	if v < 4 {
 		if _, err := tx.Exec(schemaV4); err != nil {
+			return err
+		}
+	}
+	if v < 5 {
+		if _, err := tx.Exec(schemaV5); err != nil {
 			return err
 		}
 	}

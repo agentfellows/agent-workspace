@@ -205,6 +205,7 @@ change them.
 | A name is never a path: no `/`, no `..`, lowercase letters, digits, `.`, `_`, `-` | The manifest parser, and again by the store |
 | A sandbox gets one workspace, the one its manifest names | Session control. Only `files/` of that name is mounted |
 | Nothing inside a sandbox can ask for another workspace | There is no such request to make. The name comes from the manifest |
+| An application's workspaces are its own, also when another has one with the same name ([RFC 0036](rfcs/0036-several-applications.md)) | The store keeps them in a folder for each application, `workspaces/.apps/<application>/` |
 | One session per workspace at a time | The lock, taken before the sandbox exists |
 | The workspace is handed back only when nothing can write to it | Release happens after the sandbox is removed |
 

@@ -53,6 +53,7 @@ Usage:
   aw prices [model-id]                show the price table, or the price of one model
   aw serve [--addr 127.0.0.1:7171]    run the service API for applications
   aw serve --end-sessions             end the sessions a stopped aw serve left running, and exit
+  aw app add <name> [flags]           let an application use the service with a key of its own; aw app lists the rest
   aw fleet start --database <url>     run the server of a fleet of machines
   aw fleet join-code                  make a code with which one machine can join
   aw fleet workers                    list the fleet's machines
@@ -76,7 +77,8 @@ Environment:
   AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
   AW_API_KEY           the key aw serve and aw fleet require (default: $AW_HOME/api-key, created on first use)
   AW_DATABASE_URL      the fleet's Postgres database, instead of --database
-  AW_FLEET             the fleet server's address, for aw fleet's other commands (default http://127.0.0.1:7272)
+  AW_FLEET             the fleet server's address, for aw app and aw fleet's other commands
+                       (default for aw fleet: http://127.0.0.1:7272, for aw app: aw serve's, http://127.0.0.1:7171)
   AW_FLEET_ROOT_CERT   the authority of that server's certificate, PEM, when it is not a public one
   OTEL_EXPORTER_OTLP_ENDPOINT   an OpenTelemetry collector to send telemetry to (default: none, nothing is sent)
 `
@@ -117,6 +119,8 @@ func main() {
 		err = serveCmd(ctx, args)
 	case "fleet":
 		err = fleetCmd(ctx, args)
+	case "app":
+		err = appCmd(ctx, args)
 	case "worker":
 		err = workerCmd(ctx, args)
 	case "edge":
@@ -440,7 +444,11 @@ func workspacesCmd() error {
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tSTATE\tSESSIONS\tCREATED\tLAST USED\tLAST SESSION\tFILLED FROM")
+	ofApps := false
 	for _, w := range list {
+		if w.App != "" {
+			ofApps, w.Name = true, w.App+"/"+w.Name
+		}
 		state, last, from := "free", "-", "-"
 		if w.InUse {
 			state = "in use"
@@ -462,6 +470,9 @@ func workspacesCmd() error {
 		return err
 	}
 	fmt.Printf("\nFiles are in %s/<name>/files\n", root)
+	if ofApps {
+		fmt.Printf("Those of an application are in %s/.apps/<application>/<name>/files\n", root)
+	}
 	return nil
 }
 
@@ -637,6 +648,9 @@ func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config, fallb
 		return nil, nil, err
 	}
 	stop := publish(publisher(st))
+	if !cfg.Worker { // a fleet's applications are its server's
+		cfg.Apps = st
+	}
 	cfg.Home, cfg.Store, cfg.GatewayAddr, cfg.Slots, cfg.Log = home(), st, o.gatewayAddr, o.slots, os.Stderr
 	return controlplane.New(cfg), func() { stop(); st.Close() }, nil
 }

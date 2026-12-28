@@ -108,6 +108,9 @@ type Session struct {
 	JoinBy *time.Time `json:"join_by,omitempty"`
 	// Labels are those the session was created with.
 	Labels map[string]string `json:"labels,omitempty"`
+	// App is the application it belongs to, empty for the owner's own
+	// (RFC 0036).
+	App string `json:"app,omitempty"`
 	// Replayed is set by CreateSession when the request repeated an earlier
 	// one with the same idempotency key, and the session returned is the one
 	// that request created.
@@ -182,6 +185,9 @@ type Workspace struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
 	Repository  string     `json:"repository,omitempty"`
+	// App is the application it belongs to, empty for the owner's own
+	// (RFC 0036). Two applications may each have one with the same name.
+	App string `json:"app,omitempty"`
 }
 
 // WorkspaceList is the answer to listing workspaces.
@@ -218,6 +224,8 @@ const (
 	// CodeUnavailable: the machine that has the session is not connected to
 	// the fleet's server now. Try again (RFC 0035).
 	CodeUnavailable = "unavailable"
+	// CodeForbidden: only the owner's key may do this (RFC 0036).
+	CodeForbidden = "forbidden"
 )
 
 // Why a warm session ended while idle, in Session.Reason (RFC 0032).
@@ -260,6 +268,60 @@ type Capacity struct {
 // SetCapacityRequest is the body of PUT /v1/capacity.
 type SetCapacityRequest struct {
 	Draining bool `json:"draining"`
+}
+
+// App is an application that uses the service with keys of its own (RFC 0036).
+type App struct {
+	Name string `json:"name"`
+	// Sessions is how many it may have at once, those that wait included; 0
+	// is no limit.
+	Sessions int `json:"sessions"`
+	// Upstreams are the upstream profiles its sessions may name. Empty is the
+	// service's default one only.
+	Upstreams []string  `json:"upstreams,omitempty"`
+	Keys      []AppKey  `json:"keys"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AppKey is one of an application's keys, without the key itself: the service
+// does not have it.
+type AppKey struct {
+	Number    int       `json:"number"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// NewApp is an application as it was made, with its first key. The key is not
+// shown again.
+type NewApp struct {
+	App
+	Key string `json:"key"`
+}
+
+// NewAppKey is a further key of an application. It is not shown again.
+type NewAppKey struct {
+	AppKey
+	Key string `json:"key"`
+}
+
+// AppList is the answer to GET /v1/apps.
+type AppList struct {
+	Apps []App `json:"apps"`
+}
+
+// CreateAppRequest is the body of POST /v1/apps.
+type CreateAppRequest struct {
+	// Name is up to 63 lowercase letters, digits and dashes. It cannot be
+	// changed, or used again after the application was removed.
+	Name      string   `json:"name"`
+	Sessions  int      `json:"sessions,omitempty"`
+	Upstreams []string `json:"upstreams,omitempty"`
+}
+
+// ChangeAppRequest is the body of PATCH /v1/apps/{name}. What is nil stays as
+// it is.
+type ChangeAppRequest struct {
+	Sessions  *int      `json:"sessions,omitempty"`
+	Upstreams *[]string `json:"upstreams,omitempty"`
 }
 
 // JoinCode lets one machine join a fleet, once (RFC 0035).

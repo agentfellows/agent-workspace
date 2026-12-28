@@ -63,7 +63,7 @@ func TestNoneOvertakesInTheQueue(t *testing.T) {
 	f.machine("one", withAgent(t), 1, "region=eu")
 	choose := func(needs map[string]string, passed map[string]bool) string {
 		t.Helper()
-		worker, err := f.srv.choose(t.Context(), "", needs, passed)
+		worker, err := f.srv.choose(t.Context(), "", "", needs, passed)
 		if err != nil {
 			t.Fatal(err)
 		}

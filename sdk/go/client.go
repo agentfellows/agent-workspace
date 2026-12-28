@@ -254,6 +254,44 @@ func (c *Client) SetDraining(ctx context.Context, draining bool) (*Capacity, err
 	return &r, c.do(ctx, http.MethodPut, "/v1/capacity", SetCapacityRequest{Draining: draining}, &r)
 }
 
+// CreateApp adds an application, and answers with its first key. The calls
+// about applications need the owner's key (RFC 0036).
+func (c *Client) CreateApp(ctx context.Context, req CreateAppRequest) (*NewApp, error) {
+	var r NewApp
+	return &r, c.do(ctx, http.MethodPost, "/v1/apps", req, &r)
+}
+
+// Apps lists the applications, by name.
+func (c *Client) Apps(ctx context.Context) ([]App, error) {
+	var r AppList
+	err := c.do(ctx, http.MethodGet, "/v1/apps", nil, &r)
+	return r.Apps, err
+}
+
+// ChangeApp changes what is set in req.
+func (c *Client) ChangeApp(ctx context.Context, name string, req ChangeAppRequest) (*App, error) {
+	var r App
+	return &r, c.do(ctx, http.MethodPatch, "/v1/apps/"+url.PathEscape(name), req, &r)
+}
+
+// RemoveApp removes an application: its keys stop working, and its sessions
+// end as revoked. Their record stays, for the owner.
+func (c *Client) RemoveApp(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/apps/"+url.PathEscape(name), nil, nil)
+}
+
+// NewAppKey gives an application a second key, to replace the first with. Both
+// work until one is dropped.
+func (c *Client) NewAppKey(ctx context.Context, name string) (*NewAppKey, error) {
+	var r NewAppKey
+	return &r, c.do(ctx, http.MethodPost, "/v1/apps/"+url.PathEscape(name)+"/keys", nil, &r)
+}
+
+// DropAppKey has a key stop working.
+func (c *Client) DropAppKey(ctx context.Context, name string, number int) error {
+	return c.do(ctx, http.MethodDelete, "/v1/apps/"+url.PathEscape(name)+"/keys/"+strconv.Itoa(number), nil, nil)
+}
+
 // NewJoinCode makes a code with which one machine can join the fleet. The
 // calls about workers are answered by a fleet's server only (RFC 0035).
 func (c *Client) NewJoinCode(ctx context.Context) (*JoinCode, error) {

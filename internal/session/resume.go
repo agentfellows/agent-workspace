@@ -66,6 +66,7 @@ type Left struct {
 	Name     string
 	Manifest *manifest.Manifest // nil when Unusable
 	Upstream string             // the profile it used
+	App      string             // the application it belongs to
 	// Unusable is why the session cannot be carried on, when that is known
 	// already.
 	Unusable error
@@ -147,7 +148,7 @@ func readLeft(dir, id string, store ledger.Store) (*Left, error) {
 		switch ev.Type {
 		case ledger.SessionCreated:
 			_ = ev.Decode(&l.created)
-			l.Name = l.created.Name
+			l.Name, l.App = l.created.Name, l.created.App
 		case ledger.HarnessStarted:
 			l.started = true
 		case ledger.SessionEnded:
@@ -280,7 +281,7 @@ func (p *PickedUp) Run() (Result, error) {
 func (s *running) findFiles(ctx context.Context) error {
 	s.ws = filepath.Join(s.dir, "workspace")
 	if name := s.m.Workspace.Name; name != "" {
-		lease, err := s.o.Workspaces.Acquire(ctx, again(name, s.id))
+		lease, err := s.o.Workspaces.Acquire(ctx, again(s.o.App, name, s.id))
 		if err != nil {
 			return err
 		}
@@ -293,8 +294,8 @@ func (s *running) findFiles(ctx context.Context) error {
 }
 
 // again asks for a workspace that the session had already.
-func again(name, id string) workspace.Request {
-	return workspace.Request{Name: name, SessionID: id,
+func again(app, name, id string) workspace.Request {
+	return workspace.Request{Name: name, App: app, SessionID: id,
 		Init: func(string) error { return errors.New("the session's workspace is gone") }}
 }
 
@@ -372,7 +373,7 @@ func (l *Left) End(ctx context.Context, o Options, why error) (Outcome, error) {
 		_ = removeReadOnlyTree(d)
 	}
 	if name := l.created.Workspace; name != "" {
-		if lease, err := o.Workspaces.Acquire(ctx, again(name, l.ID)); err == nil && lease.Release() == nil {
+		if lease, err := o.Workspaces.Acquire(ctx, again(l.App, name, l.ID)); err == nil && lease.Release() == nil {
 			emit(ledger.WorkspaceReleased, map[string]string{"name": name})
 		}
 	}

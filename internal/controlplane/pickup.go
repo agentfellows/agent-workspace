@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -21,6 +22,17 @@ const endWait = time.Minute
 // it cannot (RFC 0034). Call it before any request is served: a new session
 // must not be given a port that an old one's sandbox calls.
 func (s *Server) PickUp() error {
+	if s.cfg.Apps != nil {
+		gone, err := s.cfg.Apps.RemovedApps(s.base)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		for _, app := range gone {
+			s.gone[app] = true
+		}
+		s.mu.Unlock()
+	}
 	_, err := s.eachLeft(func(l *session.Left) {
 		if err := s.pickUp(l); err != nil {
 			s.endLeft(l, err)
@@ -73,6 +85,12 @@ func (s *Server) pickUp(l *session.Left) error {
 	if l.Unusable != nil {
 		return l.Unusable
 	}
+	s.mu.Lock()
+	gone := s.gone[l.App]
+	s.mu.Unlock()
+	if gone {
+		return errors.New("its application was removed")
+	}
 	up, err := s.cfg.Upstreams.Get(l.Upstream)
 	if err != nil {
 		return fmt.Errorf("the model service it used: %w", err)
@@ -83,6 +101,7 @@ func (s *Server) pickUp(l *session.Left) error {
 	}
 	opts := s.leftOptions(logFile)
 	opts.Upstream, opts.UpstreamKey, opts.UpstreamTransport = up.URL, up.Key, up.For(l.ID)
+	opts.App = l.App
 	share := newShared()
 	opts.Share = share.set
 	ctx, cancel := context.WithCancelCause(s.base)
@@ -93,7 +112,7 @@ func (s *Server) pickUp(l *session.Left) error {
 		return err
 	}
 	fmt.Fprintf(s.cfg.Log, "session %s: picked up (%s)\n", l.ID, l.Name)
-	s.launch(l.ID, &run{cancel: cancel, done: make(chan struct{}), name: l.Name, created: time.Now().UTC(),
+	s.launch(l.ID, &run{cancel: cancel, done: make(chan struct{}), name: l.Name, app: l.App, created: time.Now().UTC(),
 		manifest: l.Manifest, mode: session.ModeInteractive, share: share}, logFile, p.Run)
 	return nil
 }

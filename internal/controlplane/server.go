@@ -1,8 +1,7 @@
 // Package controlplane is Agent Workspace's service: an HTTP API through
-// which an application runs headless sessions, follows their record, reads
-// their output and revokes them. It is the first slice of RFC 0004: one
-// owner, one API key, on one machine. The wire types are the Go SDK's, in
-// sdk/go.
+// which applications run sessions, follow their record, read their output and
+// revoke them (RFC 0004), all on one machine. The wire types are the Go SDK's,
+// in sdk/go.
 package controlplane
 
 import (
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
+	"github.com/agentfellows/agent-workspace/internal/apps"
 	"github.com/agentfellows/agent-workspace/internal/gateway"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
@@ -37,9 +37,12 @@ import (
 // Config is everything the service needs. The upstream credential is the
 // owner's: every session the service runs is paid for with it.
 type Config struct {
-	Home        string // state root, e.g. ~/.agent-workspace
-	APIKey      string // the one key callers must present
-	Store       ledger.Store
+	Home   string // state root, e.g. ~/.agent-workspace
+	APIKey string // the owner's key
+	Store  ledger.Store
+	// Apps are the applications that share the service (RFC 0036). Nil is a
+	// service that only its owner calls.
+	Apps        apps.Store
 	Workspaces  workspace.Store
 	Sandbox     sandbox.Provider
 	GatewayAddr string // where each session's gateway listens, e.g. 127.0.0.1:0
@@ -80,15 +83,18 @@ type Server struct {
 	cfg     Config
 	handler http.Handler
 	record  *record.API
+	api     *apihttp.Guard
 
 	base   context.Context
 	cancel context.CancelCauseFunc
 
 	mu      sync.Mutex
 	running map[string]*run
-	// starting counts the slots taken by sessions not yet in running.
-	starting int
-	draining bool // no new sessions
+	// starting counts the slots taken by sessions not yet in running, for each
+	// application.
+	starting map[string]int
+	gone     map[string]bool // the applications that were removed
+	draining bool            // no new sessions
 	wg       sync.WaitGroup
 
 	// keyMu is held from reserving an idempotency key until the session it
@@ -101,6 +107,7 @@ type run struct {
 	cancel  context.CancelCauseFunc
 	done    chan struct{}
 	name    string
+	app     string // the application it belongs to
 	created time.Time
 	labels  map[string]string
 
@@ -135,7 +142,7 @@ func New(cfg Config) *Server {
 	if cfg.Workspaces == nil {
 		cfg.Workspaces = workspace.Local{Root: session.WorkspacesDir(cfg.Home)}
 	}
-	s := &Server{cfg: cfg, running: map[string]*run{}}
+	s := &Server{cfg: cfg, running: map[string]*run{}, starting: map[string]int{}, gone: map[string]bool{}}
 	s.record = &record.API{Source: source{s}, PollEvery: cfg.PollEvery, Heartbeat: cfg.Heartbeat}
 	s.base, s.cancel = context.WithCancelCause(context.Background())
 
@@ -143,24 +150,28 @@ func New(cfg Config) *Server {
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
-	api := http.NewServeMux()
-	api.HandleFunc("POST /v1/manifests/validate", apihttp.ValidateManifest)
-	api.HandleFunc("POST /v1/sessions", s.createSession)
-	api.HandleFunc("GET /v1/sessions", s.listSessions)
-	api.HandleFunc("GET /v1/sessions/{id}", s.record.Get)
-	api.HandleFunc("GET /v1/sessions/{id}/events", s.record.ListEvents)
-	api.HandleFunc("GET /v1/sessions/{id}/output", s.output)
-	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
-	api.HandleFunc("POST /v1/sessions/{id}/turns", s.createTurn)
-	api.HandleFunc("POST /v1/sessions/{id}/end", s.endSession)
-	api.HandleFunc("POST /v1/sessions/{id}/join-tokens", s.shareToken(relay.Participant))
-	api.HandleFunc("POST /v1/sessions/{id}/observer-tokens", s.shareToken(relay.Observer))
-	api.HandleFunc("GET /v1/sessions/{id}/recording", s.recording)
-	api.HandleFunc("GET /v1/workspaces", s.listWorkspaces)
-	api.HandleFunc("GET /v1/upstreams", s.listUpstreams)
-	api.HandleFunc("GET /v1/capacity", s.getCapacity)
-	api.HandleFunc("PUT /v1/capacity", s.setCapacity)
-	mux.Handle("/v1/", apihttp.Authenticate(cfg.APIKey, api))
+	api := &apihttp.Guard{OwnerKey: cfg.APIKey, Apps: cfg.Apps, AppOf: s.appOf}
+	api.Add(apihttp.AnyApp, "POST /v1/manifests/validate", apihttp.ValidateManifest)
+	api.Add(apihttp.AnyApp, "POST /v1/sessions", s.createSession)
+	api.Add(apihttp.AnyApp, "GET /v1/sessions", s.listSessions)
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}", s.record.Get)
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/events", s.record.ListEvents)
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/output", s.output)
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/revoke", s.revoke)
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/turns", s.createTurn)
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/end", s.endSession)
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/join-tokens", s.shareToken(relay.Participant))
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/observer-tokens", s.shareToken(relay.Observer))
+	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/recording", s.recording)
+	api.Add(apihttp.AnyApp, "GET /v1/workspaces", s.listWorkspaces)
+	api.Add(apihttp.AnyApp, "GET /v1/upstreams", s.listUpstreams)
+	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
+	api.Add(apihttp.OwnerOnly, "PUT /v1/capacity", s.setCapacity)
+	if cfg.Apps != nil {
+		apihttp.AppManager{Apps: cfg.Apps, Upstreams: cfg.Upstreams, EndSessions: s.endSessionsOf}.Register(api)
+	}
+	s.api = api
+	mux.Handle("/v1/", api)
 	pages := relay.Handler{Find: s.relay, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins, Fronted: cfg.Worker}
 	pages.Register(mux)
 	s.handler = mux
@@ -191,8 +202,15 @@ func (s *Server) stop(ctx context.Context, why error) error {
 }
 
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
+	app := apihttp.Caller(r.Context())
 	var req aw.CreateSessionRequest
-	if !apihttp.Decode(w, r, &req) {
+	if s.cfg.Worker {
+		var asked apihttp.WorkerRequest
+		if !apihttp.Decode(w, r, &asked) {
+			return
+		}
+		req, app.Name = asked.CreateSessionRequest, asked.App
+	} else if !apihttp.Decode(w, r, &req) {
 		return
 	}
 	m, err := manifest.Parse([]byte(req.Manifest))
@@ -209,7 +227,14 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
-	up, err := s.cfg.Upstreams.Get(req.Upstream)
+	name := req.Upstream
+	if !s.cfg.Worker { // the fleet's server has seen to it
+		if name, err = apps.Upstream(app, name, s.cfg.Upstreams.Default); err != nil {
+			apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
+			return
+		}
+	}
+	up, err := s.cfg.Upstreams.Get(name)
 	if err != nil {
 		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
@@ -230,6 +255,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		UpstreamName:      up.Name,
 		UpstreamTransport: up.For(id),
 		Labels:            req.Labels,
+		App:               app.Name,
 		Prompt:            req.Prompt,
 		RefuseHosts:       s.cfg.RefuseHosts,
 		OutputFormat:      req.OutputFormat,
@@ -255,6 +281,9 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	key, ok := apihttp.IdempotencyKey(w, r)
 	if !ok {
 		return
+	}
+	if !s.cfg.Worker {
+		key = apps.IdempotencyKey(app.Name, key)
 	}
 	fp, known := apihttp.Fingerprint(req), false
 	if key != "" {
@@ -294,10 +323,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			opts.ID, opts.UpstreamTransport = id, up.For(id)
 		}
 	}
-	name := m.Workspace.Name
-	code, why := s.takeSlot()
-	if code == aw.CodeFull && name != "" && s.endIdleHolder(name) {
-		code, why = s.takeSlot() // the one that gave way for its workspace
+	ws := m.Workspace.Name
+	code, why := s.takeSlot(app)
+	if code == aw.CodeFull && ws != "" && s.endIdleHolder(app.Name, ws) {
+		code, why = s.takeSlot(app) // the one that gave way for its workspace
 	}
 	if code != "" {
 		w.Header().Set("Retry-After", "5")
@@ -307,7 +336,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	launched := false
 	defer func() {
 		if !launched {
-			s.freeSlot()
+			s.freeSlot(app.Name)
 		}
 	}()
 	// Reserved only now: a key whose request was refused names no session.
@@ -324,8 +353,8 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// An idle warm session gives way to a session that needs its named
 	// workspace (RFC 0032); a running one does not.
-	if name != "" && s.workspaceInUse(name) && !s.endIdleHolder(name) {
-		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", name))
+	if ws != "" && s.workspaceInUse(app.Name, ws) && !s.endIdleHolder(app.Name, ws) {
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by another session", ws))
 		return
 	}
 	dir := session.Dir(s.cfg.Home, id)
@@ -341,7 +370,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	opts.Log = logFile
 
 	ctx, cancel := context.WithCancelCause(s.base)
-	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, created: time.Now().UTC(), labels: req.Labels, manifest: m, mode: mode, share: share, tookSlot: true}
+	rn := &run{cancel: cancel, done: make(chan struct{}), name: m.Name, app: app.Name, created: time.Now().UTC(), labels: req.Labels, manifest: m, mode: mode, share: share, tookSlot: true}
 	if m.IsWarm() {
 		rn.turns = make(chan session.Turn)
 		opts.Turns = rn.turns
@@ -350,10 +379,15 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	s.launch(id, rn, logFile, func() (session.Result, error) { return session.Run(ctx, opts) })
 	fmt.Fprintf(s.cfg.Log, "session %s: created (%s)\n", id, m.Name)
 
-	created := rn.created
 	w.Header().Set("Location", "/v1/sessions/"+id)
-	apihttp.WriteJSON(w, http.StatusCreated, aw.Session{ID: id, Name: m.Name, Mode: mode,
-		Status: aw.StatusCreated, Workspace: m.Workspace.Name, Labels: req.Labels, CreatedAt: &created})
+	apihttp.WriteJSON(w, http.StatusCreated, rn.session(id))
+}
+
+// session is what there is to say about a session with no record yet.
+func (rn *run) session(id string) aw.Session {
+	created := rn.created
+	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated,
+		Workspace: rn.manifest.Workspace.Name, Labels: rn.labels, App: rn.app, CreatedAt: &created}
 }
 
 func openLog(dir string) (*os.File, error) {
@@ -365,9 +399,13 @@ func (s *Server) launch(id string, rn *run, logFile *os.File, do func() (session
 	s.mu.Lock()
 	s.running[id] = rn
 	if rn.tookSlot {
-		s.starting--
+		s.starting[rn.app]--
 	}
+	gone := s.gone[rn.app]
 	s.mu.Unlock()
+	if gone { // its application was removed meanwhile
+		rn.cancel(session.ErrRevoked)
+	}
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -413,13 +451,13 @@ func (s *Server) newID() (string, error) {
 	return "", errors.New("could not find an unused session ID")
 }
 
-func (s *Server) workspaceInUse(name string) bool {
+func (s *Server) workspaceInUse(app, name string) bool {
 	list, err := s.cfg.Workspaces.List()
 	if err != nil {
 		return false // let the session itself report the problem
 	}
 	for _, ws := range list {
-		if ws.Name == name {
+		if ws.App == app && ws.Name == name {
 			return ws.InUse
 		}
 	}
@@ -463,8 +501,26 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 	if !ok {
 		return st, nil, false, nil
 	}
-	created := rn.created
-	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, Labels: rn.labels, CreatedAt: &created}, nil, true, nil
+	return rn.session(id), nil, true, nil
+}
+
+// appOf returns the application a session belongs to.
+func (s *Server) appOf(_ context.Context, id string) (app string, found bool, err error) {
+	st, _, found, err := s.lookup(id)
+	return st.App, found, err
+}
+
+// endSessionsOf ends the sessions of an application that was removed, and has
+// launch end those that are being created.
+func (s *Server) endSessionsOf(app string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gone[app] = true
+	for _, rn := range s.running {
+		if rn.app == app {
+			rn.cancel(session.ErrRevoked)
+		}
+	}
 }
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
@@ -481,14 +537,15 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
-		list.Sessions = append(list.Sessions, record.State(replay.Fold(evs)))
 		seen[id] = true
+		if st := record.State(replay.Fold(evs)); apihttp.MaySee(r.Context(), st.App) {
+			list.Sessions = append(list.Sessions, st)
+		}
 	}
 	s.mu.Lock()
 	for id, rn := range s.running {
-		if !seen[id] { // accepted, nothing recorded yet
-			created := rn.created
-			list.Sessions = append(list.Sessions, aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, Labels: rn.labels, CreatedAt: &created})
+		if !seen[id] && apihttp.MaySee(r.Context(), rn.app) { // accepted, nothing recorded yet
+			list.Sessions = append(list.Sessions, rn.session(id))
 		}
 	}
 	s.mu.Unlock()
@@ -622,7 +679,10 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	}
 	out := aw.WorkspaceList{Workspaces: []aw.Workspace{}}
 	for _, ws := range list {
-		item := aw.Workspace{Name: ws.Name, InUse: ws.InUse, Sessions: ws.Sessions, LastSession: ws.LastSession,
+		if !apihttp.MaySee(r.Context(), ws.App) {
+			continue
+		}
+		item := aw.Workspace{Name: ws.Name, App: ws.App, InUse: ws.InUse, Sessions: ws.Sessions, LastSession: ws.LastSession,
 			CreatedAt: ws.CreatedAt, Repository: ws.Repository}
 		if !ws.LastUsedAt.IsZero() {
 			t := ws.LastUsedAt
@@ -644,5 +704,6 @@ func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {
 	for _, u := range s.cfg.Upstreams.List() {
 		list.Upstreams = append(list.Upstreams, aw.Upstream{Name: u.Name, Kind: u.Kind, Ready: u.Ready, Default: u.Default})
 	}
+	list.Upstreams = apihttp.AppUpstreams(list.Upstreams, apihttp.Caller(r.Context()))
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }

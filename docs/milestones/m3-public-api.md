@@ -8,7 +8,7 @@
 
 ## Exit criteria
 
-- [ ] Applications, each with keys of its own, that see only their own sessions
+- [x] Applications, each with keys of its own, that see only their own sessions
 - [x] A page of the application shows a session's live terminal, from a join link (RFC 0005)
 - [ ] Server SDKs for Go, Rust, TypeScript and Python
 - [ ] Signed webhooks with retries for session lifecycle events
@@ -22,7 +22,7 @@ Left out by RFC 0036: templates stored in the service, and model keys sent over 
 
 | Item | Package |
 |---|---|
-| 1. Applications, keys, and each seeing only its own | `internal/controlplane`, `internal/fleet`, `internal/apihttp`, `cmd/aw` |
+| 1. Applications, keys, and each seeing only its own. Built | `internal/apps`, `internal/apihttp`, `internal/controlplane`, `internal/fleet`, `cmd/aw` |
 | 2. Usage and the spending cap | `internal/ledger`, `internal/fleet`, `internal/controlplane` |
 | 3. Webhooks | `internal/controlplane`, `internal/fleet` |
 | 4. The OpenAPI file, and the TypeScript and Python SDKs | `sdk/` |

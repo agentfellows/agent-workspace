@@ -75,6 +75,8 @@ pub mod code {
     /// The machine that has the session is not connected to the fleet's server
     /// now. Try again.
     pub const UNAVAILABLE: &str = "unavailable";
+    /// Only the owner's key may do this (RFC 0036).
+    pub const FORBIDDEN: &str = "forbidden";
     /// A turn's manifest differs from its session's in a field a turn
     /// cannot change (RFC 0032).
     pub const TURN_MISMATCH: &str = "turn_mismatch";
@@ -175,6 +177,9 @@ pub struct Session {
     /// Those the session was created with.
     #[serde(default)]
     pub labels: BTreeMap<String, String>,
+    /// The application it belongs to, empty for the owner's own (RFC 0036).
+    #[serde(default)]
+    pub app: String,
     /// Set by `create_session` when the request repeated an earlier one with
     /// the same idempotency key, and this is the session that one created.
     #[serde(skip)]
@@ -256,6 +261,9 @@ pub struct Workspace {
     pub last_used_at: Option<String>,
     #[serde(default)]
     pub repository: String,
+    /// The application it belongs to, empty for the owner's own (RFC 0036).
+    #[serde(default)]
+    pub app: String,
 }
 
 #[derive(Deserialize)]

@@ -25,6 +25,7 @@ const (
 
 type sessionRow struct {
 	id, worker, state string
+	app               string // the application it belongs to
 	createdAt         time.Time
 	name, workspace   string
 	labels            map[string]string
@@ -32,12 +33,12 @@ type sessionRow struct {
 	final             *aw.Session
 }
 
-const selectSessions = `SELECT id, worker, state, created_at, name, workspace, labels, request, final FROM sessions`
+const selectSessions = `SELECT id, worker, state, created_at, name, workspace, labels, request, final, app FROM sessions`
 
 func scanSession(row pgx.CollectableRow) (sessionRow, error) {
 	var r sessionRow
 	var labels, final []byte
-	err := row.Scan(&r.id, &r.worker, &r.state, &r.createdAt, &r.name, &r.workspace, &labels, &r.request, &final)
+	err := row.Scan(&r.id, &r.worker, &r.state, &r.createdAt, &r.name, &r.workspace, &labels, &r.request, &final, &r.app)
 	r.createdAt = r.createdAt.UTC()
 	if err == nil && labels != nil {
 		err = json.Unmarshal(labels, &r.labels)
@@ -76,9 +77,9 @@ func (s *Store) addSession(ctx context.Context, r sessionRow, key, fingerprint s
 		}
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO sessions (id, worker, state, created_at, name, workspace, labels, request)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			r.id, r.worker, r.state, r.createdAt, r.name, r.workspace, labels, r.request)
+		_, err := tx.Exec(ctx, `INSERT INTO sessions (id, worker, state, created_at, name, workspace, labels, request, app)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			r.id, r.worker, r.state, r.createdAt, r.name, r.workspace, labels, r.request, r.app)
 		if err != nil || key == "" {
 			return err
 		}
@@ -128,11 +129,12 @@ func (s *Store) forget(ctx context.Context, id string) error {
 	return err
 }
 
-// workspaceAt returns the worker that has a named workspace's files: the one
+// workspaceAt returns the worker that has the files of an application's named
+// workspace: the one
 // that last had a session with it. "" is none that is still in the fleet.
-func (s *Store) workspaceAt(ctx context.Context, name string) (worker string, err error) {
+func (s *Store) workspaceAt(ctx context.Context, app, name string) (worker string, err error) {
 	err = s.pool.QueryRow(ctx, `SELECT s.worker FROM sessions s JOIN workers w ON w.id = s.worker
-		WHERE s.workspace = $1 AND s.workspace <> '' ORDER BY s.created_at DESC LIMIT 1`, name).Scan(&worker)
+		WHERE s.app = $1 AND s.workspace = $2 AND s.workspace <> '' ORDER BY s.created_at DESC LIMIT 1`, app, name).Scan(&worker)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

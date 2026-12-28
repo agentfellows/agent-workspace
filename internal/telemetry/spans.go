@@ -127,6 +127,9 @@ func (t *trace) span(key, parent, name string, from, to time.Time, attrs ...attr
 	for _, k := range slices.Sorted(maps.Keys(t.created.Labels)) {
 		attrs = append(attrs, text("aw.label."+k, t.created.Labels[k]))
 	}
+	if t.created.App != "" {
+		attrs = append(attrs, text("aw.app", t.created.App))
+	}
 	return span{TraceID: t.id, SpanID: t.spanID(key), Parent: parent, Name: name, Kind: kindInternal,
 		Start: nano(from), End: nano(to), Attributes: append(attrs, text("gen_ai.conversation.id", t.session))}
 }

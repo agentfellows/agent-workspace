@@ -351,3 +351,48 @@ func TestSessionsThatEndWithTheService(t *testing.T) {
 		t.Errorf("%+v, %v", st, err)
 	}
 }
+
+// What a session has of its application is there after a restart, and an
+// application that was removed in between gets nothing carried on.
+func TestAnApplicationsSessionsAfterARestart(t *testing.T) {
+	sb := &sandboxtest.Isolated{}
+	f := setupShared(t)
+	f = serveShared(t, f.home, sb)
+	owner := f.client
+	made := map[string]string{} // the session of each
+	keys := map[string]string{}
+	for _, name := range []string{"stays", "goes"} {
+		a, err := owner.CreateApp(ctxT(t), aw.CreateAppRequest{Name: name, Sessions: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.client, keys[name] = aw.New(f.url, a.Key), a.Key
+		made[name], _ = create(t, f, sharedManifest+"workspace: {name: kept}\n")
+		waitStatus(t, f, made[name], aw.StatusWaiting)
+	}
+	letGo(t, f)
+	if err := f.store.RemoveApp(ctxT(t), "goes"); err != nil {
+		t.Fatal(err)
+	}
+	g := next(t, f, sb)
+	if st, err := g.client.Session(ctxT(t), made["goes"]); err != nil || st.Outcome != aw.OutcomeInterrupted || !strings.Contains(st.Error, "removed") {
+		t.Errorf("of the removed one: %+v, %v", st, err)
+	}
+	stays := aw.New(g.url, keys["stays"])
+	if st, err := stays.Session(ctxT(t), made["stays"]); err != nil || st.Status != aw.StatusWaiting || st.App != "stays" {
+		t.Errorf("of the other: %+v, %v", st, err)
+	}
+	if list, err := stays.Workspaces(ctxT(t)); err != nil || len(list) != 1 || !list[0].InUse {
+		t.Errorf("its workspace: %+v, %v", list, err)
+	}
+	if _, err := stays.CreateSession(ctxT(t), aw.CreateSessionRequest{Manifest: sharedManifest}); err == nil {
+		t.Error("the session that was picked up does not count")
+	}
+	list, err := g.client.Workspaces(ctxT(t))
+	if err != nil || len(list) != 2 || list[0].App != "goes" || list[0].InUse || list[0].Sessions != 1 {
+		t.Errorf("the workspaces: %+v, %v", list, err)
+	}
+	if err := stays.Revoke(ctxT(t), made["stays"]); err != nil {
+		t.Error(err)
+	}
+}
