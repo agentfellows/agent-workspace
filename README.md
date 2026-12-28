@@ -90,7 +90,7 @@ The price row makes the local model free. Without it, a model missing from the t
 The agent's answer goes to stdout, and `aw`'s own lines to stderr. The local model above gave:
 
 ```text
-aw: session TB7RV created  (watch: aw watch TB7RV)
+aw: session TB7RVK2M9QXDH4WE created  (watch: aw watch TB7RVK2M9QXDH4WE)
 ← Write hello.js
 Wrote file successfully.
 $ node /workspace/hello.js

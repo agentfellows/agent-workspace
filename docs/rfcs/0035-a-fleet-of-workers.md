@@ -193,4 +193,6 @@ Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`]
 
 Step 2, a better worker, is built: `aw serve --slots`, `GET` and `PUT /v1/capacity`, and refusals with `full` and `draining` ([the service API](../service-api.md#how-much-room-there-is)).
 
+Of step 3, session IDs have 16 characters. `aw watch` and `aw events` take the first few, when only one session has them. Sessions from before keep their short IDs.
+
 The rest is not built.
