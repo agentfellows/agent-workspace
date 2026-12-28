@@ -1,0 +1,15 @@
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+server calls the worker, near           2400       0    143ms    268ms    280ms      -  small question 41ms, 99 in 100 83ms
+line, near                              2400       0    144ms    269ms    278ms      1  small question 41ms, 99 in 100 45ms
+line, near, and 200 MB beside it        2400       0    166ms    297ms    309ms      1  200 MB in 4.1s; small question 71ms, 99 in 100 76ms
+server calls the worker, far, slow      2400       0    222ms    350ms    351ms      -  small question 202ms, 99 in 100 414ms
+line, far, slow                         2400       0    271ms    356ms    364ms      1  small question 202ms, 99 in 100 293ms
+line, far, slow, and 1 MB               2400       0    390ms   1.846s   1.886s      1  1 MB in 2.5s; small question 202ms, 99 in 100 1.632s
+line, cut 10 times                      2400       0    140ms    268ms    277ms     11  small question 41ms, 99 in 100 158ms
+line, goes silent                       2400       0    638ms   3.341s   3.416s      2  silent for 3s, a new line after 3.1s; small question 41ms, 99 in 100 57ms
+line, 20 readers that stopped           2400       0    152ms    288ms    307ms      1  small question 41ms, 99 in 100 92ms
+line, 100 starts while it is cut        2400       0    143ms    268ms    285ms      3  100 asked for, 100 named, 100 in the record, asked again 20 times; small question 41ms, 99 in 100 62ms
+
+every event arrived once and in order
