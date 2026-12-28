@@ -29,6 +29,11 @@ const (
 // server hears how its sessions ended.
 const finishFor = 5 * time.Second
 
+// maxOnTheWay is how much of one answer may be on its way at once, so that a
+// large one does not hold up the rest on a slow line (bench/fleet-line, round
+// 3).
+const maxOnTheWay = 128 << 10
+
 // maxStreams is how many requests may be on a line at once. Each session that
 // is followed is one, all the time.
 const maxStreams = 2000
@@ -138,7 +143,7 @@ func (o *oneConn) Close() error {
 func ask(ctx context.Context, conn net.Conn) (*http.ClientConn, error) {
 	t := &http.Transport{
 		Protocols:   plainHTTP2(),
-		HTTP2:       &http.HTTP2Config{SendPingTimeout: askAfter, PingTimeout: giveUp},
+		HTTP2:       &http.HTTP2Config{SendPingTimeout: askAfter, PingTimeout: giveUp, MaxReceiveBufferPerStream: maxOnTheWay},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil },
 	}
 	return t.NewClientConn(ctx, "http", "worker:80")

@@ -41,6 +41,7 @@ func must(err error) {
 var (
 	sessions = flag.Int("sessions", 200, "sessions followed at once")
 	lasts    = flag.Duration("lasts", 5*time.Second, "how long the sessions of a round last")
+	buffer   = flag.Int("buffer", 0, "KB of one answer that may be on its way at once; 0 is Go's choice, 4 MB")
 	only     = flag.String("only", "", "run only the rounds whose name has this in it")
 	failed   bool
 )

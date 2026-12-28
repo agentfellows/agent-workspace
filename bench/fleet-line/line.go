@@ -49,7 +49,7 @@ func (f *fleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conn := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
 	t := &http.Transport{Protocols: plainHTTP2(),
-		HTTP2:       &http.HTTP2Config{SendPingTimeout: askAfter, PingTimeout: giveUp},
+		HTTP2:       &http.HTTP2Config{SendPingTimeout: askAfter, PingTimeout: giveUp, MaxReceiveBufferPerStream: *buffer << 10},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil }}
 	line, err := t.NewClientConn(r.Context(), "http", "worker:80")
 	if err != nil {
