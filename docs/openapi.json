@@ -1,0 +1,2065 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Agent Workspace",
+    "version": "1",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "description": "Runs AI coding agents in sandboxes under an owner's rules. How it works: docs/service-api.md. This file is made by `make api`."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:7171"
+    }
+  ],
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "paths": {
+    "/v1/manifests/validate": {
+      "post": {
+        "operationId": "validateManifest",
+        "summary": "Checks a manifest, and lists every problem at once.",
+        "x-called-by": "the owner and every application",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "operationId": "createSession",
+        "summary": "Starts a session, and answers at once, before it has run. A repeat with the same Idempotency-Key answers 200 with the session that the first one started.",
+        "x-called-by": "the owner and every application",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes the request safe to repeat: 1 to 255 printable ASCII characters",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session that an earlier request with this key started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listSessions",
+        "summary": "Lists sessions, newest first.",
+        "x-called-by": "the owner and every application",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "A session's current state.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "A page of a session's record. With follow it is a stream of server-sent events, each with an Event as its data, which ends after the session's last one.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Only events with a greater seq",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most events in a page",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "turn",
+            "in": "query",
+            "description": "Only this turn of a warm session, the first being 1",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "follow",
+            "in": "query",
+            "description": "Keep the answer open and send more as it comes, until the session is over",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/output": {
+      "get": {
+        "operationId": "getOutput",
+        "summary": "What the agent printed. It is the agent's own account, not evidence.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "turn",
+            "in": "query",
+            "description": "Only this turn of a warm session, the first being 1",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "follow",
+            "in": "query",
+            "description": "Keep the answer open and send more as it comes, until the session is over",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/recording": {
+      "get": {
+        "operationId": "getRecording",
+        "summary": "A shared session's terminal, as an asciicast v2 file.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/x-asciicast": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/turns": {
+      "post": {
+        "operationId": "createTurn",
+        "summary": "Gives an idle warm session its next turn.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes the request safe to repeat: 1 to 255 printable ASCII characters",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTurnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session that an earlier request with this key started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/end": {
+      "post": {
+        "operationId": "endSession",
+        "summary": "Ends an idle warm session.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "It was asked to. It takes a moment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/revoke": {
+      "post": {
+        "operationId": "revokeSession",
+        "summary": "Stops a session. It ends with outcome revoked.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "It was asked to. It takes a moment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/join-tokens": {
+      "post": {
+        "operationId": "createJoinToken",
+        "summary": "Makes a link that lets one person type in a shared session. It works once, within 15 minutes.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/observer-tokens": {
+      "post": {
+        "operationId": "createObserverToken",
+        "summary": "Makes a link to watch a shared session, which works for an hour.",
+        "x-called-by": "the owner and the session's application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces": {
+      "get": {
+        "operationId": "listWorkspaces",
+        "summary": "Lists the named workspaces.",
+        "x-called-by": "the owner and every application",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/upstreams": {
+      "get": {
+        "operationId": "listUpstreams",
+        "summary": "Lists the upstream profiles that a session may name.",
+        "x-called-by": "the owner and every application",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "operationId": "getUsage",
+        "summary": "Adds up what sessions used: an application's own, or with the owner's key everyone's.",
+        "x-called-by": "the owner and every application",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day, in UTC, such as 2026-12-01. Without it, the first of this month",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The day after the last",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "day, model, app, or a label as label:NAME",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/capacity": {
+      "get": {
+        "operationId": "getCapacity",
+        "summary": "How much room there is.",
+        "x-called-by": "the owner and every application",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setCapacity",
+        "summary": "Has the service take no new sessions, or take them again.",
+        "x-called-by": "the owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCapacityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps": {
+      "post": {
+        "operationId": "createApp",
+        "summary": "Adds an application, and answers with its first key.",
+        "x-called-by": "the owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAppRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewApp"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listApps",
+        "summary": "Lists the applications, by name.",
+        "x-called-by": "the owner",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{name}": {
+      "patch": {
+        "operationId": "changeApp",
+        "summary": "Changes what is set in the request.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAppRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeApp",
+        "summary": "Removes an application: its keys stop working, and its sessions end as revoked. Their record stays.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{name}/keys": {
+      "post": {
+        "operationId": "createAppKey",
+        "summary": "Gives an application a second key, to replace the first with.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewAppKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{name}/keys/{number}": {
+      "delete": {
+        "operationId": "dropAppKey",
+        "summary": "Has a key stop working.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fleet/join-codes": {
+      "post": {
+        "operationId": "createJoinCode",
+        "summary": "Makes a code with which one machine can join the fleet.",
+        "x-called-by": "the owner",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinCode"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fleet/workers": {
+      "get": {
+        "operationId": "listWorkers",
+        "summary": "Lists the fleet's machines.",
+        "x-called-by": "the owner",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fleet/workers/{name}": {
+      "put": {
+        "operationId": "setWorker",
+        "summary": "Has the server give a worker no new sessions, or give it some again.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeWorker",
+        "summary": "Takes a worker out of the fleet at once.",
+        "x-called-by": "the owner",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Whether the service is up. It needs no key.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "It is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "session": {
+      "post": {
+        "operationId": "receiveWebhook",
+        "summary": "What an application's own address is told, signed as https://www.standardwebhooks.com says.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "The message arrived. Any other answer has it sent again later"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The owner's key, or an application's"
+      }
+    },
+    "schemas": {
+      "CreateSessionRequest": {
+        "description": "CreateSessionRequest starts a headless session: the prompt goes in, the agent works alone under the manifest, and the session ends with an outcome.",
+        "type": "object",
+        "required": [
+          "manifest"
+        ],
+        "properties": {
+          "manifest": {
+            "description": "`manifest` is the session manifest, as YAML or JSON text.",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "`prompt` is the task. Required, except for a shared session, whose manifest has sharing.join and whose participant types instead.",
+            "type": "string"
+          },
+          "join_by": {
+            "description": "`join_by` is when a shared session ends if nobody has joined it, at most 7 days ahead. Without it, 24 hours from when it is ready (RFC 0005).",
+            "type": "string",
+            "format": "date-time"
+          },
+          "output_format": {
+            "description": "`output_format` is what the harness prints: text (default), json or stream-json.",
+            "type": "string"
+          },
+          "upstream": {
+            "description": "`upstream` names the service's upstream profile the session's model calls go to (RFC 0010); empty is the service's default.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "`labels` are your own names for the session, such as a run ID: at most 16, a key of up to 40 lowercase letters, digits, '_', '.' or '-', a value of up to 200 characters. They come back with the session, are in its record and on its telemetry (RFC 0007), and never reach the sandbox. Do not put a person's name or email in them.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "needs": {
+            "description": "`needs` are labels that the worker must have, such as region=eu. Only a fleet has workers to choose between (RFC 0035).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Session": {
+        "description": "Session is a session's current state, derived from its record.",
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "totals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "harness_exit_code": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "workspace": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "budget_exhausted": {
+            "type": "boolean"
+          },
+          "unenforced": {
+            "description": "`unenforced` lists manifest policies the sandbox could not enforce.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "turns": {
+            "description": "A warm session's turns (RFC 0032): how many have started, when it ends if no turn comes, when it can take no more, and why it ended when it ended while idle.",
+            "type": "integer"
+          },
+          "idle_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "life_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "join_by": {
+            "description": "`join_by` is when a shared session ends if nobody has joined it.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "labels": {
+            "description": "`labels` are those the session was created with.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "app": {
+            "description": "`app` is the application it belongs to, empty for the owner's own (RFC 0036).",
+            "type": "string"
+          }
+        }
+      },
+      "Totals": {
+        "description": "Totals is what a session has used so far.",
+        "type": "object",
+        "required": [
+          "requests",
+          "tokens",
+          "cost_usd"
+        ],
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "cost_usd": {
+            "type": "number"
+          }
+        }
+      },
+      "Event": {
+        "description": "Event is one entry in a session's record, as written by Agent Workspace's trusted components. The types and payloads are listed in docs/rfcs/0002-event-ledger.md.",
+        "type": "object",
+        "required": [
+          "seq",
+          "time",
+          "session_id",
+          "source",
+          "type"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "data": {}
+        }
+      },
+      "EventPage": {
+        "description": "EventPage is one page of a session's events.",
+        "type": "object",
+        "required": [
+          "events",
+          "next"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "next": {
+            "description": "`next` is the seq to pass as after for the next page. It equals the request's after when there were no new events.",
+            "type": "integer"
+          }
+        }
+      },
+      "SessionList": {
+        "description": "SessionList is the answer to listing sessions, newest first.",
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          }
+        }
+      },
+      "ShareToken": {
+        "description": "ShareToken opens a shared session's terminal in a browser (RFC 0005). It is good for one session and for no API call.",
+        "type": "object",
+        "required": [
+          "token",
+          "url",
+          "expires_at"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "url": {
+            "description": "`url` is the page to send a person to, or to give the <aw-terminal> element. It holds the token: treat it as the secret it is.",
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ValidateRequest": {
+        "description": "ValidateRequest asks whether a manifest is valid.",
+        "type": "object",
+        "required": [
+          "manifest"
+        ],
+        "properties": {
+          "manifest": {
+            "type": "string"
+          }
+        }
+      },
+      "ValidateResult": {
+        "description": "ValidateResult lists every problem with a manifest at once.",
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Workspace": {
+        "description": "Workspace is a named workspace that outlives sessions.",
+        "type": "object",
+        "required": [
+          "name",
+          "in_use",
+          "sessions",
+          "created_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "in_use": {
+            "type": "boolean"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "last_session": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "app": {
+            "description": "`app` is the application it belongs to, empty for the owner's own (RFC 0036). Two applications may each have one with the same name.",
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceList": {
+        "description": "WorkspaceList is the answer to listing workspaces.",
+        "type": "object",
+        "required": [
+          "workspaces"
+        ],
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Workspace"
+            }
+          }
+        }
+      },
+      "ErrorBody": {
+        "description": "ErrorBody is the shape of every error response.",
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "CreateTurnRequest": {
+        "description": "CreateTurnRequest is the body of POST /v1/sessions/{id}/turns: a warm session's next turn (RFC 0032). Its manifest may differ from the session's only in name, duration, budget, inputs, skills and each tool service's token; the session's output format and upstream apply.",
+        "type": "object",
+        "required": [
+          "manifest",
+          "prompt"
+        ],
+        "properties": {
+          "manifest": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        }
+      },
+      "Capacity": {
+        "description": "Capacity is how much room the service has (RFC 0035).",
+        "type": "object",
+        "required": [
+          "slots",
+          "used",
+          "free",
+          "draining"
+        ],
+        "properties": {
+          "slots": {
+            "description": "`slots` is how many sessions it has at once; 0 is no limit, and `free` then says nothing.",
+            "type": "integer"
+          },
+          "used": {
+            "description": "`used` counts every session that is not over, idle and waiting ones too.",
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "draining": {
+            "description": "`draining` is true while it takes no new sessions.",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "`waiting` is how many sessions a fleet has accepted and has no room for yet. Start more machines when it stays above 0.",
+            "type": "integer"
+          }
+        }
+      },
+      "SetCapacityRequest": {
+        "description": "SetCapacityRequest is the body of PUT /v1/capacity.",
+        "type": "object",
+        "required": [
+          "draining"
+        ],
+        "properties": {
+          "draining": {
+            "type": "boolean"
+          }
+        }
+      },
+      "App": {
+        "description": "App is an application that uses the service with keys of its own (RFC 0036).",
+        "type": "object",
+        "required": [
+          "name",
+          "sessions",
+          "cap_usd",
+          "keys",
+          "created_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sessions": {
+            "description": "`sessions` is how many it may have at once, those that wait included; 0 is no limit.",
+            "type": "integer"
+          },
+          "cap_usd": {
+            "description": "`cap_usd` is the most its sessions may cost in a calendar month, in UTC; 0 is no cap. With one, each session and turn needs budget.cost_usd.",
+            "type": "number"
+          },
+          "upstreams": {
+            "description": "`upstreams` are the upstream profiles its sessions may name. Empty is the service's default one only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhook": {
+            "description": "`webhook` is the address that is told when its sessions start, are idle and end, with a WebhookMessage.",
+            "type": "string"
+          },
+          "webhook_secret": {
+            "description": "`webhook_secret` signs the messages. It is only in the answer to the request that set the address.",
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppKey"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AppKey": {
+        "description": "AppKey is one of an application's keys, without the key itself: the service does not have it.",
+        "type": "object",
+        "required": [
+          "number",
+          "created_at"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NewApp": {
+        "description": "NewApp is an application as it was made, with its first key. The key is not shown again.",
+        "type": "object",
+        "required": [
+          "name",
+          "sessions",
+          "cap_usd",
+          "keys",
+          "created_at",
+          "key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sessions": {
+            "description": "`sessions` is how many it may have at once, those that wait included; 0 is no limit.",
+            "type": "integer"
+          },
+          "cap_usd": {
+            "description": "`cap_usd` is the most its sessions may cost in a calendar month, in UTC; 0 is no cap. With one, each session and turn needs budget.cost_usd.",
+            "type": "number"
+          },
+          "upstreams": {
+            "description": "`upstreams` are the upstream profiles its sessions may name. Empty is the service's default one only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhook": {
+            "description": "`webhook` is the address that is told when its sessions start, are idle and end, with a WebhookMessage.",
+            "type": "string"
+          },
+          "webhook_secret": {
+            "description": "`webhook_secret` signs the messages. It is only in the answer to the request that set the address.",
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppKey"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "NewAppKey": {
+        "description": "NewAppKey is a further key of an application. It is not shown again.",
+        "type": "object",
+        "required": [
+          "number",
+          "created_at",
+          "key"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "AppList": {
+        "description": "AppList is the answer to GET /v1/apps.",
+        "type": "object",
+        "required": [
+          "apps"
+        ],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/App"
+            }
+          }
+        }
+      },
+      "CreateAppRequest": {
+        "description": "CreateAppRequest is the body of POST /v1/apps.",
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "description": "`name` is up to 63 lowercase letters, digits and dashes. It cannot be changed, or used again after the application was removed.",
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "cap_usd": {
+            "type": "number"
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhook": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeAppRequest": {
+        "description": "ChangeAppRequest is the body of PATCH /v1/apps/{name}. What is left out stays as it is.",
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": "integer"
+          },
+          "cap_usd": {
+            "type": "number"
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhook": {
+            "description": "`webhook` makes a new secret each time it is set, also to the address it has. \"\" is none, and what waits to be sent is dropped.",
+            "type": "string"
+          }
+        }
+      },
+      "Usage": {
+        "description": "Usage is what the sessions of one group used.",
+        "type": "object",
+        "required": [
+          "requests",
+          "tokens",
+          "cost_usd",
+          "group",
+          "sessions"
+        ],
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "cost_usd": {
+            "type": "number"
+          },
+          "group": {
+            "description": "`group` is the day, model, application or label's value. It is empty for a session without the label, for the owner's own sessions, and for model calls that a crash cut short: what those cost is a guess, of no model.",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "`sessions` is how many used something.",
+            "type": "integer"
+          }
+        }
+      },
+      "UsageReport": {
+        "description": "UsageReport is the answer to GET /v1/usage.",
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "groups",
+          "total"
+        ],
+        "properties": {
+          "from": {
+            "description": "the first day, in UTC",
+            "type": "string"
+          },
+          "to": {
+            "description": "the day after the last",
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            }
+          },
+          "total": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        }
+      },
+      "JoinCode": {
+        "description": "JoinCode lets one machine join a fleet, once (RFC 0035).",
+        "type": "object",
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Worker": {
+        "description": "Worker is a machine of a fleet.",
+        "type": "object",
+        "required": [
+          "name",
+          "online",
+          "draining",
+          "joined_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "description": "`online` is whether it is connected now.",
+            "type": "boolean"
+          },
+          "draining": {
+            "description": "`draining` is true while the server gives it no new sessions.",
+            "type": "boolean"
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connected_at": {
+            "description": "when it last connected",
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "description": "`status` is what it last said about itself. It is not there when it has never connected.",
+            "$ref": "#/components/schemas/WorkerStatus"
+          }
+        }
+      },
+      "WorkerStatus": {
+        "description": "WorkerStatus is what a worker says about itself.",
+        "type": "object",
+        "required": [
+          "slots",
+          "used",
+          "free",
+          "draining",
+          "version",
+          "sandbox",
+          "os",
+          "arch"
+        ],
+        "properties": {
+          "slots": {
+            "description": "`slots` is how many sessions it has at once; 0 is no limit, and `free` then says nothing.",
+            "type": "integer"
+          },
+          "used": {
+            "description": "`used` counts every session that is not over, idle and waiting ones too.",
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "draining": {
+            "description": "`draining` is true while it takes no new sessions.",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "`waiting` is how many sessions a fleet has accepted and has no room for yet. Start more machines when it stays above 0.",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sandbox": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WorkerList": {
+        "description": "WorkerList is the answer to GET /v1/fleet/workers.",
+        "type": "object",
+        "required": [
+          "workers"
+        ],
+        "properties": {
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Worker"
+            }
+          }
+        }
+      },
+      "SetWorkerRequest": {
+        "description": "SetWorkerRequest is the body of PUT /v1/fleet/workers/{name}.",
+        "type": "object",
+        "required": [
+          "draining"
+        ],
+        "properties": {
+          "draining": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Upstream": {
+        "description": "Upstream is one of the service's upstream profiles, as GET /v1/upstreams lists them: never its credential (RFC 0010).",
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "ready"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ready": {
+            "description": "`ready` is false when the profile names a key the service does not have.",
+            "type": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpstreamList": {
+        "description": "UpstreamList is the answer of GET /v1/upstreams.",
+        "type": "object",
+        "required": [
+          "upstreams"
+        ],
+        "properties": {
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Upstream"
+            }
+          }
+        }
+      },
+      "WebhookMessage": {
+        "description": "WebhookMessage is a webhook's body.",
+        "type": "object",
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "when it happened",
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "description": "`data` is the session as it was then. Messages may arrive out of order.",
+            "$ref": "#/components/schemas/Session"
+          }
+        }
+      }
+    }
+  }
+}

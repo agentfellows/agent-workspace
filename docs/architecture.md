@@ -93,6 +93,7 @@ Pages with pictures for each part:
 | `internal/fleet` | The fleet's server ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)); and a worker's connection to it: joining, the line, where each session runs, the record in Postgres | record, ledger, manifest, `sdk/go` | how sessions are run or isolated |
 | `internal/apihttp` | Reading and answering API requests, and who may make which | `sdk/go` types, `internal/apps` | what is asked |
 | `internal/apps` | The applications that share a service, and their keys | `sdk/go` types | how they are stored |
+| `internal/apigen` | Write `docs/openapi.json` and the TypeScript and Python types from the Go ones (`make api`) | `sdk/go` source, `internal/apihttp` | how the service works |
 | `internal/record` | Answer the API's questions about a session from its record | ledger, replay, `sdk/go` types | where the record is kept |
 | `internal/replay` | Derive a session's state from events | ledger (+ payload types) | how events were produced |
 | `internal/telemetry` | Send events to an OpenTelemetry collector, as spans | ledger (+ payload types) | how events were produced |
@@ -175,5 +176,5 @@ from it; nothing keeps a second copy of state.
 | Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |
 | Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
-| Applications | Several on one service, each with its own keys, sessions, spending cap, usage and webhooks | More SDKs (M3, [RFC 0036](rfcs/0036-several-applications.md)) |
+| Applications | Several on one service, each with its own keys, sessions, spending cap, usage and webhooks; SDKs for Go, Rust, TypeScript and Python | A sample application (M3, [RFC 0036](rfcs/0036-several-applications.md)) |
 | Money | Session budgets only | Per-tenant usage metering and spend caps (M3, RFC 0004) |

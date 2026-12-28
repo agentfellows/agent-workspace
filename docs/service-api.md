@@ -14,7 +14,7 @@ harness.
    YOUR APPLICATION                          THE MACHINE RUNNING aw serve
    ────────────────                          ────────────────────────────
 
-   Go or Rust SDK   or  any HTTP client      ┌──────────── aw serve  127.0.0.1:7171 ─────────────┐
+   an SDK           or  any HTTP client      ┌──────────── aw serve  127.0.0.1:7171 ─────────────┐
                                              │                                                   │
    Authorization: Bearer <API key>  ───────► │  checks the key                                   │
                                              │                                                   │
@@ -86,6 +86,51 @@ let out = c.output(&s.id).await?;                  // what the agent printed
 ```
 
 Its tests (`cargo test` in `sdk/rust`) build `aw` and run them against a real `aw serve --sandbox none`.
+
+### With the TypeScript SDK
+
+`sdk/typescript` is for servers: Node.js 22 or later, Deno and Bun. It needs no other package. Keep the key out of the browser.
+
+```ts
+import { Client } from "@agentfellows/agent-workspace";
+
+const client = new Client("http://127.0.0.1:7171", apiKey);
+const { id } = await client.createSession({ manifest, prompt: "Summarise the open issues" });
+
+for await (const event of client.follow(id)) {     // every event as it is written
+  console.log(event.seq, event.type);
+}
+
+const session = await client.wait(id);             // outcome, exit code, totals
+const out = await client.output(id);               // what the agent printed
+```
+
+Answers have the API's own names, such as `session.created_at`. An error is an `APIError` with a `code`. To stop waiting, pass a `signal`: `client.wait(id, { signal: AbortSignal.timeout(60_000) })`.
+
+### With the Python SDK
+
+`sdk/python` runs on Python 3.11 or later, and needs no other package.
+
+```python
+from agent_workspace import Client
+
+client = Client("http://127.0.0.1:7171", api_key)
+session = client.create_session({"manifest": manifest, "prompt": "Summarise the open issues"})
+
+for event in client.follow(session["id"]):         # every event as it is written
+    print(event["seq"], event["type"])
+
+session = client.wait(session["id"])               # outcome, exit code, totals
+out = client.output(session["id"])                 # what the agent printed
+```
+
+Answers are dicts, with types for your editor. An error is an `APIError` with a `code`. With asyncio, use `await asyncio.to_thread(client.wait, id)`.
+
+### In other languages
+
+[`docs/openapi.json`](openapi.json) describes the whole API as OpenAPI 3.1. Most languages have a tool that makes a client from it. Tests compare it with what `aw serve` and the fleet's server answer, so it does not fall behind.
+
+The TypeScript and Python SDKs are not on npm or PyPI yet. Install them from a copy of this repository: `npm install && npm run build` in `sdk/typescript`, and `pip install ./sdk/python`.
 
 ### Serving over TLS
 
@@ -259,7 +304,7 @@ A session whose manifest has `sharing: {join: true}` takes no prompt: a person j
 | `GET /v1/sessions/{id}/recording` | The terminal as an asciicast v2 file, or `404` if there is none |
 | A token for a session that is not shared, or has ended | `409 conflict` |
 
-The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, and `create_join_token`, `create_observer_token` and `recording` in Rust.
+The SDKs have `CreateJoinToken`, `CreateObserverToken` and `Recording` in Go, and the same in the others: `createJoinToken` in TypeScript, `create_join_token` in Rust and Python.
 
 ## 6. What is refused before anything runs
 
@@ -295,7 +340,7 @@ PUT /v1/capacity  {"draining": true}   no new sessions; those there are go on
 - Without `--slots` there is no limit, `slots` is 0 and `free` says nothing.
 - **Before you turn a machine off,** set `draining` and wait until `used` is 0. It is forgotten when the service restarts.
 - **A fleet's server** answers for all its machines, and adds `waiting`: the sessions it has accepted and has no room for yet, whose status is `queued`. Start more machines when it stays above 0. A machine that is offline adds no `slots`, but its sessions count in `used` until they are given up, so go by `free` and `waiting`. A session can ask for a kind of machine with `needs`, such as `{"region": "eu"}`.
-- The SDKs have `Capacity` and `SetDraining` in Go, and `capacity` and `set_draining` in Rust.
+- The SDKs have `Capacity` and `SetDraining` in Go, and the same in the others.
 
 ## 7. What to trust
 
@@ -338,7 +383,7 @@ aw app remove training-site                          # its keys stop working, an
 - **Only a hash of a key is stored.** If it is lost, make a new one.
 - **A name cannot be used again,** also after the application was removed: its sessions stay in the record under that name.
 - The commands call the `aw serve` on this machine. For a fleet, set `AW_FLEET` to its server's address.
-- They use `/v1/apps`, which the Go SDK has too: `CreateApp`, `Apps`, `ChangeApp`, `RemoveApp`, `NewAppKey` and `DropAppKey`.
+- They use `/v1/apps`, which the Go, TypeScript and Python SDKs have too: `CreateApp`, `Apps`, `ChangeApp`, `RemoveApp`, `NewAppKey` and `DropAppKey` in Go.
 
 ### The spending cap
 
@@ -368,7 +413,7 @@ GET /v1/usage?group_by=label:customer                         one row for each v
  "total": {"group": "", "sessions": 5, "requests": 6, "tokens": 9000, "cost_usd": 0.021}}
 ```
 
-`group_by` is `day`, `model`, `app` or `label:NAME`. An application gets its own, and the owner everyone's. It agrees with the sessions' records. The Go SDK has it as `Usage`.
+`group_by` is `day`, `model`, `app` or `label:NAME`. An application gets its own, and the owner everyone's. It agrees with the sessions' records. The SDKs have it as `Usage` or `usage`.
 
 ### Webhooks
 
@@ -392,7 +437,19 @@ aw app set training-site --webhook ""                                 # no more 
 
 `data` is the session as `GET /v1/sessions/{id}` gave it at that moment. It never holds the prompt, or what the agent wrote.
 
-**Check each message before you trust it.** Anyone can send a request to your address, but only the service can sign with the secret. In Go:
+**Check each message before you trust it.** Anyone can send a request to your address, but only the service can sign with the secret. Each SDK has a function for it. Give it the body as it arrived, before anything parses it:
+
+```ts
+const msg = await readWebhook(secret, request.headers, body);      // TypeScript: throws a WebhookError
+```
+
+```python
+msg = read_webhook(secret, request.headers, body)                  # Python: raises a WebhookError
+```
+
+```rust
+let msg = read_webhook(&secret, &headers, &body)?;                 // Rust: Error::Webhook
+```
 
 ```go
 body, err := io.ReadAll(r.Body)
@@ -408,7 +465,7 @@ In other languages, use a [Standard Webhooks](https://www.standardwebhooks.com/)
 
 - **Answer with a 2xx status within 20 seconds.** Do slow work afterwards.
 - **Anything else is tried again** after 5 seconds, 5 minutes, 30 minutes, and then hours apart, for about three days. Then it is dropped, with a line in the service's log. The session is still there to read.
-- **A message can arrive twice.** Its ID (`msg.ID`, the header `webhook-id`) is then the same, so keep the IDs you have dealt with.
+- **A message can arrive twice.** Its ID (`msg.id`, the header `webhook-id`) is then the same, so keep the IDs you have dealt with.
 - **Messages can arrive out of order.** `session.ended` is final, whatever comes after it.
 - **Setting the address again makes a new secret,** and the old one stops working at once. Messages you refuse in between are sent again.
 - **The address must be `https`,** unless it is on the service's own machine. A redirect is not followed.

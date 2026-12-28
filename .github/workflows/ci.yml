@@ -150,6 +150,41 @@ jobs:
       - run: make embed
       - run: git diff --exit-code internal/relay/web
 
+  # The TypeScript and Python SDKs, against a real `aw serve`. That their types
+  # match the Go ones is one of the Go tests.
+  typescript-sdk:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  python-sdk:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11" # the oldest it runs on
+      - run: pip install --quiet mypy==1.18.2
+      - run: mypy agent_workspace
+      - run: python -m unittest
+
   vulnerabilities:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:

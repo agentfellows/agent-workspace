@@ -1,0 +1,21 @@
+{
+  "name": "@agentfellows/agent-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client for Agent Workspace's service API, for servers in TypeScript and JavaScript",
+  "license": "Apache-2.0",
+  "repository": "github:agentfellows/agent-workspace",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -49,7 +49,7 @@ type CreateSessionRequest struct {
 	// manifest has sharing.join and whose participant types instead.
 	Prompt string `json:"prompt,omitempty"`
 	// JoinBy is when a shared session ends if nobody has joined it, at most
-	// 7 days ahead. Nil is 24 hours from when it is ready (RFC 0005).
+	// 7 days ahead. Without it, 24 hours from when it is ready (RFC 0005).
 	JoinBy *time.Time `json:"join_by,omitempty"`
 	// OutputFormat is what the harness prints: text (default), json or stream-json.
 	OutputFormat string `json:"output_format,omitempty"`
@@ -286,7 +286,7 @@ type App struct {
 	// service's default one only.
 	Upstreams []string `json:"upstreams,omitempty"`
 	// Webhook is the address that is told when its sessions start, are idle and
-	// end. See ReadWebhook.
+	// end, with a WebhookMessage.
 	Webhook string `json:"webhook,omitempty"`
 	// WebhookSecret signs the messages. It is only in the answer to the request
 	// that set the address.
@@ -331,8 +331,8 @@ type CreateAppRequest struct {
 	Webhook   string   `json:"webhook,omitempty"`
 }
 
-// ChangeAppRequest is the body of PATCH /v1/apps/{name}. What is nil stays as
-// it is.
+// ChangeAppRequest is the body of PATCH /v1/apps/{name}. What is left out
+// stays as it is.
 type ChangeAppRequest struct {
 	Sessions  *int      `json:"sessions,omitempty"`
 	CapUSD    *float64  `json:"cap_usd,omitempty"`
@@ -385,7 +385,7 @@ type Worker struct {
 	Draining    bool       `json:"draining"`
 	JoinedAt    time.Time  `json:"joined_at"`
 	ConnectedAt *time.Time `json:"connected_at,omitempty"` // when it last connected
-	// Status is what it last said about itself, nil when it has never
+	// Status is what it last said about itself. It is not there when it has never
 	// connected.
 	Status *WorkerStatus `json:"status,omitempty"`
 }

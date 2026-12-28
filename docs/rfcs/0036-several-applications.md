@@ -210,6 +210,15 @@ Made by the maintainer on 2026-12-28:
 - **When a fleet gives a session up,** the server says that it ended. If its worker comes back later, the application is not told a second time.
 - **Setting the address makes a new secret,** also when the address is the same. Messages that wait are signed with the new one. There is no time in which both secrets work: a message refused in between is tried again.
 - **The log never shows the address's path,** which may hold a secret.
-- `ReadWebhook` in the Go SDK checks a message. The other SDKs get theirs in step 4.
 
-Not built yet: steps 4 and 5.
+**Step 4, the OpenAPI file and the SDKs, is built.** What was settled:
+
+- **The Go types are the one place where the API's data is written down.** `make api` makes `docs/openapi.json` and the types of the TypeScript and Python SDKs from them, comments included. A test fails when one of the files is behind.
+- **The calls of each SDK are written by hand.** They are short, and read better than made ones.
+- **Neither new SDK needs another package.** TypeScript uses `fetch` and Web Crypto, and Python its standard library.
+- **Their tests run against a real `aw serve`,** as the Rust SDK's do. `internal/testservice` starts it.
+- **`readWebhook` in all four SDKs** checks a message, each tested with the example of the specification.
+- **Not on npm or PyPI yet.** That waits for a first release.
+- The Rust SDK has what an application needs, and not the owner's calls about applications.
+
+Not built yet: step 5.

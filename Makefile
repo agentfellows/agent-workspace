@@ -1,4 +1,4 @@
-.PHONY: build test vet image edge-image aw-image aw-tool aw-shim embed image-apple prices clean
+.PHONY: api build test vet image edge-image aw-image aw-tool aw-shim embed image-apple prices clean
 
 build:
 	go build -o bin/aw ./cmd/aw
@@ -35,6 +35,11 @@ aw-tool:
 # aw-shim too: it holds a shared session's terminal (RFC 0005).
 aw-shim:
 	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version --format '{{.Server.Arch}}') go build -trimpath -ldflags='-s -w' -o images/shared/aw-shim ./cmd/aw-shim
+
+# What is the same in every language: docs/openapi.json, and the types of the
+# TypeScript and Python SDKs. They come from sdk/go/types.go.
+api:
+	go run ./internal/apigen
 
 # The page of a shared session, compiled from TypeScript into the files aw
 # serves. The result is committed, so building aw needs no Node.
