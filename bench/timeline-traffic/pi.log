@@ -1,0 +1,12 @@
+request 1: 1 messages, tools [read bash edit write]
+  user {"type":"text","text":"Please make a file","cache_control":{"type":"ephemeral"}}
+request 2: 3 messages, tools [read bash edit write]
+  user {"type":"text","text":"Please make a file"}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","path":"/workspace/made.go"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Successfully wrote 13 bytes to /workspace/made.go","is_error":false,"cache_control":{"type":"ephemeral"}}
+request 3: 5 messages, tools [read bash edit write]
+  user {"type":"text","text":"Please make a file"}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","path":"/workspace/made.go"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Successfully wrote 13 bytes to /workspace/made.go","is_error":false}
+  assistant {"type":"tool_use","id":"toolu_step1","name":"bash","input":{"command":"ls /workspace; echo no-such-test; exit 3","description":"run the tests"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step1","content":"made.go\nno-such-test\n\n\nCommand exited with code 3","is_error":true,"cache_control":{"type":"ephemeral"}}

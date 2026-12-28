@@ -1,0 +1,15 @@
+request 1: 1 messages, tools [analyze apps__create_app apps__delete_app apps__iterate_app apps__list_apps delegate edit extensionmanager__list_resources extensionmanager__manage_extensions extensionmanager__read_resource extensionmanager__search_available_extensions load load_skill read_image shell tree write]
+  user {"type":"text","text":"Please make a file"}
+  user {"type":"text","text":"<turn-context>\n<current-time>2026-12-28 01:46:00 +00:00</current-time>\n<working-directory>/workspace</working-directory>\n</turn-context>","cache_control":{"type":"ephemeral"}}
+request 2: 3 messages, tools [analyze apps__create_app apps__delete_app apps__iterate_app apps__list_apps delegate edit extensionmanager__list_resources extensionmanager__manage_extensions extensionmanager__read_resource extensionmanager__search_available_extensions load load_skill read_image shell tree write]
+  user {"type":"text","text":"Please make a file"}
+  user {"type":"text","text":"<turn-context>\n<current-time>2026-12-28 01:46:00 +00:00</current-time>\n<working-directory>/workspace</working-directory>\n</turn-context>","cache_control":{"type":"ephemeral"}}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","path":"/workspace/made.go"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Created /workspace/made.go (1 lines)","cache_control":{"type":"ephemeral"}}
+request 3: 5 messages, tools [analyze apps__create_app apps__delete_app apps__iterate_app apps__list_apps delegate edit extensionmanager__list_resources extensionmanager__manage_extensions extensionmanager__read_resource extensionmanager__search_available_extensions load load_skill read_image shell tree write]
+  user {"type":"text","text":"Please make a file"}
+  user {"type":"text","text":"<turn-context>\n<current-time>2026-12-28 01:46:00 +00:00</current-time>\n<working-directory>/workspace</working-directory>\n</turn-context>"}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","path":"/workspace/made.go"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Created /workspace/made.go (1 lines)","cache_control":{"type":"ephemeral"}}
+  assistant {"type":"tool_use","id":"toolu_step1","name":"shell","input":{"command":"ls /workspace; echo no-such-test; exit 3","description":"run the tests"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step1","content":"made.go\nno-such-test\n\nCommand exited with code 3","cache_control":{"type":"ephemeral"}}

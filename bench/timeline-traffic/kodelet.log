@@ -1,0 +1,12 @@
+request 1: 1 messages, tools [apply_patch bash view_image web_fetch reload_resources]
+  user {"text":"Please make a file","cache_control":{"type":"ephemeral"},"type":"text"}
+request 2: 3 messages, tools [apply_patch bash view_image web_fetch reload_resources]
+  user {"text":"Please make a file","type":"text"}
+  assistant {"id":"toolu_step0","input":{"input":"*** Begin Patch\n*** Add File: made.go\n+package main\n*** End Patch"},"name":"apply_patch","type":"tool_use"}
+  user {"tool_use_id":"toolu_step0","is_error":false,"cache_control":{"type":"ephemeral"},"content":[{"text":"\u003cresult\u003e\nSuccess. Updated files (+1 -0):\nWrite /workspace/made.go (+1 -0)\n    │  @@ -0,0 +1 @@\n  1 │ +package main\n\u003c/result\u003e\n","type":"text"}],"type":"tool_result"}
+request 3: 5 messages, tools [apply_patch bash view_image web_fetch reload_resources]
+  user {"text":"Please make a file","type":"text"}
+  assistant {"id":"toolu_step0","input":{"input":"*** Begin Patch\n*** Add File: made.go\n+package main\n*** End Patch"},"name":"apply_patch","type":"tool_use"}
+  user {"tool_use_id":"toolu_step0","is_error":false,"content":[{"text":"\u003cresult\u003e\nSuccess. Updated files (+1 -0):\nWrite /workspace/made.go (+1 -0)\n    │  @@ -0,0 +1 @@\n  1 │ +package main\n\u003c/result\u003e\n","type":"text"}],"type":"tool_result"}
+  assistant {"id":"toolu_step1","input":{"command":"ls /workspace; echo no-such-test; exit 3","description":"run the tests","timeout":30},"name":"bash","type":"tool_use"}
+  user {"tool_use_id":"toolu_step1","is_error":true,"cache_control":{"type":"ephemeral"},"content":[{"text":"\u003cerror\u003e\nCommand exited with status 3\n\u003c/error\u003e\n\u003cresult\u003e\nmade.go\nno-such-test\n\n\u003c/result\u003e\n","type":"text"}],"type":"tool_result"}

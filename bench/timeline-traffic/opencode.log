@@ -1,0 +1,15 @@
+request 1: 1 messages, tools []
+  user {"type":"text","text":"Generate a title for this conversation:\n","cache_control":{"type":"ephemeral"}}
+  user {"type":"text","text":"Please make a file","cache_control":{"type":"ephemeral"}}
+request 2: 1 messages, tools [bash edit glob grep read skill task todowrite webfetch write]
+  user {"type":"text","text":"Please make a file","cache_control":{"type":"ephemeral"}}
+request 3: 3 messages, tools [bash edit glob grep read skill task todowrite webfetch write]
+  user {"type":"text","text":"Please make a file"}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","filePath":"/workspace/made.go"},"cache_control":{"type":"ephemeral"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Wrote file successfully.","cache_control":{"type":"ephemeral"}}
+request 4: 5 messages, tools [bash edit glob grep read skill task todowrite webfetch write]
+  user {"type":"text","text":"Please make a file"}
+  assistant {"type":"tool_use","id":"toolu_step0","name":"write","input":{"content":"package main\n","filePath":"/workspace/made.go"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step0","content":"Wrote file successfully."}
+  assistant {"type":"tool_use","id":"toolu_step1","name":"bash","input":{"command":"ls /workspace; echo no-such-test; exit 3","description":"run the tests"},"cache_control":{"type":"ephemeral"}}
+  user {"type":"tool_result","tool_use_id":"toolu_step1","content":"made.go\nno-such-test\n","cache_control":{"type":"ephemeral"}}
