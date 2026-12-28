@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 // Limits on what Unpack takes.
@@ -104,6 +105,8 @@ func packOne(tw *tar.Writer, root *os.Root, name string) (fs.FileMode, error) {
 	}
 	// Who owns it is the other side's business.
 	h.Name, h.Uid, h.Gid, h.Uname, h.Gname = name, 0, 0, "", ""
+	// The form that keeps when it was changed to the nanosecond.
+	h.Format, h.AccessTime, h.ChangeTime = tar.FormatPAX, time.Time{}, time.Time{}
 	if err := tw.WriteHeader(h); err != nil || f == nil {
 		return info.Mode(), err
 	}
@@ -185,7 +188,10 @@ func Unpack(r io.Reader, dir string, o Options) error {
 		case tar.TypeSymlink:
 			err = root.Symlink(h.Linkname, name)
 		case tar.TypeReg:
-			err = writeFile(root, name, tr, mode)
+			if err = writeFile(root, name, tr, mode); err == nil {
+				// Kept, since make and Git go by it.
+				err = root.Chtimes(name, h.ModTime, h.ModTime)
+			}
 		default:
 			return fmt.Errorf("the archive holds %q, which is not a file, a folder or a link", h.Name)
 		}
