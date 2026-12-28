@@ -1,4 +1,4 @@
-.PHONY: build test vet image edge-image aw-tool aw-shim embed image-apple prices clean
+.PHONY: build test vet image edge-image aw-image aw-tool aw-shim embed image-apple prices clean
 
 build:
 	go build -o bin/aw ./cmd/aw
@@ -22,6 +22,11 @@ image: edge-image aw-tool aw-shim
 edge-image:
 	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version --format '{{.Server.Arch}}') go build -o images/edge/aw ./cmd/aw
 	docker build -t agent-workspace/edge:latest images/edge
+
+# aw in an image of its own, for a fleet on Kubernetes (docs/fleet.md).
+aw-image:
+	CGO_ENABLED=0 GOOS=linux GOARCH=$$(docker version --format '{{.Server.Arch}}') go build -trimpath -ldflags='-s -w' -o images/aw/aw ./cmd/aw
+	docker build -t agent-workspace/aw:latest images/aw
 
 # aw-tool goes into every sandbox image, built for the Docker server's platform.
 aw-tool:
