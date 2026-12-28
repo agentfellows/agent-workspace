@@ -21,6 +21,14 @@ permissions:
 jobs:
   go:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # For the fleet's store (RFC 0035).
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432"]
+        options: --health-cmd pg_isready --health-interval 1s --health-retries 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -31,6 +39,8 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test
+        env:
+          AW_TEST_POSTGRES: postgres://postgres:test@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
         run: go test ./...
 
   # goose at each level, with a stand-in model that records the tools it is
