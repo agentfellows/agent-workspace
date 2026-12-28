@@ -93,6 +93,13 @@ func TestAFolderComesBackTheSame(t *testing.T) {
 	if got, want := listing(t, to), listing(t, from); got != want {
 		t.Errorf("got\n%swant\n%s", got, want)
 	}
+	for _, name := range []string{"plain", ".git/objects/ab"} {
+		a, _ := os.Stat(filepath.Join(from, name))
+		b, err := os.Stat(filepath.Join(to, name))
+		if err != nil || !a.ModTime().Equal(b.ModTime()) {
+			t.Errorf("%s was changed at %v, and its copy at %v (%v)", name, a.ModTime(), b.ModTime(), err)
+		}
+	}
 }
 
 func TestPipesStayBehind(t *testing.T) {
