@@ -1,0 +1,35 @@
+== -buffer 0 -only 'slow, and 1 MB'
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+line, far, slow, and 1 MB               2400       0    393ms   1.841s   1.885s      1  1 MB in 2.5s; small question 203ms, 99 in 100 1.632s
+
+every event arrived once and in order
+== -buffer 64 -only 'slow, and 1 MB'
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+line, far, slow, and 1 MB               2400       0    271ms    376ms    412ms      1  1 MB in 4.1s; small question 203ms, 99 in 100 296ms
+
+every event arrived once and in order
+== -buffer 128 -only 'slow, and 1 MB'
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+line, far, slow, and 1 MB               2400       0    324ms    511ms    525ms      1  1 MB in 3.2s; small question 202ms, 99 in 100 426ms
+
+every event arrived once and in order
+== -buffer 256 -only 'slow, and 1 MB'
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+line, far, slow, and 1 MB               2400       0    413ms    847ms    863ms      1  1 MB in 3.1s; small question 202ms, 99 in 100 746ms
+
+every event arrived once and in order
+== -buffer 512 -only 'slow, and 1 MB'
+200 sessions, an event every 500ms each, for 5s a round; go1.27.5, 15 processors
+
+round                                 events   wrong   middle 99 in 100  slowest  lines  
+line, far, slow, and 1 MB               2400       0    419ms    1.45s   1.493s      1  1 MB in 2.7s; small question 203ms, 99 in 100 1.388s
+
+every event arrived once and in order

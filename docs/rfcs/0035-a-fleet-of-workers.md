@@ -196,7 +196,7 @@ Several servers sharing the load, moving a running session to another worker, an
 
 ## Implementation status
 
-Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`](../../bench/fleet-line/README.md)). 200 sessions over one connection were as quick as with the server calling the worker, on a near network. No event was lost, repeated or out of order through ten cuts, and a line gone silent was replaced in 4 seconds. A large answer on a slow line delayed the others by about 2 seconds, so what an agent printed is to be sent in pieces.
+Step 1, the trial of the line, is done, and the line holds ([`bench/fleet-line`](../../bench/fleet-line/README.md)). 200 sessions over one connection were as quick as with the server calling the worker, on a near network. No event was lost, repeated or out of order through ten cuts, and a line gone silent was replaced in 4 seconds. A large answer on a slow line delayed the others by about 2 seconds. Now at most 128 KB of one answer is on its way at once, and it delays them by half a second.
 
 Step 2, a better worker, is built: `aw serve --slots`, `GET` and `PUT /v1/capacity`, and refusals with `full` and `draining` ([the service API](../service-api.md#how-much-room-there-is)).
 

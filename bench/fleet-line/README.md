@@ -11,6 +11,20 @@ go run ./bench/fleet-line -only silent       # one round
 
 Each of 200 sessions writes an event every half second, and the server follows them all. The times say how old an event is when it arrives. `aw serve` looks for new events every quarter of a second, which is most of it.
 
+## Round 3, 2026-12-28 ([`round-3.log`](round-3.log))
+
+How much of one answer may be on its way at once? Far and slow, with a 1 MB answer beside the 200 sessions (`-buffer`):
+
+| At once | Middle | 99 in 100 | The 1 MB took |
+|---|---|---|---|
+| 4 MB, Go's own choice | 393ms | 1.841s | 2.5s |
+| 64 KB | 271ms | 376ms | 4.1s |
+| 128 KB | 324ms | 511ms | 3.2s |
+| 256 KB | 413ms | 847ms | 3.1s |
+| 512 KB | 419ms | 1.45s | 2.7s |
+
+**128 KB is what the fleet uses.** The others hardly wait, and the large answer takes a little longer. On a near network it limits one answer to a few MB a second, which is enough for what goes over the line.
+
 ## Round 2, 2026-12-28 ([`round-2.log`](round-2.log))
 
 | Trial | Middle | 99 in 100 | |
@@ -33,7 +47,7 @@ Near is 20 ms each way. Far and slow is 100 ms each way and half a megabyte a se
 ## What it means
 
 - **The design holds.** One connection carries 200 sessions.
-- **A large answer on a slow line delays the rest,** by about 2 seconds here. So a shared terminal needs a line of its own, as the RFC has it, and what an agent printed is better sent in pieces.
+- **A large answer on a slow line delays the rest,** by about 2 seconds here. So a shared terminal needs a line of its own, as the RFC has it. Round 3 has what was done about the rest.
 - **Asking again with the same key is enough** for starting a session over a line that breaks.
 
 ## Set aside
