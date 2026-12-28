@@ -230,7 +230,7 @@ func connect(ctx context.Context, hc *http.Client, id *Identity, terminal string
 // proved both ends, so the server needs no key of the worker's.
 func Answers(api http.Handler, apiKey string, status func() aw.WorkerStatus) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /fleet/status", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+statusPath, func(w http.ResponseWriter, _ *http.Request) {
 		apihttp.WriteJSON(w, http.StatusOK, status())
 	})
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {

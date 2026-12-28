@@ -229,15 +229,15 @@ func (s *Server) finish(row sessionRow, why error) {
 		}
 		state := stateEnded
 		var g givenUp
-		if errors.As(why, &g) {
+		if errors.As(why, &g) && !(g.lost && st.EndedAt != nil) { // unless the record has its real end
 			now := time.Now().UTC()
 			if st.EndedAt == nil {
 				st.EndedAt = &now
 			}
 			st.Status, st.Outcome, st.Error = aw.StatusEnded, cmp.Or(g.outcome, aw.OutcomeError), g.why
-			if g.lost {
-				state = stateLost
-			}
+		}
+		if g.lost {
+			state = stateLost
 		}
 		if err := s.store.over(ctx, row.id, state, st); err != nil {
 			return err
@@ -289,7 +289,7 @@ func (s *Server) settle(worker string) {
 		ended, err := s.copy(ctx, row)
 		cancel()
 		if ended || aw.IsNotFound(err) {
-			s.finish(row, givenUp{why: row.final.Error})
+			s.finish(row, givenUp{why: row.final.Error, outcome: row.final.Outcome})
 		}
 	}
 }

@@ -18,6 +18,9 @@ import (
 // linePath is where the server takes workers' lines.
 const linePath = "/fleet/line"
 
+// statusPath is where a worker says how it is.
+const statusPath = "/fleet/status"
+
 // A silent line is noticed by both ends: one that has heard nothing for
 // askAfter asks whether the other is there, and gives up giveUp later.
 const (
@@ -28,6 +31,11 @@ const (
 // finishFor is how long a worker that stops goes on answering, so that the
 // server hears how its sessions ended.
 const finishFor = 5 * time.Second
+
+// quietFor is how long nothing may have been asked before a worker that stops
+// takes it that the server knows all. The server asks for a session's events
+// again and again, and may be just about to.
+const quietFor = time.Second
 
 // maxOnTheWay is how much of one answer may be on its way at once, so that a
 // large one does not hold up the rest on a slow line (bench/fleet-line, round
@@ -149,16 +157,70 @@ func ask(ctx context.Context, conn net.Conn) (*http.ClientConn, error) {
 	return t.NewClientConn(ctx, "http", "worker:80")
 }
 
+// asked keeps count of what is being answered, but for the worker's status,
+// which the server asks for all the time.
+type asked struct {
+	mu   sync.Mutex
+	open int
+	last time.Time // when the last answer was finished
+}
+
+func (a *asked) count(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == statusPath {
+			h.ServeHTTP(w, r)
+			return
+		}
+		a.mu.Lock()
+		a.open++
+		a.mu.Unlock()
+		defer func() {
+			a.mu.Lock()
+			a.open--
+			a.last = time.Now()
+			a.mu.Unlock()
+		}()
+		h.ServeHTTP(w, r)
+	})
+}
+
+// quiet waits until nothing has been asked for quietFor, or for ctx.
+func (a *asked) quiet(ctx context.Context) {
+	start := time.Now()
+	tick := time.NewTicker(quietFor / 20)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		a.mu.Lock()
+		done := a.open == 0 && time.Since(a.last) >= quietFor && time.Since(start) >= quietFor
+		a.mu.Unlock()
+		if done {
+			return
+		}
+	}
+}
+
 // answer serves h on the worker's end of a line until the line ends. Once ctx
-// is done, it finishes what is being answered, but for no longer than finishFor.
+// is done, it goes on until the server asks no more, but for no longer than
+// finishFor.
 func answer(ctx context.Context, conn *lineConn, h http.Handler) {
-	srv := &http.Server{Handler: h, Protocols: plainHTTP2(),
+	var a asked
+	srv := &http.Server{Handler: a.count(h), Protocols: plainHTTP2(),
 		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: maxStreams, SendPingTimeout: askAfter, PingTimeout: giveUp}}
 	finished := make(chan struct{})
+	over, end := context.WithCancel(context.Background())
+	defer end()
+	go func() { <-conn.gone; end() }()
 	stop := context.AfterFunc(ctx, func() {
 		defer close(finished)
 		sctx, cancel := context.WithTimeout(context.Background(), finishFor)
 		defer cancel()
+		defer context.AfterFunc(over, cancel)() // the line is gone already
+		a.quiet(sctx)
 		_ = srv.Shutdown(sctx)
 	})
 	_ = srv.Serve(&oneConn{conn: conn, closed: make(chan struct{})})
