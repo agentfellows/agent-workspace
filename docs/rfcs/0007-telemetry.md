@@ -205,7 +205,7 @@ Each step is a pull request that is useful by itself.
 
 ## Not covered
 
-- **A fleet:** many machines run by one server. It gets an RFC of its own, with how much room a machine has, which would be the first real use for metrics. It must also give sessions longer IDs.
+- **A fleet:** many machines run by one server. It has an RFC of its own ([0035](0035-a-fleet-of-workers.md)), with how much room a machine has, which would be the first real use for metrics. It must also give sessions longer IDs.
 - **The record on a server's database** (ADR 0012), which a fleet needs and this does not.
 - **How long the record is kept,** and showing that it has not been changed (RFC 0002).
 
