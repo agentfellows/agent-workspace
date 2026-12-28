@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +28,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/gateway"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/record"
 	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/replay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
@@ -76,6 +76,7 @@ type Config struct {
 type Server struct {
 	cfg     Config
 	handler http.Handler
+	record  *record.API
 
 	base   context.Context
 	cancel context.CancelCauseFunc
@@ -132,6 +133,7 @@ func New(cfg Config) *Server {
 		cfg.Workspaces = workspace.Local{Root: session.WorkspacesDir(cfg.Home)}
 	}
 	s := &Server{cfg: cfg, running: map[string]*run{}}
+	s.record = &record.API{Source: source{s}, PollEvery: cfg.PollEvery, Heartbeat: cfg.Heartbeat}
 	s.base, s.cancel = context.WithCancelCause(context.Background())
 
 	mux := http.NewServeMux()
@@ -142,8 +144,8 @@ func New(cfg Config) *Server {
 	api.HandleFunc("POST /v1/manifests/validate", s.validate)
 	api.HandleFunc("POST /v1/sessions", s.createSession)
 	api.HandleFunc("GET /v1/sessions", s.listSessions)
-	api.HandleFunc("GET /v1/sessions/{id}", s.getSession)
-	api.HandleFunc("GET /v1/sessions/{id}/events", s.events)
+	api.HandleFunc("GET /v1/sessions/{id}", s.record.Get)
+	api.HandleFunc("GET /v1/sessions/{id}/events", s.record.ListEvents)
 	api.HandleFunc("GET /v1/sessions/{id}/output", s.output)
 	api.HandleFunc("POST /v1/sessions/{id}/revoke", s.revoke)
 	api.HandleFunc("POST /v1/sessions/{id}/turns", s.createTurn)
@@ -422,6 +424,27 @@ func (s *Server) workspaceInUse(name string) bool {
 	return false
 }
 
+// source is the server as what its record is read from.
+type source struct{ s *Server }
+
+func (r source) Events(_ context.Context, id string, after int64) ([]ledger.Event, error) {
+	return r.s.cfg.Store.Events(id, after)
+}
+
+func (r source) Lookup(_ context.Context, id string) (aw.Session, bool, error) {
+	st, _, found, err := r.s.lookup(id)
+	return st, found, err
+}
+
+func (r source) Done(id string) <-chan struct{} {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if rn := r.s.running[id]; rn != nil {
+		return rn.done
+	}
+	return nil
+}
+
 // lookup returns a session's state. found is false when the session is
 // neither recorded nor being started by this server.
 func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found bool, err error) {
@@ -430,7 +453,7 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 		return st, nil, false, err
 	}
 	if len(evs) > 0 {
-		return toAPI(replay.Fold(evs)), evs, true, nil
+		return record.State(replay.Fold(evs)), evs, true, nil
 	}
 	s.mu.Lock()
 	rn, ok := s.running[id]
@@ -440,27 +463,6 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 	}
 	created := rn.created
 	return aw.Session{ID: id, Name: rn.name, Mode: rn.mode, Status: aw.StatusCreated, Labels: rn.labels, CreatedAt: &created}, nil, true, nil
-}
-
-// session looks a session up for a handler. When it answers false the
-// error response (500, or 404 for an unknown session) is already written.
-func (s *Server) session(w http.ResponseWriter, id string) (aw.Session, bool) {
-	st, _, found, err := s.lookup(id)
-	switch {
-	case err != nil:
-		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-	case !found:
-		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "no session "+id)
-	default:
-		return st, true
-	}
-	return aw.Session{}, false
-}
-
-func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
-	if st, ok := s.session(w, r.PathValue("id")); ok {
-		apihttp.WriteJSON(w, http.StatusOK, st)
-	}
 }
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
@@ -477,7 +479,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
-		list.Sessions = append(list.Sessions, toAPI(replay.Fold(evs)))
+		list.Sessions = append(list.Sessions, record.State(replay.Fold(evs)))
 		seen[id] = true
 	}
 	s.mu.Lock()
@@ -495,176 +497,9 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
-const (
-	defaultPage = 1000
-	maxPage     = 10000
-)
-
-func (s *Server) events(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	q := r.URL.Query()
-	after, err := intParam(q.Get("after"), 0)
-	if err != nil || after < 0 {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "after must be a sequence number, 0 or more")
-		return
-	}
-	limit, err := intParam(q.Get("limit"), defaultPage)
-	if err != nil || limit < 1 || limit > maxPage {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, fmt.Sprintf("limit must be between 1 and %d", maxPage))
-		return
-	}
-	if _, ok := s.session(w, id); !ok {
-		return
-	}
-	turn, ok := turnParam(w, r)
-	if !ok {
-		return
-	}
-	if q.Get("follow") == "1" || q.Get("follow") == "true" {
-		s.follow(w, r, id, after, turn)
-		return
-	}
-	from := after
-	if turn > 0 {
-		from = 0 // which turn an event belongs to is read from the start
-	}
-	evs, err := s.cfg.Store.Events(id, from)
-	if err != nil {
-		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
-		return
-	}
-	if turn > 0 {
-		var tr turns
-		kept := evs[:0:0]
-		for _, ev := range evs {
-			if tr.of(ev) == turn && ev.Seq > after {
-				kept = append(kept, ev)
-			}
-		}
-		evs = kept
-	}
-	if len(evs) > int(limit) {
-		evs = evs[:limit]
-	}
-	page := aw.EventPage{Events: make([]aw.Event, 0, len(evs)), Next: after}
-	for _, ev := range evs {
-		page.Events = append(page.Events, toAPIEvent(ev))
-		page.Next = ev.Seq
-	}
-	apihttp.WriteJSON(w, http.StatusOK, page)
-}
-
-// follow streams a session's events as server-sent events until the session
-// has written its last event, then closes the stream. With a turn, only that
-// turn's events, until the session is idle after it or has ended (RFC 0032).
-func (s *Server) follow(w http.ResponseWriter, r *http.Request, id string, after int64, turn int) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, "streaming is not supported here")
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
-
-	// Taken once: a session this server runs leaves the running map as it
-	// finishes, and its done channel is the reliable signal.
-	s.mu.Lock()
-	rn := s.running[id]
-	s.mu.Unlock()
-
-	// Which turn each event belongs to is read from the session's first.
-	var tr turns
-	if turn > 0 {
-		before, err := s.cfg.Store.Events(id, 0)
-		if err != nil {
-			fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
-			flusher.Flush()
-			return
-		}
-		for _, ev := range before {
-			if ev.Seq <= after {
-				tr.of(ev)
-			}
-		}
-	}
-	turnEnd, turnIdle := false, false
-
-	poll := time.NewTicker(s.cfg.PollEvery)
-	defer poll.Stop()
-	lastWrite := time.Now()
-	var endedAt time.Time // when session.ended was first seen, for a session run elsewhere
-	for {
-		evs, err := s.cfg.Store.Events(id, after)
-		if err != nil {
-			fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
-			flusher.Flush()
-			return
-		}
-		for _, ev := range evs {
-			after = ev.Seq
-			if ev.Type == ledger.SessionEnded && endedAt.IsZero() {
-				endedAt = time.Now()
-			}
-			if turn > 0 {
-				if tr.of(ev) != turn {
-					continue
-				}
-				turnEnd = turnEnd || turnEnded(ev, turn)
-				turnIdle = turnIdle || (turnEnd && ev.Type == ledger.SessionIdle)
-			}
-			b, _ := json.Marshal(toAPIEvent(ev))
-			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Type, b)
-		}
-		if len(evs) > 0 {
-			flusher.Flush()
-			lastWrite = time.Now()
-		}
-		if turnIdle {
-			return // the turn has ended and the session waits for the next
-		}
-		if finished(rn, endedAt) {
-			if rest, err := s.cfg.Store.Events(id, after); err == nil && len(rest) > 0 {
-				continue // drain what was written while deciding
-			}
-			return
-		}
-		if time.Since(lastWrite) >= s.cfg.Heartbeat {
-			fmt.Fprint(w, ": keep-alive\n\n")
-			flusher.Flush()
-			lastWrite = time.Now()
-		}
-		select {
-		case <-r.Context().Done():
-			return
-		case <-poll.C:
-		}
-	}
-}
-
-// endGrace is how long a stream keeps reading after session.ended for a
-// session this server is not running: the clean-up events come just after it.
-const endGrace = 2 * time.Second
-
-// finished reports whether a session will write no more events. rn is the
-// session's run if this server runs it.
-func finished(rn *run, endedAt time.Time) bool {
-	if rn != nil {
-		select {
-		case <-rn.done:
-			return true
-		default:
-			return false
-		}
-	}
-	// Run elsewhere, or already over: done once it has ended and settled.
-	return !endedAt.IsZero() && time.Since(endedAt) >= endGrace
-}
-
 func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, ok := s.session(w, id)
+	st, ok := s.record.Session(w, r, id)
 	if !ok {
 		return
 	}
@@ -672,7 +507,7 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Agent-Workspace-Trust", "agent-output")
-	turn, ok := turnParam(w, r)
+	turn, ok := record.TurnParam(w, r)
 	if !ok {
 		return
 	}
@@ -712,9 +547,7 @@ func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id, path s
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	s.mu.Lock()
-	rn := s.running[id]
-	s.mu.Unlock()
+	done := source{s}.Done(id)
 	var f *os.File
 	defer func() {
 		if f != nil {
@@ -737,14 +570,14 @@ func (s *Server) followOutput(w http.ResponseWriter, r *http.Request, id, path s
 	for {
 		copyNew()
 		st, _, _, err := s.lookup(id)
-		if rn == nil && endedAt.IsZero() && err == nil && st.Outcome != "" {
+		if done == nil && endedAt.IsZero() && err == nil && st.Outcome != "" {
 			endedAt = time.Now()
 		}
 		if err == nil && (st.Turns > turn || st.Turns == turn && st.Status == aw.StatusIdle) {
 			copyNew() // the turn has ended: what it wrote last
 			return
 		}
-		if finished(rn, endedAt) {
+		if record.Finished(done, endedAt) {
 			copyNew() // what was written while deciding
 			return
 		}
@@ -766,7 +599,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 		apihttp.WriteJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "revoking"})
 		return
 	}
-	st, ok := s.session(w, id)
+	st, ok := s.record.Session(w, r, id)
 	if !ok {
 		return
 	}
@@ -798,32 +631,6 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	apihttp.WriteJSON(w, http.StatusOK, out)
 }
 
-func toAPI(st replay.State) aw.Session {
-	out := aw.Session{
-		ID: st.ID, Name: st.Created.Name, Mode: st.Created.Mode, Status: string(st.Status),
-		Outcome: string(st.Outcome), HarnessExitCode: st.ExitCode, Error: st.Error,
-		Workspace: st.Created.Workspace, BudgetExhausted: st.Exhausted, Unenforced: st.Unenforced,
-		Labels: st.Created.Labels,
-		Totals: aw.Totals{Requests: st.Totals.Requests, Tokens: st.Totals.Tokens, CostUSD: st.Totals.CostUSD},
-		Turns:  st.Turns, Reason: st.Reason,
-	}
-	for _, p := range []struct {
-		dst **time.Time
-		t   time.Time
-	}{{&out.CreatedAt, st.CreatedAt}, {&out.StartedAt, st.StartedAt}, {&out.ExpiresAt, st.ExpiresAt}, {&out.EndedAt, st.EndedAt},
-		{&out.IdleUntil, st.IdleUntil}, {&out.LifeEndsAt, st.LifeEndsAt}, {&out.JoinBy, st.JoinBy}} {
-		if !p.t.IsZero() {
-			t := p.t.UTC()
-			*p.dst = &t
-		}
-	}
-	return out
-}
-
-func toAPIEvent(ev ledger.Event) aw.Event {
-	return aw.Event{Seq: ev.Seq, Time: ev.Time, SessionID: ev.SessionID, Source: ev.Source, Type: ev.Type, Data: ev.Data}
-}
-
 // splitErrors turns a joined validation error into one message per problem.
 func splitErrors(err error) []string {
 	var out []string
@@ -833,13 +640,6 @@ func splitErrors(err error) []string {
 		}
 	}
 	return out
-}
-
-func intParam(v string, def int64) (int64, error) {
-	if v == "" {
-		return def, nil
-	}
-	return strconv.ParseInt(v, 10, 64)
 }
 
 // keyStartGrace is how long after a key is reserved its session may still be

@@ -69,7 +69,7 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 		rn := s.running[id]
 		s.mu.Unlock()
 		if rn == nil {
-			if st, ok := s.session(w, id); ok {
+			if st, ok := s.record.Session(w, r, id); ok {
 				msg := "session " + id + " is not run by this service"
 				if st.Outcome != "" {
 					msg = "session " + id + " has already ended (" + st.Outcome + ")"
@@ -115,7 +115,7 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 // recording answers with a shared session's terminal, as an asciicast.
 func (s *Server) recording(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := s.session(w, id); !ok {
+	if _, ok := s.record.Session(w, r, id); !ok {
 		return
 	}
 	f, err := os.Open(filepath.Join(session.Dir(s.cfg.Home, id), session.RecordingFile))

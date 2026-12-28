@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,7 +52,7 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rn, ok := s.runHere(w, id)
+	rn, ok := s.runHere(w, r, id)
 	if !ok {
 		return
 	}
@@ -116,7 +115,7 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 // revoked instead.
 func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	rn, ok := s.runHere(w, id)
+	rn, ok := s.runHere(w, r, id)
 	if !ok {
 		return
 	}
@@ -157,14 +156,14 @@ func replayTurn(w http.ResponseWriter, st aw.Session, evs []ledger.Event, key, f
 
 // runHere returns the session's run when this server runs it, or answers
 // why it cannot be acted on.
-func (s *Server) runHere(w http.ResponseWriter, id string) (*run, bool) {
+func (s *Server) runHere(w http.ResponseWriter, r *http.Request, id string) (*run, bool) {
 	s.mu.Lock()
 	rn, here := s.running[id]
 	s.mu.Unlock()
 	if here {
 		return rn, true
 	}
-	st, ok := s.session(w, id)
+	st, ok := s.record.Session(w, r, id)
 	if !ok {
 		return nil, false
 	}
@@ -231,46 +230,4 @@ func turnFingerprint(req aw.CreateTurnRequest) string {
 		fmt.Fprintf(h, "%d:%s", len(f), f)
 	}
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-// turnParam reads ?turn=N: 0 when absent, meaning every turn.
-func turnParam(w http.ResponseWriter, r *http.Request) (int, bool) {
-	v := r.URL.Query().Get("turn")
-	if v == "" {
-		return 0, true
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 {
-		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "turn must be a turn's number, 1 or more")
-		return 0, false
-	}
-	return n, true
-}
-
-// turns tells which turn each of a session's events belongs to: the first
-// turn's until the first turn.started, then each turn.started's own
-// (RFC 0032). Feed it every event in order.
-type turns struct{ current int }
-
-func (t *turns) of(ev ledger.Event) int {
-	if t.current == 0 {
-		t.current = 1
-	}
-	if ev.Type == ledger.TurnStarted {
-		var ts session.TurnStarted
-		if ev.Decode(&ts) == nil {
-			t.current = ts.Turn
-		}
-	}
-	return t.current
-}
-
-// turnEnded reports whether evs hold the end of turn n: its turn.ended,
-// or the session's end.
-func turnEnded(ev ledger.Event, n int) bool {
-	if ev.Type == ledger.SessionEnded {
-		return true
-	}
-	var te session.TurnEnded
-	return ev.Type == ledger.TurnEnded && ev.Decode(&te) == nil && te.Turn == n
 }
