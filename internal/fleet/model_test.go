@@ -19,10 +19,13 @@ import (
 type provider struct {
 	mu   sync.Mutex
 	seen []*http.Request
+	sent []string
 }
 
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
 	p.mu.Lock()
+	p.sent = append(p.sent, string(body))
 	p.seen = append(p.seen, r)
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -37,7 +40,8 @@ func TestTheModelKeyStaysOnTheServer(t *testing.T) {
 	defer hs.Close()
 	u, _ := url.Parse(hs.URL + "/base")
 	f.ups = &upstream.Set{}
-	f.ups.Add(upstream.Profile{Name: "main", URL: u, KeyEnv: "K", Key: "sk-owner"})
+	f.ups.Add(upstream.Profile{Name: "main", URL: u, KeyEnv: "K", Key: "sk-owner",
+		Models: upstream.Models{"claude": "its-own"}})
 	f.srv.Close()
 	f.serve()
 	m := f.machine("one", nil, 2) // it has no key
@@ -53,6 +57,9 @@ func TestTheModelKeyStaysOnTheServer(t *testing.T) {
 	r := p.seen[0]
 	if r.URL.Path != "/base/v1/messages" || r.Header.Get("x-api-key") != "sk-owner" {
 		t.Errorf("%s with key %q", r.URL.Path, r.Header.Get("x-api-key"))
+	}
+	if !strings.Contains(p.sent[0], `"model":"its-own"`) {
+		t.Errorf("asked by another name: %.200s", p.sent[0])
 	}
 	for h := range r.Header {
 		if strings.HasPrefix(h, "Agent-Workspace") || strings.HasPrefix(h, "X-Aw") {

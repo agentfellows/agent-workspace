@@ -128,7 +128,8 @@ aw run -f job.yaml --upstream-profile work-bedrock --prompt "..."
   file, or a cloud SDK's own credential chain. A secret store can be added as another
   source later.
 - `models` maps the model id the harness asks for to the id the provider uses. The cloud
-  providers name the same model differently.
+  providers name the same model differently. The left side is the start of the asked id, and
+  the longest match wins, as in the price table, so a newer model needs no new line.
 - `aw upstreams` lists the profiles and checks each one can authenticate, without printing
   any secret.
 
@@ -287,3 +288,13 @@ is refused before anything runs. `GET /v1/upstreams` lists the profiles and whet
 has its key, never the key, and `session.created` records the profile's name. `--upstream`
 with `AW_UPSTREAM_API_KEY` still works, as a profile named `default`. `aw run` still takes
 one upstream. The cloud kinds and the subscription kind are not built.
+
+`models` is built, for both kinds (2026-12-28). A real run showed that it is needed before
+the cloud kinds: DeepSeek serves `claude-opus-5-6` with `deepseek-v4-pro`, and its reply
+repeats the asked name, so the call was charged Claude's price. The gateway now asks by the
+provider's name, on `/v1/messages` and `/v1/messages/count_tokens`. The allowed models are
+checked against the name the harness asks for. `model.request` records the other as
+`sent_as`. The effort (RFC 0020) follows the name that is sent, so a model that is not Claude
+gets none. In a fleet the server changes the name, since it has the profile. A name that
+matches nothing goes on as it is. Not done: `aw run`, and a built-in list for providers we
+know, which would put one provider's rules in the core.

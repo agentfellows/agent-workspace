@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
 const source = "gateway"
@@ -51,6 +52,9 @@ type Config struct {
 	// AllowedModels, when not empty, are the only models a request may name.
 	// Others are refused before reaching the provider.
 	AllowedModels []string
+	// Models are the provider's own names for models an agent asks for
+	// (RFC 0010). AllowedModels has the names it asks for.
+	Models upstream.Models
 	// SessionID is sent to tool services with each call.
 	SessionID string
 	// ToolServices are the application's services the agent may call at
@@ -406,27 +410,29 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(fields["model"], &req.Model)
 		_ = json.Unmarshal(fields["stream"], &req.Stream)
 		_ = json.Unmarshal(fields["max_tokens"], &req.MaxTokens)
-		info.model, info.call = req.Model, g.cfg.Calls.Add(1)
+		info.model, info.call = g.cfg.Models.For(req.Model), g.cfg.Calls.Add(1)
 		g.tools.answered(fields["messages"])
 		event := map[string]any{"call": info.call, "model": req.Model, "stream": req.Stream, "bytes": len(body)}
 		if req.MaxTokens > 0 {
 			event["max_tokens"] = req.MaxTokens
 		}
-		setBody := func(b []byte) {
+		change := func(b []byte) {
 			body = b
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			r.ContentLength = int64(len(body))
-			r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+			setBody(r, b)
+		}
+		if info.model != req.Model {
+			change(g.cfg.Models.Rename(body))
+			event["sent_as"] = info.model
 		}
 		// A body that is not a JSON object goes on as it is, and the
 		// provider answers it.
 		if sorted, changed, err := stableTools(body); err == nil && changed {
-			setBody(sorted)
+			change(sorted)
 			event["tools_sorted"] = true
 		}
-		if effort := EffortFor(req.Model, g.cfg.Effort); effort != "" {
+		if effort := EffortFor(info.model, g.cfg.Effort); effort != "" {
 			if changed, err := withEffort(body, effort); err == nil {
-				setBody(changed)
+				change(changed)
 				event["effort"] = effort
 			}
 		}
@@ -446,8 +452,21 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, done := g.stayOn(r.Context(), info)
 		defer done()
 		r = r.WithContext(ctx)
+	} else if r.Method == http.MethodPost && len(g.cfg.Models) > 0 { // count_tokens
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: read body: "+err.Error())
+			return
+		}
+		setBody(r, g.cfg.Models.Rename(body))
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
+}
+
+func setBody(r *http.Request, body []byte) {
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	r.ContentLength = int64(len(body))
+	r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 }
 
 // modelPath reports whether a request is one a session may make of the model

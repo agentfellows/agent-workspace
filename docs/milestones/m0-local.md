@@ -133,6 +133,8 @@ when an Anthropic key is available.
 
 Claude Code asked for `claude-opus-5-5`. The provider served `deepseek-v4-pro`. The ledger
 shows both: the requested model on `model.request` and the served model on `budget.consumed`.
+*By 2026-12-28 DeepSeek's reply repeats the requested name instead. See
+[How pricing works](../pricing.md#a-provider-that-repeats-the-name-it-was-asked-for).*
 
 ### More findings
 

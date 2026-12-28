@@ -503,6 +503,7 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 		Prices:        o.Prices,
 		EdgeSecret:    edgeSecretFor(s.inst, s.edgeSecret),
 		AllowedModels: m.Agent.AllowedModels(),
+		Models:        o.UpstreamModels,
 		SessionID:     s.id,
 		ToolServices:  toolServices(tm.Tools.Services),
 		Effort:        m.Agent.Effort,

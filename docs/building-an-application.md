@@ -55,6 +55,8 @@ PYTHONPATH=sdk/python python3 examples/sample-app/app.py
 
 **4. Open** <http://127.0.0.1:8000> and click Start.
 
+The sample's agent is Claude Code, which asks for Claude models. With another provider's key, such as DeepSeek's, [name the provider's models](pricing.md#a-provider-that-repeats-the-name-it-was-asked-for) first. Otherwise the costs you see may be wrong.
+
 To see it end early, type `/exit` in the agent. The result appears below the title.
 
 ## How it works
