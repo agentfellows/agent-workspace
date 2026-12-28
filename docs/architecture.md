@@ -175,5 +175,5 @@ from it; nothing keeps a second copy of state.
 | Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |
 | Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
 | Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
-| Applications | Several on one service, each with its own keys and sessions | Spending caps, usage, webhooks and more SDKs (M3, [RFC 0036](rfcs/0036-several-applications.md)) |
+| Applications | Several on one service, each with its own keys, sessions, spending cap and usage | Webhooks and more SDKs (M3, [RFC 0036](rfcs/0036-several-applications.md)) |
 | Money | Session budgets only | Per-tenant usage metering and spend caps (M3, RFC 0004) |

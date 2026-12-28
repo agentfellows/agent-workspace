@@ -45,10 +45,14 @@ func SpentBy(ev Event) (s Spent, ok bool) {
 		var r struct {
 			Totals aw.Totals `json:"totals"`
 		}
-		return Spent{Totals: r.Totals, Whole: true}, ev.Decode(&r) == nil
+		if ev.Decode(&r) != nil {
+			return s, false
+		}
+		return Spent{Totals: r.Totals, Whole: true}, true
 	case SessionEnded:
 		s.Whole = true
-		return s, ev.Decode(&s.Totals) == nil
+		ok = ev.Decode(&s.Totals) == nil
+		return s, ok
 	}
 	return s, false
 }

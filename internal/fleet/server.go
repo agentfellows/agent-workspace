@@ -61,6 +61,7 @@ type Server struct {
 
 	record *record.API
 	api    *apihttp.Guard
+	cap    apihttp.Cap
 	base   context.Context
 	stop   context.CancelFunc
 	wg     sync.WaitGroup
@@ -121,6 +122,7 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	s.api.Add(apihttp.OwnerOnly, "GET /v1/fleet/workers", s.listWorkers)
 	s.api.Add(apihttp.OwnerOnly, "PUT /v1/fleet/workers/{name}", s.setWorker)
 	s.api.Add(apihttp.OwnerOnly, "DELETE /v1/fleet/workers/{name}", s.removeWorker)
+	s.cap.Apps, s.cap.Live = s.store, s.store.mayStillSpend
 	s.sessionRoutes(s.api)
 	apihttp.AppManager{Apps: s.store, Upstreams: s.ups, EndSessions: s.endSessionsOf}.Register(s.api)
 	mux.Handle("/", s.sharedPages())

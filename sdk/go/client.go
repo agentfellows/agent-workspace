@@ -292,6 +292,19 @@ func (c *Client) DropAppKey(ctx context.Context, name string, number int) error 
 	return c.do(ctx, http.MethodDelete, "/v1/apps/"+url.PathEscape(name)+"/keys/"+strconv.Itoa(number), nil, nil)
 }
 
+// Usage adds up what sessions used: an application's own, or with the owner's
+// key everyone's (RFC 0036).
+func (c *Client) Usage(ctx context.Context, q UsageQuery) (*UsageReport, error) {
+	v := url.Values{}
+	for name, value := range map[string]string{"from": q.From, "to": q.To, "group_by": q.GroupBy} {
+		if value != "" {
+			v.Set(name, value)
+		}
+	}
+	var r UsageReport
+	return &r, c.do(ctx, http.MethodGet, "/v1/usage?"+v.Encode(), nil, &r)
+}
+
 // NewJoinCode makes a code with which one machine can join the fleet. The
 // calls about workers are answered by a fleet's server only (RFC 0035).
 func (c *Client) NewJoinCode(ctx context.Context) (*JoinCode, error) {

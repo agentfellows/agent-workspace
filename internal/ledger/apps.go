@@ -37,8 +37,8 @@ func (s *SQLite) AddApp(ctx context.Context, app aw.App, keyHash []byte) (aw.App
 	at := app.CreatedAt.Format(time.RFC3339Nano)
 	app.Keys = []aw.AppKey{{Number: 1, CreatedAt: app.CreatedAt}}
 	return app, s.change(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO apps (name, sessions, upstreams, keys_made, created) VALUES (?, ?, ?, 1, ?)
-			ON CONFLICT DO NOTHING`, app.Name, app.Sessions, string(ups), at)
+		res, err := tx.Exec(`INSERT INTO apps (name, sessions, cap_usd, upstreams, keys_made, created) VALUES (?, ?, ?, ?, 1, ?)
+			ON CONFLICT DO NOTHING`, app.Name, app.Sessions, app.CapUSD, string(ups), at)
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ type queryer interface {
 
 // readApps returns the applications that where picks, by name.
 func readApps(ctx context.Context, q queryer, where string, args ...any) ([]aw.App, error) {
-	rows, err := q.QueryContext(ctx, `SELECT a.name, a.sessions, a.upstreams, a.created, k.number, k.created
+	rows, err := q.QueryContext(ctx, `SELECT a.name, a.sessions, a.cap_usd, a.upstreams, a.created, k.number, k.created
 		FROM apps a LEFT JOIN app_keys k ON k.app = a.name
 		WHERE a.removed IS NULL AND `+where+` ORDER BY a.name, k.number`, args...)
 	if err != nil {
@@ -69,7 +69,7 @@ func readApps(ctx context.Context, q queryer, where string, args ...any) ([]aw.A
 		var ups, created string
 		var number sql.NullInt64
 		var keyCreated sql.NullString
-		if err := rows.Scan(&a.Name, &a.Sessions, &ups, &created, &number, &keyCreated); err != nil {
+		if err := rows.Scan(&a.Name, &a.Sessions, &a.CapUSD, &ups, &created, &number, &keyCreated); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].Name != a.Name {
@@ -128,7 +128,7 @@ func (s *SQLite) ChangeApp(ctx context.Context, name string, change func(*aw.App
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE apps SET sessions = ?, upstreams = ? WHERE name = ?`, app.Sessions, string(ups), name)
+		_, err = tx.Exec(`UPDATE apps SET sessions = ?, cap_usd = ?, upstreams = ? WHERE name = ?`, app.Sessions, app.CapUSD, string(ups), name)
 		return err
 	})
 	return app, err

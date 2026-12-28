@@ -226,6 +226,9 @@ const (
 	CodeUnavailable = "unavailable"
 	// CodeForbidden: only the owner's key may do this (RFC 0036).
 	CodeForbidden = "forbidden"
+	// CodeSpendCap: the budget does not fit under the application's spending cap
+	// (RFC 0036).
+	CodeSpendCap = "spend_cap"
 )
 
 // Why a warm session ended while idle, in Session.Reason (RFC 0032).
@@ -276,6 +279,9 @@ type App struct {
 	// Sessions is how many it may have at once, those that wait included; 0
 	// is no limit.
 	Sessions int `json:"sessions"`
+	// CapUSD is the most its sessions may cost in a calendar month, in UTC; 0
+	// is no cap. With one, each session and turn needs budget.cost_usd.
+	CapUSD float64 `json:"cap_usd"`
 	// Upstreams are the upstream profiles its sessions may name. Empty is the
 	// service's default one only.
 	Upstreams []string  `json:"upstreams,omitempty"`
@@ -314,6 +320,7 @@ type CreateAppRequest struct {
 	// changed, or used again after the application was removed.
 	Name      string   `json:"name"`
 	Sessions  int      `json:"sessions,omitempty"`
+	CapUSD    float64  `json:"cap_usd,omitempty"`
 	Upstreams []string `json:"upstreams,omitempty"`
 }
 
@@ -321,7 +328,36 @@ type CreateAppRequest struct {
 // it is.
 type ChangeAppRequest struct {
 	Sessions  *int      `json:"sessions,omitempty"`
+	CapUSD    *float64  `json:"cap_usd,omitempty"`
 	Upstreams *[]string `json:"upstreams,omitempty"`
+}
+
+// Usage is what the sessions of one group used.
+type Usage struct {
+	// Group is the day, model, application or label's value. It is empty for a
+	// session without the label, for the owner's own sessions, and for model
+	// calls that a crash cut short: what those cost is a guess, of no model.
+	Group string `json:"group"`
+	// Sessions is how many used something.
+	Sessions int `json:"sessions"`
+	Totals
+}
+
+// UsageReport is the answer to GET /v1/usage.
+type UsageReport struct {
+	From   string  `json:"from"` // the first day, in UTC
+	To     string  `json:"to"`   // the day after the last
+	Groups []Usage `json:"groups"`
+	Total  Usage   `json:"total"`
+}
+
+// UsageQuery says what usage to add up. What is empty is not sent.
+type UsageQuery struct {
+	// From is the first day, in UTC, and To the day after the last, such as
+	// 2026-12-31. Without them it is this month.
+	From, To string
+	// GroupBy is day, model, app, or a label as label:NAME.
+	GroupBy string
 }
 
 // JoinCode lets one machine join a fleet, once (RFC 0035).

@@ -84,6 +84,7 @@ type Server struct {
 	handler http.Handler
 	record  *record.API
 	api     *apihttp.Guard
+	cap     apihttp.Cap
 
 	base   context.Context
 	cancel context.CancelCauseFunc
@@ -168,6 +169,8 @@ func New(cfg Config) *Server {
 	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
 	api.Add(apihttp.OwnerOnly, "PUT /v1/capacity", s.setCapacity)
 	if cfg.Apps != nil {
+		s.cap.Apps, s.cap.Live = cfg.Apps, s.live
+		api.Add(apihttp.AnyApp, "GET /v1/usage", s.cap.GetUsage)
 		apihttp.AppManager{Apps: cfg.Apps, Upstreams: cfg.Upstreams, EndSessions: s.endSessionsOf}.Register(api)
 	}
 	s.api = api
@@ -339,6 +342,11 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			s.freeSlot(app.Name)
 		}
 	}()
+	recorded, ok := s.cap.SetAside(w, r, id, m.Budget.CostUSD)
+	if !ok {
+		return
+	}
+	defer recorded()
 	// Reserved only now: a key whose request was refused names no session.
 	if key != "" && !known {
 		_, created, err := s.cfg.Store.ReserveSessionKey(key, id, fp)
@@ -508,6 +516,20 @@ func (s *Server) lookup(id string) (st aw.Session, evs []ledger.Event, found boo
 func (s *Server) appOf(_ context.Context, id string) (app string, found bool, err error) {
 	st, _, found, err := s.lookup(id)
 	return st.App, found, err
+}
+
+// live returns an application's sessions that are not over, each with its first
+// budget.
+func (s *Server) live(_ context.Context, app string) (map[string]float64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]float64{}
+	for id, rn := range s.running {
+		if rn.app == app {
+			out[id] = rn.manifest.Budget.CostUSD
+		}
+	}
+	return out, nil
 }
 
 // endSessionsOf ends the sessions of an application that was removed, and has

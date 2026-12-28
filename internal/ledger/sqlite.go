@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 5
+const schemaVersion = 6
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -79,6 +79,36 @@ CREATE TABLE app_keys (
 	number  INTEGER NOT NULL,
 	created TEXT    NOT NULL
 ) WITHOUT ROWID;
+`
+
+// schemaV6 adds the spending cap and what each session used (RFC 0036). The
+// sessions there are already are added up from their records: each model call,
+// and then what the end of a session says that no call does.
+const schemaV6 = `
+ALTER TABLE apps ADD COLUMN cap_usd REAL NOT NULL DEFAULT 0; -- 0 for no cap
+CREATE TABLE usage (
+	session_id TEXT    NOT NULL,
+	day        TEXT    NOT NULL, -- 2026-12-31, UTC
+	model      TEXT    NOT NULL, -- '' for calls that a crash cut short
+	requests   INTEGER NOT NULL,
+	tokens     INTEGER NOT NULL,
+	cost_usd   REAL    NOT NULL,
+	PRIMARY KEY (session_id, day, model)
+) WITHOUT ROWID;
+CREATE INDEX usage_by_day ON usage (day);
+INSERT INTO usage
+	SELECT session_id, substr(time, 1, 10), COALESCE(json_extract(data, '$.model'), ''), COUNT(*),
+		COALESCE(SUM(json_extract(data, '$.tokens')), 0), COALESCE(SUM(json_extract(data, '$.cost_usd')), 0.0)
+	FROM events WHERE type = 'budget.consumed' GROUP BY 1, 2, 3;
+INSERT INTO usage
+	SELECT session_id, day, '', requests, tokens, cost FROM (
+		SELECT e.session_id, substr(e.time, 1, 10) AS day,
+			MAX(0, COALESCE(json_extract(e.data, '$.requests'), 0) - COALESCE((SELECT SUM(requests) FROM usage WHERE session_id = e.session_id), 0)) AS requests,
+			MAX(0, COALESCE(json_extract(e.data, '$.tokens'), 0) - COALESCE((SELECT SUM(tokens) FROM usage WHERE session_id = e.session_id), 0)) AS tokens,
+			MAX(0.0, COALESCE(json_extract(e.data, '$.cost_usd'), 0) - COALESCE((SELECT SUM(cost_usd) FROM usage WHERE session_id = e.session_id), 0)) AS cost
+		FROM events e WHERE e.type = 'session.ended')
+	WHERE requests > 0 OR tokens > 0 OR cost > 1e-9
+	ON CONFLICT DO NOTHING;
 `
 
 // SQLite is a Store in one SQLite database file shared by every session on
@@ -160,6 +190,11 @@ func (s *SQLite) migrate() error {
 	}
 	if v < 5 {
 		if _, err := tx.Exec(schemaV5); err != nil {
+			return err
+		}
+	}
+	if v < 6 {
+		if _, err := tx.Exec(schemaV6); err != nil {
 			return err
 		}
 	}
@@ -309,6 +344,9 @@ func (s *SQLite) Import(sessionID string, evs []Event) error {
 	for _, ev := range evs {
 		ev.SessionID = sessionID
 		if err := insert(tx, ev); err != nil {
+			return err
+		}
+		if err := addUsage(tx, ev); err != nil {
 			return err
 		}
 	}

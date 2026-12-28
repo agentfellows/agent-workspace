@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"strings"
@@ -33,10 +34,12 @@ func (s *Server) sessionRoutes(api *apihttp.Guard) {
 	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}", s.record.Get)
 	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/events", s.record.ListEvents)
 	for _, p := range []string{"GET /v1/sessions/{id}/output", "GET /v1/sessions/{id}/recording",
-		"POST /v1/sessions/{id}/revoke", "POST /v1/sessions/{id}/turns", "POST /v1/sessions/{id}/end",
+		"POST /v1/sessions/{id}/revoke", "POST /v1/sessions/{id}/end",
 		"POST /v1/sessions/{id}/join-tokens", "POST /v1/sessions/{id}/observer-tokens"} {
 		api.Add(apihttp.SessionsApp, p, s.passOn)
 	}
+	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/turns", s.createTurn)
+	api.Add(apihttp.AnyApp, "GET /v1/usage", s.cap.GetUsage)
 	api.Add(apihttp.AnyApp, "GET /v1/workspaces", s.listWorkspaces)
 	api.Add(apihttp.AnyApp, "GET /v1/upstreams", s.listUpstreams)
 	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
@@ -208,8 +211,13 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 		}
 	}()
-	row := sessionRow{state: statePlaced, createdAt: time.Now().UTC().Truncate(time.Microsecond),
-		app: app.Name, name: m.Name, workspace: m.Workspace.Name, labels: req.Labels, request: body}
+	row := sessionRow{id: session.NewID(), state: statePlaced, createdAt: time.Now().UTC().Truncate(time.Microsecond),
+		app: app.Name, name: m.Name, workspace: m.Workspace.Name, budget: m.Budget.CostUSD, labels: req.Labels, request: body}
+	recorded, ok := s.cap.SetAside(w, r, row.id, row.budget)
+	if !ok {
+		return
+	}
+	defer recorded()
 	// Those that wait go first. Otherwise it is tried at once, so that what
 	// is wrong with a request is said in the answer to it.
 	for waiting == 0 {
@@ -220,7 +228,6 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		if row.worker == "" {
 			break
 		}
-		row.id = session.NewID()
 		if err := s.store.addSession(ctx, row, key, fp); err != nil {
 			s.release(row.worker)
 			fail(w, err)
@@ -253,7 +260,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		refuse(w, aw.CodeFull, "no worker has a free slot, and no more sessions may wait: try again when one has ended")
 		return
 	}
-	row.id, row.worker, row.state = session.NewID(), "", stateQueued
+	row.worker, row.state = "", stateQueued
 	if err := s.store.addSession(ctx, row, key, fp); err != nil {
 		fail(w, err)
 		return
@@ -360,6 +367,71 @@ func fromAPI(evs []aw.Event) []ledger.Event {
 		out[i] = ledger.Event{Seq: ev.Seq, Time: ev.Time, SessionID: ev.SessionID, Source: ev.Source, Type: ev.Type, Data: ev.Data}
 	}
 	return out
+}
+
+// createTurn passes a turn on, with its budget set aside when its application
+// has a spending cap. The rest its worker checks.
+func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if apihttp.Caller(r.Context()).CapUSD == 0 {
+		s.passOn(w, r)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "request body: "+err.Error())
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	var req aw.CreateTurnRequest
+	var m *manifest.Manifest
+	if json.Unmarshal(body, &req) == nil {
+		m, _ = manifest.Parse([]byte(req.Manifest))
+	}
+	repeat, err := s.isTurnOf(r, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if m == nil || repeat {
+		s.passOn(w, r) // the worker says what is wrong, or answers it again
+		return
+	}
+	recorded, ok := s.cap.SetAside(w, r, id, m.Budget.CostUSD)
+	if !ok {
+		return
+	}
+	s.passOn(w, r)
+	// passOn has copied that the turn started, if it did. When it could not,
+	// that takes a moment longer.
+	if last, err := s.store.MaySpend(context.WithoutCancel(r.Context()), id, 0); err != nil || last == 0 {
+		time.AfterFunc(copyWait, recorded)
+		return
+	}
+	recorded()
+}
+
+// copyWait is how long the copy of a record may take to have what a worker has
+// just answered.
+const copyWait = 5 * time.Second
+
+// isTurnOf reports whether a request repeats one that started a turn already.
+func (s *Server) isTurnOf(r *http.Request, id string) (bool, error) {
+	key := r.Header.Get(aw.IdempotencyKeyHeader)
+	if key == "" {
+		return false, nil
+	}
+	evs, err := s.store.Events(r.Context(), id, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, ev := range evs {
+		var t session.TurnStarted
+		if ev.Type == ledger.TurnStarted && ev.Decode(&t) == nil && t.IdempotencyKey == key {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // passOn sends a request about a session to its worker, and its answer back.

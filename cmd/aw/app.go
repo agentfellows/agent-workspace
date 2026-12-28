@@ -27,6 +27,7 @@ const appUsage = `usage: aw app <command>
   remove <name>               its keys stop working and its sessions end; their record stays
 
 Flags of add and set:
+  --cap 200                   the most its sessions may cost in a calendar month, in US dollars; 0 is no cap
   --sessions 10               how many sessions it may have at once, waiting ones included; 0 is no limit
   --upstream main,cheap       the upstream profiles its sessions may name; "" is the default one only
 
@@ -54,6 +55,11 @@ func appCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("app "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), appUsage) }
 	if cmd == "add" || cmd == "set" {
+		fs.Func("cap", "", func(s string) error {
+			usd, err := strconv.ParseFloat(strings.TrimPrefix(s, "$"), 64)
+			change.CapUSD = &usd
+			return err
+		})
 		fs.Func("sessions", "", func(s string) error {
 			n, err := strconv.Atoi(s)
 			change.Sessions = &n
@@ -91,6 +97,9 @@ func runApp(ctx context.Context, c *aw.Client, cmd string, names []string, chang
 		if change.Sessions != nil {
 			req.Sessions = *change.Sessions
 		}
+		if change.CapUSD != nil {
+			req.CapUSD = *change.CapUSD
+		}
 		if change.Upstreams != nil {
 			req.Upstreams = *change.Upstreams
 		}
@@ -104,13 +113,13 @@ func runApp(ctx context.Context, c *aw.Client, cmd string, names []string, chang
 		if err != nil {
 			return err
 		}
-		return printApps(list)
+		return printApps(ctx, c, list)
 	case "set":
 		app, err := c.ChangeApp(ctx, names[0], change)
 		if err != nil {
 			return err
 		}
-		return printApps([]aw.App{*app})
+		return printApps(ctx, c, []aw.App{*app})
 	case "new-key":
 		k, err := c.NewAppKey(ctx, names[0])
 		if err != nil {
@@ -134,11 +143,22 @@ func printKey(app string, number int, key string) {
 	fmt.Printf("Key %d of %s, which is not shown again:\n\n  %s\n\n", number, app, key)
 }
 
-func printApps(list []aw.App) error {
+func printApps(ctx context.Context, c *aw.Client, list []aw.App) error {
+	used, err := c.Usage(ctx, aw.UsageQuery{GroupBy: "app"})
+	if err != nil {
+		return err
+	}
+	spent := map[string]float64{}
+	for _, u := range used.Groups {
+		spent[u.Group] = u.CostUSD
+	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSESSIONS AT ONCE\tUPSTREAMS\tKEYS\tADDED")
+	fmt.Fprintln(tw, "NAME\tSPENT THIS MONTH\tCAP\tSESSIONS AT ONCE\tUPSTREAMS\tKEYS\tADDED")
 	for _, a := range list {
-		sessions := "no limit"
+		sessions, limit := "no limit", "none"
+		if a.CapUSD > 0 {
+			limit = fmt.Sprintf("$%.2f", a.CapUSD)
+		}
 		if a.Sessions > 0 {
 			sessions = strconv.Itoa(a.Sessions)
 		}
@@ -146,7 +166,7 @@ func printApps(list []aw.App) error {
 		for _, k := range a.Keys {
 			keys = append(keys, fmt.Sprintf("%d (%s)", k.Number, k.CreatedAt.Local().Format(time.DateOnly)))
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Name, sessions, cmp.Or(strings.Join(a.Upstreams, ", "), "the default"),
+		fmt.Fprintf(tw, "%s\t$%.2f\t%s\t%s\t%s\t%s\t%s\n", a.Name, spent[a.Name], limit, sessions, cmp.Or(strings.Join(a.Upstreams, ", "), "the default"),
 			cmp.Or(strings.Join(keys, ", "), "none"), a.CreatedAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()

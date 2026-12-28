@@ -45,14 +45,17 @@ func failApp(w http.ResponseWriter, err error) {
 }
 
 // check reports what is wrong with what the owner set.
-func (m AppManager) check(sessions int, upstreams []string) error {
-	if sessions < 0 {
+func (m AppManager) check(a aw.App) error {
+	if a.Sessions < 0 {
 		return errors.New("sessions must be 0 or more; 0 is no limit")
+	}
+	if a.CapUSD < 0 {
+		return errors.New("cap_usd must be 0 or more; 0 is no cap")
 	}
 	if m.Upstreams == nil || m.Upstreams.Len() == 0 {
 		return nil
 	}
-	for _, name := range upstreams {
+	for _, name := range a.Upstreams {
 		if !slices.ContainsFunc(m.Upstreams.List(), func(u upstream.Info) bool { return u.Name == name }) {
 			return fmt.Errorf("this service has no upstream named %q", name)
 		}
@@ -65,12 +68,13 @@ func (m AppManager) create(w http.ResponseWriter, r *http.Request) {
 	if !Decode(w, r, &req) {
 		return
 	}
-	if err := errors.Join(apps.ValidName(req.Name), m.check(req.Sessions, req.Upstreams)); err != nil {
+	app := aw.App{Name: req.Name, Sessions: req.Sessions, CapUSD: req.CapUSD, Upstreams: req.Upstreams}
+	if err := errors.Join(apps.ValidName(app.Name), m.check(app)); err != nil {
 		WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
 	}
 	key, hash := apps.NewKey()
-	app, err := m.Apps.AddApp(r.Context(), aw.App{Name: req.Name, Sessions: req.Sessions, Upstreams: req.Upstreams}, hash)
+	app, err := m.Apps.AddApp(r.Context(), app, hash)
 	if err != nil {
 		failApp(w, err)
 		return
@@ -101,10 +105,13 @@ func (m AppManager) change(w http.ResponseWriter, r *http.Request) {
 		if req.Sessions != nil {
 			a.Sessions = *req.Sessions
 		}
+		if req.CapUSD != nil {
+			a.CapUSD = *req.CapUSD
+		}
 		if req.Upstreams != nil {
 			a.Upstreams = *req.Upstreams
 		}
-		if wrong = m.check(a.Sessions, a.Upstreams); wrong != nil {
+		if wrong = m.check(*a); wrong != nil {
 			*a = was
 		}
 	})
