@@ -87,6 +87,9 @@ type Store interface {
 	Sessions() ([]string, error)
 	// Unfinished returns the IDs of those with no session.ended.
 	Unfinished() ([]string, error)
+	// SessionKey returns an idempotency key's record. found is false when
+	// the key is not recorded.
+	SessionKey(key string) (k SessionKey, found bool, err error)
 	// ReserveSessionKey records that an idempotency key names sessionID, for
 	// a request with the given fingerprint, unless the key is already
 	// recorded (RFC 0015). It returns the key's record, and whether this call

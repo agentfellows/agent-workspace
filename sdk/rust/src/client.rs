@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 use crate::Error;
 use crate::types::status;
 use crate::types::{
-    CreateSessionRequest, CreateTurnRequest, ErrorBody, Event, EventPage, Session, SessionList,
-    ShareToken, Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
+    Capacity, CreateSessionRequest, CreateTurnRequest, ErrorBody, Event, EventPage, Session,
+    SessionList, ShareToken, Upstream, UpstreamList, ValidateResult, Workspace, WorkspaceList,
 };
 
 /// The header that makes creating a session safe to repeat (RFC 0015).
@@ -169,6 +169,18 @@ impl Client {
         let list: UpstreamList =
             json(send(self.request(Method::GET, "/v1/upstreams")).await?).await?;
         Ok(list.upstreams)
+    }
+
+    /// How much room the service has (RFC 0035).
+    pub async fn capacity(&self) -> Result<Capacity, Error> {
+        json(send(self.request(Method::GET, "/v1/capacity")).await?).await
+    }
+
+    /// Has the service take no new sessions, or take them again. Those it has
+    /// go on. It is forgotten when the service restarts.
+    pub async fn set_draining(&self, draining: bool) -> Result<Capacity, Error> {
+        let body = serde_json::json!({ "draining": draining });
+        json(send(self.request(Method::PUT, "/v1/capacity").json(&body)).await?).await
     }
 
     /// Follows a session's events as they are written, starting after

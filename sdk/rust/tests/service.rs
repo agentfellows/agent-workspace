@@ -235,6 +235,21 @@ async fn an_idempotency_key_returns_the_same_session() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_draining_service_takes_no_new_sessions() {
+    let svc = service().await;
+    let c = &svc.client;
+    assert_eq!(c.capacity().await.unwrap().slots, 0, "no limit was set");
+    assert!(c.set_draining(true).await.unwrap().draining);
+    let err = c
+        .create_session(&request("hello"))
+        .await
+        .expect_err("a session while draining");
+    assert_eq!(err.code(), Some(code::DRAINING), "{err}");
+    assert!(!c.set_draining(false).await.unwrap().draining);
+    c.create_session(&request("hello")).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_session_ends_revoked() {
     let svc = service().await;
     let c = &svc.client;

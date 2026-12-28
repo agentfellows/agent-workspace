@@ -20,7 +20,7 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 | Item | Package | Doc |
 |---|---|---|
 | Trial of the line (done) | `bench/` | [RFC 0035](../rfcs/0035-a-fleet-of-workers.md) |
-| Free slots, refusing when full, draining | `internal/controlplane` | RFC 0035 |
+| Free slots, refusing when full, draining (built) | `internal/controlplane` | RFC 0035 |
 | Record in Postgres, longer session IDs | `internal/ledger`, `internal/session` | RFC 0035 |
 | Server, joining and the line | `internal/fleet` | RFC 0035 |
 | Queue and placement | `internal/fleet` | RFC 0035 |

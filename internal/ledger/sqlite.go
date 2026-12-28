@@ -343,14 +343,31 @@ func (s *SQLite) ReserveSessionKey(key, sessionID, fingerprint string) (SessionK
 	if err != nil {
 		return SessionKey{}, false, err
 	}
-	k := SessionKey{Key: key}
-	var created string
-	if err := tx.QueryRow(`SELECT session_id, fingerprint, created FROM session_keys WHERE key = ?`, key).
-		Scan(&k.SessionID, &k.Fingerprint, &created); err != nil {
-		return SessionKey{}, false, err
-	}
-	if k.Created, err = time.Parse(time.RFC3339Nano, created); err != nil {
+	k, err := readKey(tx, key)
+	if err != nil {
 		return SessionKey{}, false, err
 	}
 	return k, n == 1, tx.Commit()
+}
+
+// SessionKey implements Store.
+func (s *SQLite) SessionKey(key string) (SessionKey, bool, error) {
+	k, err := readKey(s.db, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SessionKey{}, false, nil
+	}
+	return k, err == nil, err
+}
+
+func readKey(q interface {
+	QueryRow(query string, args ...any) *sql.Row
+}, key string) (SessionKey, error) {
+	k := SessionKey{Key: key}
+	var created string
+	err := q.QueryRow(`SELECT session_id, fingerprint, created FROM session_keys WHERE key = ?`, key).
+		Scan(&k.SessionID, &k.Fingerprint, &created)
+	if err == nil {
+		k.Created, err = time.Parse(time.RFC3339Nano, created)
+	}
+	return k, err
 }
