@@ -487,10 +487,12 @@ func sessionEnv(token, gatewayURL, harness string, a manifest.Agent, tools []man
 	return env
 }
 
-// NewID returns a short, human-friendly session id.
+// NewID returns a new session's ID. Its 16 characters are 80 random bits, so
+// no two are the same, also across the many machines of a fleet (RFC 0035).
+// The commands take its first few.
 func NewID() string {
 	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32
-	b := make([]byte, 5)
+	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	for i := range b {
 		b[i] = alphabet[int(b[i])%len(alphabet)]

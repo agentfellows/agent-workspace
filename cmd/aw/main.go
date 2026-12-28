@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -47,7 +48,7 @@ Usage:
   aw run -f <manifest.yaml> --prompt "..."   run a headless session: prompt in, result out
   aw watch <session-id>               live view of a session's timer, budget and events
   aw sessions                         list sessions
-  aw events <session-id>              print a session's raw ledger
+  aw events <session-id>              print a session's raw ledger; the first few characters of the ID are enough
   aw workspaces                       list persistent workspaces
   aw manifest validate <file>         check a manifest
   aw prices [model-id]                show the price table, or the price of one model
@@ -328,24 +329,37 @@ func watchCmd(args []string) error {
 		return err
 	}
 	defer st.Close()
-	if _, err := sessionEvents(st, args[0]); err != nil {
+	id, err := findSession(st, args[0])
+	if err != nil {
 		return err
 	}
-	_, err = tea.NewProgram(tui.NewWatch(st, args[0]), tea.WithAltScreen()).Run()
+	_, err = tea.NewProgram(tui.NewWatch(st, id), tea.WithAltScreen()).Run()
 	return err
 }
 
-// sessionEvents returns every event of a session, or an error naming the
-// session when there are none.
-func sessionEvents(r ledger.Reader, id string) ([]ledger.Event, error) {
-	evs, err := r.Events(id, 0)
+// findSession returns the ID of the session a person means: the whole ID or
+// its first few characters, in either case, when only one session has them.
+func findSession(st ledger.Store, given string) (string, error) {
+	ids, err := st.Sessions()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if len(evs) == 0 {
-		return nil, fmt.Errorf("session %s: not found", id)
+	if slices.Contains(ids, given) {
+		return given, nil
 	}
-	return evs, nil
+	var found []string
+	for _, id := range ids {
+		if given != "" && strings.HasPrefix(id, strings.ToUpper(given)) {
+			found = append(found, id)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("session %s: not found", given)
+	case 1:
+		return found[0], nil
+	}
+	return "", fmt.Errorf("%d sessions begin with %s: give more of the ID, such as %s", len(found), given, found[0])
 }
 
 func sessionsCmd() error {
@@ -444,7 +458,11 @@ func eventsCmd(args []string) error {
 		return err
 	}
 	defer st.Close()
-	evs, err := sessionEvents(st, args[0])
+	id, err := findSession(st, args[0])
+	if err != nil {
+		return err
+	}
+	evs, err := st.Events(id, 0)
 	if err != nil {
 		return err
 	}

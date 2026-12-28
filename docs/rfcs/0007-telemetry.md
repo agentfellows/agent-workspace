@@ -135,7 +135,7 @@ session                                                        0s ────�
 
 - **Names are OpenTelemetry's own** where it has them (`gen_ai.…`, `server.address`), so that tools which know nothing of `aw` can draw a session. The rest start with `aw.`.
 - **Every span has** the session's ID (`gen_ai.conversation.id`) and the labels. Each batch names the `aw` it came from (`service.instance.id`): a random ID made once for each `AW_HOME`.
-- **A trace's ID is made from both.** A session's ID has five characters, which is not enough to tell sessions of many machines apart.
+- **A trace's ID is made from both.** A session's ID had five characters when this was built, which is not enough to tell sessions of many machines apart. Since RFC 0035 it has 16, and older sessions keep theirs.
 - **Moments are spans with no length, not logs.** OpenTelemetry would have them as logs. But agent-top answers a log with "ok" and does not store it, and other tools keep logs away from traces. One kind of data is also less to build.
 - **Tokens include those read from the cache,** as OpenTelemetry counts them. The record counts them apart.
 
