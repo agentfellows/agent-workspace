@@ -98,7 +98,7 @@ image() {
 on_server() { # runs a script there and prints what it printed
   local server id s
   server=$(output Server)
-  id=$(aws ssm send-command --instance-ids "$server" --document-name AWS-RunShellScript --parameters "commands=[\"$1\"]" --query Command.CommandId --output text)
+  id=$(aws ssm send-command --instance-ids "$server" --document-name AWS-RunShellScript --parameters "commands=[\"$1\"]" --query Command.CommandId --output text) || return 1 # a new server is not known there for its first minute
   while sleep 2; s=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$server" --query Status --output text 2>/dev/null || echo Pending); do
     case "$s" in Pending | InProgress | Delayed) ;; *) break ;; esac
   done
