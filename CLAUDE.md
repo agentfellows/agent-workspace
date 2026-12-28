@@ -28,6 +28,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser built |
 | M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | In progress: telemetry step 1 built |
 | M3 Public API and SDKs | tenants, templates, server and embed SDKs, webhooks, usage metering, spend caps | Planned |
+| M4 Fleet | one server, many workers that connect out to it, record in Postgres ([RFC 0035](docs/rfcs/0035-a-fleet-of-workers.md), accepted); after telemetry | Planned |
 
 Next: check `--sandbox lambda` (step 5 of [RFC 0033](docs/rfcs/0033-running-in-the-cloud.md))
 on AWS itself, which costs money, so only on the maintainer's word. Until then it has run only
