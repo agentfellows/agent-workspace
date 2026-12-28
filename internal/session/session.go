@@ -42,8 +42,11 @@ type Options struct {
 	// recorded in session.created; empty for one set by --upstream.
 	UpstreamName string
 	Keep         bool // keep the sandbox after exit, for debugging
-	Stdio        sandbox.Stdio
-	Log          io.Writer // progress messages for the owner
+	// RefuseHosts are hosts the sandbox never reaches, even when the manifest
+	// allows them.
+	RefuseHosts []string
+	Stdio       sandbox.Stdio
+	Log         io.Writer // progress messages for the owner
 
 	// Prompt makes the session headless: the harness gets the prompt on
 	// stdin, prints its result and exits. Empty means interactive.

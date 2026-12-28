@@ -46,6 +46,7 @@ func startOutsideEdge(spec Spec, listen func() (net.Listener, error)) (*outsideE
 	if err != nil {
 		return nil, err
 	}
+	policy.Refuse = spec.Network.Refuse
 	model, err := listen()
 	if err != nil {
 		return nil, err

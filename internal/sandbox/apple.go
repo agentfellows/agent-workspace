@@ -119,6 +119,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"-e", "AW_EDGE_SECRET",
 		"-e", "AW_EDGE_EGRESS="+egress,
 		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
+		"-e", "AW_EDGE_REFUSE="+strings.Join(spec.Network.Refuse, ","),
 		p.edgeImage(),
 	); err != nil {
 		return nil, missingImage(err, p.edgeImage())

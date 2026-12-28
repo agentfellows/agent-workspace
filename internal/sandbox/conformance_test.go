@@ -102,7 +102,7 @@ func conforms(t *testing.T, p Provider, image string) {
 		InputsDir:   dirs["inputs"],
 		SkillsDir:   dirs["skills"],
 		GatewayAddr: gw.Addr().String(),
-		Network:     Network{Egress: "deny"},
+		Network:     Network{Egress: "deny", Allow: []string{"example.com"}, Refuse: []string{"example.com"}},
 		EdgeSecret:  secret,
 	}
 	inst, err := p.Create(ctx, spec)
@@ -157,7 +157,8 @@ func conforms(t *testing.T, p Provider, image string) {
 	// Network.
 	want("the gateway", fetch+"fetch "+inst.GatewayURL()+"/v1/messages", fmt.Sprintf("gateway, edge %v", holds.NetworkEgressDeny))
 	if holds.NetworkEgressDeny {
-		refused("a host that is not allowed", fetch+"fetch http://example.com/")
+		refused("a host that is not allowed", fetch+"fetch http://example.org/")
+		refused("a host that is allowed, and refused all the same", fetch+"fetch http://example.com/")
 		const direct = "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; "
 		refused("a host, past the proxy", direct+fetch+"fetch http://example.com/")
 		refused("an address, past the proxy", direct+fetch+"fetch http://1.1.1.1/")

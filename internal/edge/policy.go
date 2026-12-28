@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,7 +23,8 @@ const (
 	ReasonIPLiteral      = "ip_literal"
 	ReasonPrivateAddress = "private_address"
 	ReasonUnreachable    = "unreachable"
-	ReasonAway           = "aw_away" // nobody holds the session to its limits now (RFC 0034)
+	ReasonRefusedHost    = "refused_host" // whoever runs the session refuses it, whatever its manifest says
+	ReasonAway           = "aw_away"      // nobody holds the session to its limits now (RFC 0034)
 )
 
 // Policy decides which hosts a sandbox may reach.
@@ -29,6 +32,9 @@ type Policy struct {
 	// AllowAll permits any public host on any port ("network.egress: allow").
 	AllowAll bool
 	Rules    []manifest.AllowRule
+	// Refuse are hosts that are never reached, even when the manifest allows
+	// them: by name, nor by another name for the same address.
+	Refuse []string
 }
 
 // NewPolicy builds a policy from a manifest's network section.
@@ -50,6 +56,9 @@ func (p Policy) Check(host string, port int) string {
 	if net.ParseIP(host) != nil {
 		return ReasonIPLiteral
 	}
+	if slices.ContainsFunc(p.Refuse, func(r string) bool { return sameHost(r, host) }) {
+		return ReasonRefusedHost
+	}
 	if p.AllowAll {
 		return ""
 	}
@@ -59,6 +68,10 @@ func (p Policy) Check(host string, port int) string {
 		}
 	}
 	return ReasonNotAllowed
+}
+
+func sameHost(a, b string) bool {
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
 }
 
 var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}

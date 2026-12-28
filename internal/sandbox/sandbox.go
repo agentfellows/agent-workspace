@@ -69,6 +69,7 @@ const CommandsMount = "/etc/claude-code"
 type Network struct {
 	Egress string   // "deny" or "allow"
 	Allow  []string // network.allow rules, already validated
+	Refuse []string // hosts never reached, whatever the rules say
 }
 
 // Stdio is the terminal wiring for an interactive command.

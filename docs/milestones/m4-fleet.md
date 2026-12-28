@@ -13,7 +13,7 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 - [ ] An application written for `aw serve` works with the fleet by changing its address
 - [ ] Sessions wait when every worker is full, and none is started twice
 - [ ] A worker that goes silent ends its sessions with an error that says why
-- [ ] No sandbox can reach the server
+- [x] No sandbox can reach the server
 
 ## Work items
 

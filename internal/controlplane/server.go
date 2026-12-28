@@ -60,6 +60,9 @@ type Config struct {
 	// (RFC 0035).
 	Slots int
 
+	// RefuseHosts are hosts no session reaches, whatever its manifest says.
+	RefuseHosts []string
+
 	// Worker is true when only a fleet's server calls the service, which gives
 	// each session its ID (RFC 0035).
 	Worker bool
@@ -227,6 +230,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		UpstreamName: up.Name,
 		Labels:       req.Labels,
 		Prompt:       req.Prompt,
+		RefuseHosts:  s.cfg.RefuseHosts,
 		OutputFormat: req.OutputFormat,
 		Prices:       s.cfg.Prices,
 		Workspaces:   s.cfg.Workspaces,

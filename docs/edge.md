@@ -164,6 +164,7 @@ calls. It was refused, and now it is visible.
 | `ip_literal` | An IP address was used instead of a name |
 | `private_address` | The name resolved to a private or local address |
 | `unreachable` | Allowed, but the connection could not be made |
+| `refused_host` | Whoever runs the session refuses this host, whatever the manifest says. A fleet's worker does so with the fleet's server |
 | `aw_away` | Allowed, but `aw` was not there to hold the session to its limits: see below |
 
 The edge reports every 10 seconds and once more when it stops. To read them:
