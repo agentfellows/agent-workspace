@@ -87,7 +87,7 @@ func TestAVersion1DatabaseIsUpgraded(t *testing.T) {
 		t.Fatalf("keys after the upgrade: created %v, err %v", created, err)
 	}
 	var v int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 2 {
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != schemaVersion {
 		t.Fatalf("user_version %d, %v", v, err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure Go, so aw still builds with CGO_ENABLED=0
@@ -16,7 +17,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 2
+const schemaVersion = 3
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -41,11 +42,26 @@ CREATE TABLE session_keys (
 ) WITHOUT ROWID;
 `
 
+// schemaV3 adds the outbox: which events are still to be sent as telemetry, in
+// order (RFC 0007). The events themselves are not copied.
+const schemaV3 = `
+CREATE TABLE outbox (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	session_id TEXT    NOT NULL,
+	seq        INTEGER NOT NULL
+);
+CREATE TABLE outbox_dropped (n INTEGER NOT NULL); -- one row: how many were given up, and not yet reported
+INSERT INTO outbox_dropped VALUES (0);
+`
+
 // SQLite is a Store in one SQLite database file shared by every session on
 // the machine. Several aw processes may use it at once: readers never block,
 // and writers take turns.
 type SQLite struct {
 	db *sql.DB
+
+	// outboxMax is how many events may wait to be sent, 0 for no outbox.
+	outboxMax atomic.Int64
 }
 
 // OpenSQLite opens the database at path, creating it and its schema if needed.
@@ -105,6 +121,11 @@ func (s *SQLite) migrate() error {
 			return err
 		}
 	}
+	if v < 3 {
+		if _, err := tx.Exec(schemaV3); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
 		return err
 	}
@@ -121,12 +142,12 @@ func (s *SQLite) Session(sessionID string) (Writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sessionWriter{db: s.db, sessionID: sessionID, seq: last, now: time.Now}, nil
+	return &sessionWriter{store: s, sessionID: sessionID, seq: last, now: time.Now}, nil
 }
 
 type sessionWriter struct {
 	mu        sync.Mutex
-	db        *sql.DB
+	store     *SQLite
 	sessionID string
 	seq       int64
 	now       func() time.Time
@@ -146,7 +167,7 @@ func (w *sessionWriter) Append(source, typ string, data any) (Event, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	ev := Event{Seq: w.seq + 1, Time: w.now().UTC(), SessionID: w.sessionID, Source: source, Type: typ, Data: raw}
-	if err := insert(w.db, ev); err != nil {
+	if err := w.store.append(ev); err != nil {
 		return Event{}, err
 	}
 	w.seq = ev.Seq
