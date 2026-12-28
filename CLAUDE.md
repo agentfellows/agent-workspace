@@ -34,7 +34,7 @@ on AWS itself, which costs money, so only on the maintainer's word. Until then i
 against a stand-in: `deploy/aws/test-local.sh`, which is to pass after any change to it.
 `aw serve` and its sandboxes run in the same place, both local or both in
 the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
-(telemetry) is a draft: nothing of it is built until the maintainer accepts it.
+(telemetry) is accepted, and is built next, a step at a time.
 
 ## Conventions
 
