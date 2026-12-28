@@ -2,7 +2,7 @@
 
 Agent Workspace runs an AI coding agent, such as Claude Code, OpenCode, pi, Kodelet or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
 
-Run a session from the terminal with `aw`, or from an application through `aw serve`, an HTTP API with Go and Rust SDKs.
+It starts on your laptop with one command. The same session files then run on a server, or on many machines at once.
 
 ```text
  you or your application ──► aw ──► sandbox: the agent and its workspace
@@ -12,23 +12,20 @@ Run a session from the terminal with `aw`, or from an application through `aw se
                               └── ledger:  every step, to read back or replay
 ```
 
-The words used throughout:
+## What it gives you
 
-| Word | What it means here |
+| You want to | It gives you |
 |---|---|
-| **Session** | One run of an agent, from start to end, with its own limits and record |
-| **Session file** | The YAML file that sets a session's limits. The docs also call it the manifest |
-| **Harness** | The agent program that runs in the sandbox, such as Claude Code |
-| **Sandbox** | The container the agent runs in |
-| **Gateway** | The part of `aw` that every model call passes through |
-| **Edge** | A small proxy beside the sandbox that every network connection passes through |
-| **Ledger** | The record of every session, a SQLite database on your machine |
+| Let an agent work on a task alone | `aw run --prompt`: a prompt in, a result and an exit code out, in a sandbox that reaches only what the task needs |
+| Give someone an agent without your API key: a teammate, a student, a contractor | A [link to a session](docs/sharing-a-session.md) with your budget, deadline and rules. They use it in a browser, and you can watch |
+| Run agents from your own application | [`aw serve`](docs/service-api.md), an HTTP API, with SDKs for Go and Rust and a terminal for your own page |
+| Give the agent your application's tools | [Tool services](docs/aw-tool.md) over MCP, a standard way to offer tools. Their credentials stay out of the sandbox |
+| Know what an agent did and what it cost | A record of every session, to read back or watch live, and [telemetry](docs/rfcs/0007-telemetry.md) for any OpenTelemetry collector |
+| Run more sessions than one machine holds | [A fleet](docs/fleet.md): one server, and machines that connect to it, with Docker or on Kubernetes |
 
-## What it is for
+[AgentFellows](https://github.com/agentfellows/agentfellows) runs its agents on it.
 
-- **Giving someone an agent:** a teammate, a student or a contractor gets an agent with a budget and a deadline, without your API key.
-- **Running agents on tasks unattended:** a prompt in, a result and an exit code out, in a sandbox that can only reach what the task needs.
-- **Building on it:** `aw serve` is an HTTP API with Go and Rust SDKs, for an application that runs sessions for its users. [AgentFellows](https://github.com/agentfellows/agentfellows) runs its agents on it.
+## What it enforces
 
 These limits are enforced outside the agent, so the agent cannot turn them off ([ADR 0004](docs/decisions/0004-enforce-boundaries-outside-the-harness.md)):
 
@@ -42,6 +39,18 @@ These limits are enforced outside the agent, so the agent cannot turn them off (
 | Models | With `agent.model` set, the gateway refuses any other model. |
 
 The network and file limits need a real sandbox: `--sandbox none` has neither. `aw` warns about a limit it knows it cannot enforce, and records it as a `policy.unenforced` event.
+
+The words used throughout:
+
+| Word | What it means here |
+|---|---|
+| **Session** | One run of an agent, from start to end, with its own limits and record |
+| **Session file** | The YAML file that sets a session's limits. The docs also call it the manifest |
+| **Harness** | The agent program that runs in the sandbox, such as Claude Code |
+| **Sandbox** | The container the agent runs in |
+| **Gateway** | The part of `aw` that every model call passes through |
+| **Edge** | A small proxy beside the sandbox that every network connection passes through |
+| **Ledger** | The record of every session, a SQLite database on your machine |
 
 ## Install
 
@@ -96,21 +105,31 @@ Wrote file successfully.
 $ node /workspace/hello.js
 Hello, World!
 The script printed: Hello, World!
-aw: session TB7RV completed: 3 requests, 7099 tokens, $0.0000
+aw: session TB7RVK2M9QXDH4WE completed: 3 requests, 7099 tokens, $0.0000
 ```
 
-`TB7RV` is the session's ID. The commands below take it.
+`TB7RVK2M9QXDH4WE` is the session's ID. Commands take it, or its first few characters.
 
-Without `--prompt`, the agent opens in your terminal. `bin/aw watch ID`, in a second terminal, shows a session's time, spend and events as they happen.
+Without `--prompt`, the agent opens in your terminal. A session's files are in `~/.agent-workspace/sessions/ID/`.
 
-```sh
-bin/aw sessions          # every session, with its outcome and cost
-bin/aw events ID         # a session's record, as JSON lines
-bin/aw workspaces        # workspaces kept between sessions
-bin/aw prices            # the price table in effect
-```
+## Commands
 
-A session's files are in `~/.agent-workspace/sessions/ID/`.
+| Command | What it does |
+|---|---|
+| `aw run -f FILE` | Runs a session, with the agent in your terminal |
+| `aw run -f FILE --prompt "..."` | Runs a session by itself, and prints the result |
+| `aw watch ID` | Shows a session's time, spend and events as they happen |
+| `aw sessions` | Lists every session, with its outcome and cost |
+| `aw events ID` | Prints a session's record, as JSON lines |
+| `aw workspaces` | Lists the workspaces kept between sessions |
+| `aw manifest validate FILE` | Checks a session file |
+| `aw prices [MODEL]` | Shows the price table in effect, or one model's price |
+| `aw serve` | Runs sessions for an application, over HTTP |
+| `aw fleet start` | Runs the server of a fleet |
+| `aw fleet join-code`, `workers`, `drain`, `resume`, `remove` | Manage the fleet's machines |
+| `aw worker join`, `aw worker start` | Make this machine part of a fleet, and run its sessions |
+
+The build puts it at `bin/aw`. `aw run -h`, `aw serve -h`, `aw fleet start -h` and `aw worker start -h` list the flags.
 
 ### Exit codes
 
@@ -134,6 +153,8 @@ A session's files are in `~/.agent-workspace/sessions/ID/`.
 | `AW_HOME` | Where `aw` keeps its state. Default `~/.agent-workspace` |
 | `AW_PRICES` | Your price file. Default `$AW_HOME/prices.toml` |
 | `AW_API_KEY` | The key callers of `aw serve` must send. By default one is created in `$AW_HOME/api-key` |
+| `AW_DATABASE_URL` | The Postgres database of a fleet's server |
+| `AW_FLEET` | The fleet's server, for the `aw fleet` commands that manage it |
 | `AW_DOCKER_RUNTIME` | The Docker runtime `aw serve` uses. The same as `--docker-runtime` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | An OpenTelemetry collector to send telemetry to, such as `http://127.0.0.1:4318`. Without it nothing is sent. [What is sent](docs/rfcs/0007-telemetry.md) |
 
@@ -213,11 +234,22 @@ curl -s -H "Authorization: Bearer $KEY" $API/sessions/$ID/output
 
 The SDKs in [`sdk/go`](sdk/go) and [`sdk/rust`](sdk/rust) do the same from code. [How the service API works](docs/service-api.md) has every request and answer.
 
-To reach it from another machine, serve it over HTTPS with a certificate: `aw serve --addr 0.0.0.0:7171 --tls-cert cert.pem --tls-key key.pem`. Without one it listens on loopback only. See [serving over TLS](docs/service-api.md#serving-over-tls), or [running on one cloud server](docs/cloud-server.md) for the whole setup, step by step.
+To reach it from another machine it needs HTTPS: see [serving over TLS](docs/service-api.md#serving-over-tls), or [one cloud server](docs/cloud-server.md) for the whole setup.
 
 ## Let someone else use a session
 
 A session can be shared: you send a link, and someone uses the agent from their browser under your budget and rules, while you watch their terminal live. It is off unless the session file has `sharing: {join: true}`. [Sharing a session](docs/sharing-a-session.md) shows how, and how to put the terminal in your own page.
+
+## Where it runs
+
+An application's code stays the same in each. Only the address changes.
+
+| You have | Use |
+|---|---|
+| A laptop | `aw run`, or `aw serve` beside your application |
+| One server | [`aw serve` behind HTTPS](docs/cloud-server.md). The right start for most teams |
+| Many machines, or Kubernetes | [A fleet](docs/fleet.md): `aw fleet start` on one, `aw worker start` on the others |
+| An AWS account, and no wish to run machines for the sandboxes | [`aw serve --sandbox lambda`](docs/aws-lambda.md). New, and so far run only against a stand-in for AWS |
 
 ## When something goes wrong
 
@@ -233,13 +265,22 @@ A session can be shared: you send a link, and someone uses the agent from their 
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): the parts, the boundaries and what each trusts
-- [How a headless session works](docs/headless-sessions.md) and [how a sandbox reaches the network](docs/edge.md)
-- [Sharing a session](docs/sharing-a-session.md) with someone in a browser
-- [Running on one cloud server](docs/cloud-server.md)
-- [Sandboxes on AWS, one virtual machine a session](docs/aws-lambda.md)
-- [Pricing](docs/pricing.md): how a reply becomes dollars, and pricing a model yourself
-- [Decisions](docs/decisions/), [RFCs](docs/rfcs/) and [milestones](docs/milestones/)
+| Page | Read it to |
+|---|---|
+| [Architecture](docs/architecture.md) | See the parts, and what each one trusts. Start here to change the code |
+| [Headless sessions](docs/headless-sessions.md) | Follow a session with nobody at the terminal, and learn how each one can end |
+| [Session file](docs/rfcs/0001-session-manifest.md) | Look up a field |
+| [Service API](docs/service-api.md) | Call `aw serve` from your application |
+| [Sharing a session](docs/sharing-a-session.md) | Send someone a link, or put the terminal in your own page |
+| [Tools](docs/aw-tool.md) | Let the agent call your application |
+| [Network](docs/edge.md) | Know what a sandbox can reach, and what is always refused |
+| [Sandbox runtimes](docs/sandbox-runtimes.md) | Give each session a kernel of its own, for code you do not trust |
+| [Workspace lifecycle](docs/workspace-lifecycle.md) | Find a session's files, or clean up after a crash |
+| [Pricing](docs/pricing.md) | Understand a cost, or price a model yourself |
+| [One cloud server](docs/cloud-server.md) | Put it on a server, with HTTPS, a firewall and backups |
+| [A fleet](docs/fleet.md) | Run sessions on many machines, or on Kubernetes |
+| [Sandboxes on AWS](docs/aws-lambda.md) | Give each session a virtual machine on AWS |
+| [Decisions](docs/decisions/), [RFCs](docs/rfcs/), [milestones](docs/milestones/) | Learn why it is built this way, and what comes next |
 
 ## Repository layout
 
@@ -250,7 +291,7 @@ cmd/aw-shim/       holds a shared session's terminal inside its sandbox
 internal/
   manifest/        reads and checks the session file
   session/         a session from start to end
-  sandbox/         Docker, Apple containers and none
+  sandbox/         Docker, Apple containers, AWS Lambda and none
   edge/            the sandbox's only way out
   gateway/         the model proxy: key, metering, budget
   upstream/        the model providers aw serve may use
@@ -259,9 +300,12 @@ internal/
   shim/            the terminal held by aw-shim
   replay/          works out a session's state from its record
   controlplane/    aw serve
+  fleet/           a fleet's server, and a worker's connection to it
+  record/          answers questions about a session, for both
   workspace/       workspaces kept between sessions
   tui/             aw watch
-images/            a sandbox image per agent, and the edge's
+images/            a sandbox image per agent, the edge's, and aw's own
+deploy/            set-ups for Kubernetes and AWS
 sdk/               the Go and Rust SDKs, and the browser terminal
 examples/          session files, and a tool service
 docs/              how it works, decisions, RFCs, milestones
@@ -269,7 +313,7 @@ docs/              how it works, decisions, RFCs, milestones
 
 ## Status
 
-Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Sessions run on one machine; shared sessions go on through a restart of `aw serve`, and the others end with it. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
+Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Shared sessions go on through a restart of `aw serve`, and the others end with it. The fleet is new: it is checked on one computer, and not yet on rented machines. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
 
 ## Contributing
 
