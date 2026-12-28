@@ -249,7 +249,7 @@ An application's code stays the same in each. Only the address changes.
 | A laptop | `aw run`, or `aw serve` beside your application |
 | One server | [`aw serve` behind HTTPS](docs/cloud-server.md). The right start for most teams |
 | Many machines, or Kubernetes | [A fleet](docs/fleet.md): `aw fleet start` on one, `aw worker start` on the others |
-| An AWS account, and no wish to run machines for the sandboxes | [`aw serve --sandbox lambda`](docs/aws-lambda.md). New, and so far run only against a stand-in for AWS |
+| An AWS account, and no wish to run machines for the sandboxes | [`aw serve --sandbox lambda`](docs/aws-lambda.md). New: checked on AWS, not yet used for long |
 
 ## When something goes wrong
 
@@ -313,7 +313,7 @@ docs/              how it works, decisions, RFCs, milestones
 
 ## Status
 
-Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Shared sessions go on through a restart of `aw serve`, and the others end with it. The fleet is new: it is checked on one computer, and not yet on rented machines. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
+Early: it runs, and is tested with real agents on macOS and Linux, but the API and the session file may change before 1.0. Shared sessions go on through a restart of `aw serve`, and the others end with it. The fleet is new: it is checked on three machines and on AWS's Kubernetes, not yet over days. On Linux, run `aw` as an ordinary user: as root, the sandbox cannot write to its workspace.
 
 ## Contributing
 

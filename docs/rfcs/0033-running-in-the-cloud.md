@@ -219,7 +219,7 @@ A service that fails one of those in bold is not built. The others can be weighe
 2. **Change `sandbox.Provider` to match ADR 0010,** Docker behaving as before. Done on 2026-12-26, with `TestProvidersConform`, which every provider must pass.
 3. **Run the AWS trial,** its scripts tried on one machine first. Record it here and choose. Try Cloudflare only if AWS fails or an owner needs it.
 4. **Build the shared parts:** files, the edge's password, the shim's commands. Done on 2026-12-27.
-5. **Build the provider.** Built on 2026-12-27; its check on AWS is still to come. It is behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
+5. **Build the provider.** Built on 2026-12-27, and checked on AWS on 2026-12-28. It is behind ADR 0010's conformance tests, with a script that sets up the private network, so that no owner has to get the rules right by hand.
 
 ## Alternatives considered
 
@@ -251,7 +251,7 @@ A service that fails one of those in bold is not built. The others can be weighe
 
 ## Implementation status
 
-Setups 1 and 2 work today. Setup 3 is built (2026-12-27) as `--sandbox lambda`, and has run only against a stand-in for AWS:
+Setups 1 and 2 work today. Setup 3 is built (2026-12-27) as `--sandbox lambda`, and passed its check on AWS on 2026-12-28:
 
 | Part | Where |
 |---|---|
@@ -262,7 +262,9 @@ Setups 1 and 2 work today. Setup 3 is built (2026-12-27) as `--sandbox lambda`, 
 | The provider, its check of the network and its clean-up of leftovers | `internal/sandbox/lambda.go` |
 | The private network, the server and the images | `deploy/aws` |
 
-`deploy/aws/test-local.sh` rehearses it all on one machine: the conformance test, two agents at once, and an `aw serve` that is killed. That says nothing of AWS's network. Before anyone relies on this, the same two programs, `TestProvidersConform` and `deploy/aws/rehearse`, are run on the server `deploy/aws` makes.
+`deploy/aws/test-local.sh` rehearses it all on one machine: the conformance test, two agents at once, and an `aw serve` that is killed. That says nothing of AWS's network. So the same two programs, `TestProvidersConform` and `deploy/aws/rehearse`, are run on the server `deploy/aws` makes.
+
+**On AWS, 2026-12-28,** in `us-east-1`, both passed. Then, with Claude Code and a stand-in for the model: four sessions ran at once, which is all a new account's 8 GB holds, and a fifth ended with AWS's own message about the limit. A shared session took what was typed, and its machine was gone 5 seconds after it was revoked. The check found one fault, in `setup.sh check`: run in a new server's first minute, it never ended.
 
 **AWS is driven through its command line,** as Docker is (ADR 0005): the trial proved these very commands, and AWS's library would be a large new dependency for six calls.
 

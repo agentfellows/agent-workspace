@@ -1,6 +1,6 @@
 # M4: Fleet
 
-- **Status:** 🟡 Built, and checked on one computer. A round on rented machines is left
+- **Status:** ✅ Done on 2026-12-28: built, and checked on rented machines and on EKS ([how](../fleet.md#how-this-page-was-checked))
 - **Goal:** One server runs sessions on many machines, and an application talks to it as it
   talks to one `aw serve`.
 
@@ -9,8 +9,8 @@ It is built after telemetry (M2) and does not wait for M3. The design is
 
 ## Exit criteria
 
-- [ ] A machine behind a home router joins with one code, and opens no port
-- [ ] An application written for `aw serve` works with the fleet by changing its address
+- [x] A machine behind a home router joins with one code, and opens no port
+- [x] An application written for `aw serve` works with the fleet by changing its address
 - [x] Sessions wait when every worker is full, and none is started twice
 - [x] A worker that goes silent ends its sessions with an error that says why
 - [x] No sandbox can reach the server
