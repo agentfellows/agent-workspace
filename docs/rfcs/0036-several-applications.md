@@ -223,4 +223,6 @@ Made by the maintainer on 2026-12-28:
 
 **Step 5, the sample application, is built:** [`examples/sample-app`](../../examples/sample-app), explained in [Building an application](../building-an-application.md). A test runs it against the service, from its Start button to the result that the webhook brings.
 
-**Checked on one Mac only:** `aw serve` and a fleet in the tests, and the sample in a browser with Docker. Not yet on a cloud, and not with a real model.
+**Checked on one Mac only:** `aw serve` and a fleet in the tests, and the sample in a browser with Docker. Not yet on a cloud.
+
+**Run once with a real model,** on 2026-12-28: the sample on one Mac, with Claude Code and DeepSeek, and a cap of $1. The agent did two small tasks in 5 model calls. The record, `GET /v1/usage`, `aw app list` and the webhook had the same cost, and a second session with a $1 budget was refused with `spend_cap`. The model key was not found in the sandbox, the record or the logs. The cost itself was too high, because DeepSeek repeats the name of the model it was asked for. RFC 0010's `models` corrects that, and has been tested with a stand-in provider only.
