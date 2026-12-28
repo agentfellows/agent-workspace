@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/session"
@@ -73,16 +74,16 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 				if st.Outcome != "" {
 					msg = "session " + id + " has already ended (" + st.Outcome + ")"
 				}
-				writeError(w, http.StatusConflict, aw.CodeConflict, msg)
+				apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, msg)
 			}
 			return
 		}
 		if rn.share == nil {
-			writeError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" is not shared: its manifest does not have sharing.join")
+			apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" is not shared: its manifest does not have sharing.join")
 			return
 		}
 		if live := rn.manifest.Observers.Live; role == relay.Observer && live != nil && !*live {
-			writeError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" may not be watched: its manifest has observers.live: false")
+			apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" may not be watched: its manifest has observers.live: false")
 			return
 		}
 		// An application asks for a link as soon as it has created the
@@ -90,14 +91,14 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 		select {
 		case <-rn.share.ready:
 		case <-rn.done:
-			writeError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" has already ended")
+			apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, "session "+id+" has already ended")
 			return
 		case <-r.Context().Done():
 			return
 		}
 		token, expires, err := rn.share.relay.NewToken(role)
 		if err != nil {
-			writeError(w, http.StatusConflict, aw.CodeConflict, err.Error())
+			apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, err.Error())
 			return
 		}
 		base := s.cfg.PublicURL
@@ -107,7 +108,7 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 				base.Scheme = "https"
 			}
 		}
-		writeJSON(w, http.StatusCreated, aw.ShareToken{Token: token, URL: relay.Link(base, id, role, token), ExpiresAt: expires.UTC()})
+		apihttp.WriteJSON(w, http.StatusCreated, aw.ShareToken{Token: token, URL: relay.Link(base, id, role, token), ExpiresAt: expires.UTC()})
 	}
 }
 
@@ -119,7 +120,7 @@ func (s *Server) recording(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.Open(filepath.Join(session.Dir(s.cfg.Home, id), session.RecordingFile))
 	if err != nil {
-		writeError(w, http.StatusNotFound, aw.CodeNotFound, "session "+id+" has no recording")
+		apihttp.WriteError(w, http.StatusNotFound, aw.CodeNotFound, "session "+id+" has no recording")
 		return
 	}
 	defer f.Close()

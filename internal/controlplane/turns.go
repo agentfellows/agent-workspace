@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/session"
@@ -23,16 +24,16 @@ const turnWait = 10 * time.Second
 func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req aw.CreateTurnRequest
-	if !decode(w, r, &req) {
+	if !apihttp.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Prompt) == "" {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required")
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "prompt is required")
 		return
 	}
 	tm, err := manifest.Parse([]byte(req.Manifest))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "manifest: "+strings.Join(splitErrors(err), "; "))
 		return
 	}
 	key, ok := idempotencyKey(w, r)
@@ -45,7 +46,7 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		st, evs, found, err := s.lookup(id)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+			apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 			return
 		}
 		if found && replayTurn(w, st, evs, key, fp) {
@@ -57,7 +58,7 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rn.turns == nil {
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is not warm, so it takes no turns", id))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is not warm, so it takes no turns", id))
 		return
 	}
 	rn.turnMu.Lock()
@@ -66,32 +67,32 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 	// Read again under the lock: a turn may have started since.
 	st, evs, _, err := s.lookup(id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	if key != "" && replayTurn(w, st, evs, key, fp) {
 		return
 	}
 	if st.Status != aw.StatusIdle {
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is %s: a turn needs it idle", id, st.Status))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is %s: a turn needs it idle", id, st.Status))
 		return
 	}
 	if field := manifest.TurnMismatch(rn.manifest, tm); field != "" {
-		writeError(w, http.StatusUnprocessableEntity, aw.CodeTurnMismatch,
+		apihttp.WriteError(w, http.StatusUnprocessableEntity, aw.CodeTurnMismatch,
 			fmt.Sprintf("the turn's manifest differs from the session's in %s, which a turn cannot change", field))
 		return
 	}
 	if st.LifeEndsAt != nil && !time.Now().Before(*st.LifeEndsAt) {
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has reached the end of its life", id))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has reached the end of its life", id))
 		return
 	}
 	select {
 	case rn.turns <- session.Turn{Manifest: tm, Prompt: req.Prompt, IdempotencyKey: key, Fingerprint: fp}:
 	case <-rn.done:
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s ended before it took the turn", id))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s ended before it took the turn", id))
 		return
 	case <-time.After(turnWait):
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s did not take the turn", id))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s did not take the turn", id))
 		return
 	}
 	// Answer once the turn is recorded, so the session returned is running it.
@@ -101,10 +102,10 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 		now, _, _, err := s.lookup(id)
 		if err == nil && (now.Turns >= want || now.Outcome != "") || time.Now().After(deadline) {
 			if err != nil {
-				writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+				apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 				return
 			}
-			writeJSON(w, http.StatusCreated, now)
+			apihttp.WriteJSON(w, http.StatusCreated, now)
 			return
 		}
 		time.Sleep(s.cfg.PollEvery / 5)
@@ -123,16 +124,16 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 	defer rn.turnMu.Unlock()
 	st, _, _, err := s.lookup(id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return
 	}
 	if st.Status != aw.StatusIdle {
-		writeError(w, http.StatusConflict, aw.CodeConflict,
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict,
 			fmt.Sprintf("session %s is %s: only an idle session is ended; revoke a running one", id, st.Status))
 		return
 	}
 	rn.cancel(session.ErrEnd)
-	writeJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "ending"})
+	apihttp.WriteJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "ending"})
 }
 
 // replayTurn answers a turn's request whose idempotency key started a turn
@@ -144,11 +145,11 @@ func replayTurn(w http.ResponseWriter, st aw.Session, evs []ledger.Event, key, f
 			continue
 		}
 		if t.Fingerprint != fp {
-			writeError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different turn")
+			apihttp.WriteError(w, http.StatusUnprocessableEntity, aw.CodeIdempotencyKeyReused, "this idempotency key was used for a different turn")
 			return true
 		}
 		w.Header().Set(aw.IdempotentReplayedHeader, "true")
-		writeJSON(w, http.StatusOK, st)
+		apihttp.WriteJSON(w, http.StatusOK, st)
 		return true
 	}
 	return false
@@ -169,9 +170,9 @@ func (s *Server) runHere(w http.ResponseWriter, id string) (*run, bool) {
 	}
 	switch {
 	case st.Outcome != "":
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s has already ended (%s)", id, st.Outcome))
 	default:
-		writeError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is not run by this service", id))
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("session %s is not run by this service", id))
 	}
 	return nil, false
 }
@@ -216,7 +217,7 @@ func idempotencyKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", true
 	}
 	if len(key) != 1 || !validKey(key[0]) {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, aw.IdempotencyKeyHeader+" must be one value of 1 to 255 printable ASCII characters")
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, aw.IdempotencyKeyHeader+" must be one value of 1 to 255 printable ASCII characters")
 		return "", false
 	}
 	return key[0], true
@@ -240,7 +241,7 @@ func turnParam(w http.ResponseWriter, r *http.Request) (int, bool) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		writeError(w, http.StatusBadRequest, aw.CodeInvalid, "turn must be a turn's number, 1 or more")
+		apihttp.WriteError(w, http.StatusBadRequest, aw.CodeInvalid, "turn must be a turn's number, 1 or more")
 		return 0, false
 	}
 	return n, true

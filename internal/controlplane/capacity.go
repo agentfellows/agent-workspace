@@ -3,6 +3,7 @@ package controlplane
 import (
 	"net/http"
 
+	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -31,7 +32,7 @@ func (s *Server) freeSlot() {
 	s.starting--
 }
 
-func (s *Server) capacity() aw.Capacity {
+func (s *Server) Capacity() aw.Capacity {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := aw.Capacity{Slots: s.cfg.Slots, Used: len(s.running) + s.starting, Draining: s.draining}
@@ -42,16 +43,16 @@ func (s *Server) capacity() aw.Capacity {
 }
 
 func (s *Server) getCapacity(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.capacity())
+	apihttp.WriteJSON(w, http.StatusOK, s.Capacity())
 }
 
 func (s *Server) setCapacity(w http.ResponseWriter, r *http.Request) {
 	var req aw.SetCapacityRequest
-	if !decode(w, r, &req) {
+	if !apihttp.Decode(w, r, &req) {
 		return
 	}
 	s.mu.Lock()
 	s.draining = req.Draining
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, s.capacity())
+	apihttp.WriteJSON(w, http.StatusOK, s.Capacity())
 }
