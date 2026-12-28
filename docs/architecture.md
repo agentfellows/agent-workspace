@@ -92,6 +92,7 @@ Pages with pictures for each part:
 | `internal/controlplane` | The service API (`aw serve`): sessions over HTTP | session, ledger, replay, `sdk/go` types | how sessions are isolated |
 | `internal/fleet` | The fleet's server ([RFC 0035](rfcs/0035-a-fleet-of-workers.md)); and a worker's connection to it: joining, the line, the record in Postgres | ledger, `sdk/go` types | how sessions are run or isolated |
 | `internal/apihttp` | Reading, answering and authenticating API requests | `sdk/go` types | what is asked |
+| `internal/record` | Answer the API's questions about a session from its record | ledger, replay, `sdk/go` types | where the record is kept |
 | `internal/replay` | Derive a session's state from events | ledger (+ payload types) | how events were produced |
 | `internal/telemetry` | Send events to an OpenTelemetry collector, as spans | ledger (+ payload types) | how events were produced |
 | `internal/tui` | Terminal views | replay, ledger | sandbox, gateway internals |
