@@ -67,7 +67,7 @@ var moments = map[string]bool{
 func used(typ string) bool {
 	switch typ {
 	case ledger.SessionCreated, ledger.SessionStarted, ledger.SessionEnded, ledger.TurnStarted,
-		ledger.TurnEnded, ledger.ModelRequest, ledger.BudgetConsumed, ledger.ModelFailed:
+		ledger.TurnEnded, ledger.ModelRequest, ledger.BudgetConsumed, ledger.ModelFailed, gateway.ToolCalled:
 		return true
 	}
 	return moments[typ]
@@ -168,6 +168,19 @@ func (t *trace) apply(ev ledger.Event) []span {
 		}
 	}
 	return nil
+}
+
+// tool is the span of a tool call, which is not in the record. Its time is an
+// estimate: from the model's answer to the request that brought the result.
+func (t *trace) tool(w ledger.Waiting) span {
+	var c gateway.ToolCall
+	_ = w.Decode(&c)
+	s := t.span("tool/"+strconv.FormatInt(w.ID, 10), t.parent(), "execute_tool "+c.Name, c.Started, w.Time,
+		text("gen_ai.operation.name", "execute_tool"), text("gen_ai.tool.name", c.Name), text("aw.tool.worked", c.Worked))
+	if c.Worked == gateway.WorkedNo {
+		s.Status = &status{statusError}
+	}
+	return s
 }
 
 // chat is the span of a model call. It ends the wait for its answer.

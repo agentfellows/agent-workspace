@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is stored in the database's user_version. Raise it, and add a
 // step to migrate, whenever the schema changes.
-const schemaVersion = 3
+const schemaVersion = 4
 
 const schemaV1 = `
 CREATE TABLE events (
@@ -52,6 +52,14 @@ CREATE TABLE outbox (
 );
 CREATE TABLE outbox_dropped (n INTEGER NOT NULL); -- one row: how many were given up, and not yet reported
 INSERT INTO outbox_dropped VALUES (0);
+`
+
+// schemaV4 lets the outbox hold what is not in the record. Such an entry has
+// its own time, type and data, and seq is the event it came after.
+const schemaV4 = `
+ALTER TABLE outbox ADD COLUMN time TEXT;
+ALTER TABLE outbox ADD COLUMN type TEXT;
+ALTER TABLE outbox ADD COLUMN data TEXT;
 `
 
 // SQLite is a Store in one SQLite database file shared by every session on
@@ -123,6 +131,11 @@ func (s *SQLite) migrate() error {
 	}
 	if v < 3 {
 		if _, err := tx.Exec(schemaV3); err != nil {
+			return err
+		}
+	}
+	if v < 4 {
+		if _, err := tx.Exec(schemaV4); err != nil {
 			return err
 		}
 	}

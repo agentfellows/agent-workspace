@@ -250,16 +250,17 @@ func (p *Publisher) next() (*batch, error) {
 				return nil, err
 			}
 			for _, b := range before {
-				if b.Seq < ev.Seq {
+				if b.Seq < ev.Seq || ev.NotRecorded && b.Seq == ev.Seq {
 					t.apply(b)
 				}
 			}
 			p.traces[ev.SessionID] = t
 		}
-		if ev.Seq <= t.lastSeq {
-			continue
+		if ev.NotRecorded {
+			spans = append(spans, t.tool(ev))
+		} else if ev.Seq > t.lastSeq {
+			spans = append(spans, t.apply(ev.Event)...)
 		}
-		spans = append(spans, t.apply(ev.Event)...)
 		if t.ended {
 			delete(p.traces, ev.SessionID)
 		}

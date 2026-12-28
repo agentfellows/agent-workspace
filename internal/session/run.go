@@ -63,6 +63,8 @@ type running struct {
 	dir string // the session's own folder
 	res Result
 	led *recorder
+	// tell sends telemetry that is not for the record; nil sends none.
+	tell func(typ string, data any)
 
 	share     *relay.Relay // nil unless the session is shared
 	shimWaits bool         // checkShim's
@@ -155,6 +157,7 @@ func (s *running) openRecord(stop context.CancelCauseFunc) error {
 		return err
 	}
 	s.led = &recorder{Writer: writer, stop: stop}
+	s.tell = store.Telemetry(s.id)
 	s.atEnd(func() { s.endShare(OutcomeError) }) // for a return that did not say
 	return nil
 }
@@ -505,6 +508,7 @@ func (s *running) newGateway(tm *manifest.Manifest, expiresAt time.Time) *gatewa
 		Calls:         &s.calls,
 		Used:          s.counted.Used,
 		Refused:       s.counted.Refused,
+		Telemetry:     s.tell,
 	})
 	s.current.Store(gw)
 	return gw

@@ -93,6 +93,10 @@ type Store interface {
 	// created it. Of several concurrent calls with one key, exactly one
 	// creates it, across every process sharing the store.
 	ReserveSessionKey(key, sessionID, fingerprint string) (SessionKey, bool, error)
+	// Telemetry returns what sends something about a session that is not in
+	// its record (RFC 0007), or nil when no telemetry is sent. It is done on
+	// a best effort: nothing says when it failed.
+	Telemetry(sessionID string) func(typ string, data any)
 }
 
 // SessionKey is an idempotency key for creating a session (RFC 0015).

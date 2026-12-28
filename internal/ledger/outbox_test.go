@@ -73,3 +73,30 @@ func TestAFullOutboxGivesUpTheOldestAndCountsThem(t *testing.T) {
 		t.Fatalf("%d still to report, want 1", dropped)
 	}
 }
+
+func TestTelemetryThatIsNotRecorded(t *testing.T) {
+	s, _ := openTest(t)
+	if s.Telemetry("A") != nil {
+		t.Fatal("something listens with no outbox")
+	}
+	s.UseOutbox(OutboxMax)
+	w, _ := s.Session("A")
+	tell := s.Telemetry("A")
+	for _, typ := range []string{"one", "two"} {
+		if _, err := w.Append("test", typ, nil); err != nil {
+			t.Fatal(err)
+		}
+		tell("after "+typ, map[string]int{"n": 1})
+	}
+	evs, _, err := s.Waiting(10)
+	if err != nil || len(evs) != 4 {
+		t.Fatalf("%+v, %v", evs, err)
+	}
+	last := evs[3]
+	if !last.NotRecorded || last.Type != "after two" || last.Seq != 2 || string(last.Data) != `{"n":1}` || last.Time.IsZero() || evs[2].NotRecorded {
+		t.Errorf("%+v", evs[2:])
+	}
+	if rec, _ := s.Events("A", 0); len(rec) != 2 {
+		t.Errorf("the record has %+v", rec)
+	}
+}
