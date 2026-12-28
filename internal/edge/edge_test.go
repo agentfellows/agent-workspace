@@ -342,9 +342,19 @@ func TestPlainHTTPCountsAnUploadWithoutLength(t *testing.T) {
 	}
 	io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	rep := rec.Take()
-	if len(rep.Allowed) != 1 || rep.Allowed[0].BytesOut != 12 {
-		t.Errorf("report %+v, want 12 bytes out", rep)
+	// They are counted once the whole answer is sent, so just after it is here.
+	var out int64
+	for range 500 {
+		for _, a := range rec.Take().Allowed {
+			out += a.BytesOut
+		}
+		if out > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if out != 12 {
+		t.Errorf("%d bytes out, want 12", out)
 	}
 }
 
