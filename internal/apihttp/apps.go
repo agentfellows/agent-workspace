@@ -52,6 +52,11 @@ func (m AppManager) check(a aw.App) error {
 	if a.CapUSD < 0 {
 		return errors.New("cap_usd must be 0 or more; 0 is no cap")
 	}
+	if a.Webhook != "" {
+		if err := apps.ValidWebhook(a.Webhook); err != nil {
+			return err
+		}
+	}
 	if m.Upstreams == nil || m.Upstreams.Len() == 0 {
 		return nil
 	}
@@ -68,7 +73,10 @@ func (m AppManager) create(w http.ResponseWriter, r *http.Request) {
 	if !Decode(w, r, &req) {
 		return
 	}
-	app := aw.App{Name: req.Name, Sessions: req.Sessions, CapUSD: req.CapUSD, Upstreams: req.Upstreams}
+	app := aw.App{Name: req.Name, Sessions: req.Sessions, CapUSD: req.CapUSD, Upstreams: req.Upstreams, Webhook: req.Webhook}
+	if app.Webhook != "" {
+		app.WebhookSecret = aw.NewWebhookSecret()
+	}
 	if err := errors.Join(apps.ValidName(app.Name), m.check(app)); err != nil {
 		WriteError(w, http.StatusBadRequest, aw.CodeInvalid, err.Error())
 		return
@@ -110,6 +118,12 @@ func (m AppManager) change(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.Upstreams != nil {
 			a.Upstreams = *req.Upstreams
+		}
+		if req.Webhook != nil {
+			a.Webhook = *req.Webhook
+			if a.Webhook != "" {
+				a.WebhookSecret = aw.NewWebhookSecret()
+			}
 		}
 		if wrong = m.check(*a); wrong != nil {
 			*a = was

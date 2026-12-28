@@ -35,6 +35,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/session"
 	"github.com/agentfellows/agent-workspace/internal/tui"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
+	"github.com/agentfellows/agent-workspace/internal/webhook"
 	"github.com/agentfellows/agent-workspace/internal/workspace"
 )
 
@@ -650,6 +651,10 @@ func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config, fallb
 	stop := publish(publisher(st))
 	if !cfg.Worker { // a fleet's applications are its server's
 		cfg.Apps = st
+		untell := tellApps(&webhook.Sender{Store: st, Log: os.Stderr,
+			Events: func(_ context.Context, id string) ([]ledger.Event, error) { return st.Events(id, 0) }})
+		publishing := stop
+		stop = func() { untell(); publishing() }
 	}
 	cfg.Home, cfg.Store, cfg.GatewayAddr, cfg.Slots, cfg.Log = home(), st, o.gatewayAddr, o.slots, os.Stderr
 	return controlplane.New(cfg), func() { stop(); st.Close() }, nil

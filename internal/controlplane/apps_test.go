@@ -2,10 +2,16 @@ package controlplane_test
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"os"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp/apihttptest"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/webhook"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -68,6 +74,16 @@ func TestNoKeyIsStored(t *testing.T) {
 			t.Errorf("%s has the key", name)
 		}
 	}
+}
+
+func TestAnApplicationIsTold(t *testing.T) {
+	f := setup(t)
+	sender := &webhook.Sender{Store: f.store, Log: io.Discard, Poll: 5 * time.Millisecond, Delays: slices.Repeat([]time.Duration{10 * time.Millisecond}, 1000),
+		Events: func(_ context.Context, id string) ([]ledger.Event, error) { return f.store.Events(id, 0) }}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go sender.Run(ctx)
+	apihttptest.Webhooks(t, apihttptest.Service{URL: f.url, Owner: f.client})
 }
 
 func TestAnApplicationSpends(t *testing.T) {

@@ -9,8 +9,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
@@ -37,11 +40,59 @@ type Store interface {
 	// RemoveApp removes an application and its keys.
 	RemoveApp(ctx context.Context, name string) error
 
+	Webhooks
+
 	// Usage adds up what sessions used, a row for each group, in order.
 	Usage(ctx context.Context, q UsageQuery) ([]aw.Usage, error)
 	// MaySpend is how much of its budget a session may still use, in US
 	// dollars. budget is the answer when nothing is recorded of it yet.
 	MaySpend(ctx context.Context, sessionID string, budget float64) (float64, error)
+}
+
+// Webhooks is the messages to applications that are not delivered yet. Each is
+// stored in the transaction that records the event it is about.
+type Webhooks interface {
+	// WebhooksDue returns the applications with a message to send by now.
+	WebhooksDue(ctx context.Context, now time.Time) ([]string, error)
+	// ClaimWebhooks takes some that are due. Nobody else gets them until then.
+	ClaimWebhooks(ctx context.Context, app string, now, until time.Time, limit int) ([]Webhook, error)
+	RetryWebhook(ctx context.Context, id string, tries int, at time.Time) error
+	// WebhookDone removes one that arrived, or was given up.
+	WebhookDone(ctx context.Context, id string) error
+}
+
+// Webhook is a message to an application.
+type Webhook struct {
+	ID          string
+	App         string
+	URL, Secret string // as they are now
+	SessionID   string
+	Seq         int64 // the event it is about
+	Type        string
+	Time        time.Time
+	Tries       int         // that failed
+	Session     *aw.Session // when no event says it, as for a session that a fleet gave up
+}
+
+// WebhookTypes are the events that an application is told of.
+var WebhookTypes = []string{aw.WebhookStarted, aw.WebhookIdle, aw.WebhookEnded}
+
+// NewWebhookID makes an ID for a message, which it keeps through every try.
+func NewWebhookID() string { return "msg_" + strings.ToLower(rand.Text()) }
+
+// ValidWebhook reports what is wrong with an address for webhooks. Only the
+// owner sets one, so it may be inside a private network.
+func ValidWebhook(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return errors.New("a webhook's address is a URL such as https://app.example.com/webhooks")
+	}
+	ip := net.ParseIP(u.Hostname())
+	here := u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+	if u.Scheme != "https" && !(u.Scheme == "http" && here) {
+		return errors.New("a webhook's address must be https, unless it is on this machine")
+	}
+	return nil
 }
 
 // UsageQuery says what to add up.

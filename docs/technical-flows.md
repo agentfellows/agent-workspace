@@ -37,7 +37,8 @@ marked **Built** or **Planned**, with its milestone.
 | Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
 | SSH joining, MCP allow-list | Planned (M1) |
 | Telemetry to an OpenTelemetry collector: sessions, turns, model calls, tool calls, blocked connections, a count of changed files, and an application's labels | **Built (M2)**, RFC 0007 |
-| Tenants, a key per application, webhooks, metering | Planned (M3) |
+| Several applications on one service: a key for each, a spending cap, usage and webhooks | **Built (M3)**, RFC 0036 |
+| SDKs for TypeScript and Python servers | Planned (M3) |
 
 ## 2. Trust boundaries
 
@@ -76,7 +77,9 @@ application server ──► POST /v1/sessions { template, participant: "user_48
 - **Built (M1), in a smaller form:** `POST /v1/sessions {manifest, prompt}` starts a headless session
   ([How the service API works](service-api.md)). On the command line, `aw run` does the same.
 - **Built (M1):** a session with `sharing.join`, and links to join it from `POST /v1/sessions/{id}/join-tokens`.
-- **Planned (M3):** templates, participant IDs and webhooks.
+- **Built (M3):** a key for each application, and webhooks. The address for them belongs to the
+  application, not to one request ([RFC 0036](rfcs/0036-several-applications.md)).
+- **Left out:** templates. An application keeps its own session files.
 - The platform never contacts the participant. The application delivers the join however it likes.
 
 ### 3.3 Join and provision
@@ -136,7 +139,7 @@ clock reaches expires_at    ─► session.expired ─► sandbox destroyed (kil
 application revokes         ─► session.revoked ─► same as expiry
 budget used up              ─► model calls refused; the participant can still type and run commands until time runs out
 ```
-On `session.ended` the platform sends a signed webhook to the application (M3).
+On `session.ended` the platform sends a signed webhook to the application, if it has an address for them.
 
 ### 3.7 After the session
 

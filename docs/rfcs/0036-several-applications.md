@@ -202,4 +202,14 @@ Made by the maintainer on 2026-12-28:
 - **Usage is kept for each session, day and model.** What a crash cut short is a guess (RFC 0034), and is counted under an empty model name.
 - **Sessions that ran before the cap was set** and have no budget in dollars are not set aside. What they spend counts.
 
-Not built yet: webhooks (`--webhook`), and steps 4 and 5.
+**Step 3, webhooks, is built.** What was settled:
+
+- **The message is stored with the event it is about,** in one write. So a crash cannot lose it.
+- **Its body is made from the record when it is sent,** as the session was at that event. Every try sends the same bytes.
+- **One application that is slow or away holds up no other.** Up to 8 messages go to each at a time, and each has 20 seconds to be answered.
+- **When a fleet gives a session up,** the server says that it ended. If its worker comes back later, the application is not told a second time.
+- **Setting the address makes a new secret,** also when the address is the same. Messages that wait are signed with the new one. There is no time in which both secrets work: a message refused in between is tried again.
+- **The log never shows the address's path,** which may hold a secret.
+- `ReadWebhook` in the Go SDK checks a message. The other SDKs get theirs in step 4.
+
+Not built yet: steps 4 and 5.

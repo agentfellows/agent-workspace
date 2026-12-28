@@ -24,6 +24,8 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/controlplane"
 	"github.com/agentfellows/agent-workspace/internal/fleet"
 	"github.com/agentfellows/agent-workspace/internal/gateway"
+	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/webhook"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -162,6 +164,9 @@ func fleetStart(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	stop := tellApps(&webhook.Sender{Store: st, Log: os.Stderr,
+		Events: func(ctx context.Context, id string) ([]ledger.Event, error) { return st.Events(ctx, id, 0) }})
+	defer stop()
 	ln, where, err := on.listen(certs)
 	if err != nil {
 		return err

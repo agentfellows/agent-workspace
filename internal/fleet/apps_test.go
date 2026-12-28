@@ -1,6 +1,9 @@
 package fleet
 
 import (
+	"context"
+	"io"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -8,6 +11,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/apihttp/apihttptest"
 	"github.com/agentfellows/agent-workspace/internal/apps/appstest"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/webhook"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -130,8 +134,9 @@ func TestPostgresAddsUpUsage(t *testing.T) {
 	}
 
 	// A database from before usage was added up has the same after an upgrade.
-	if _, err := s.pool.Exec(t.Context(), `DROP TABLE usage; ALTER TABLE apps DROP COLUMN cap_usd;
-		ALTER TABLE sessions DROP COLUMN budget_usd; DELETE FROM schema_version WHERE version = 6`); err != nil {
+	if _, err := s.pool.Exec(t.Context(), `DROP TABLE webhooks; ALTER TABLE apps DROP COLUMN webhook, DROP COLUMN webhook_secret;
+		DROP TABLE usage; ALTER TABLE apps DROP COLUMN cap_usd;
+		ALTER TABLE sessions DROP COLUMN budget_usd; DELETE FROM schema_version WHERE version >= 6`); err != nil {
 		t.Fatal(err)
 	}
 	appstest.Usage(t, open(t, db))
@@ -180,5 +185,85 @@ func TestALostSessionKeepsItsBudget(t *testing.T) {
 	}
 	if _, err := site.CreateSession(t.Context(), again); err != nil {
 		t.Errorf("once its worker is out of the fleet: %v", err)
+	}
+}
+
+// tell sends webhooks until the test is over.
+func (f *testFleet) tell() {
+	sender := &webhook.Sender{Store: f.store, Log: io.Discard, Poll: 5 * time.Millisecond,
+		Delays: slices.Repeat([]time.Duration{10 * time.Millisecond}, 1000),
+		Events: func(ctx context.Context, id string) ([]ledger.Event, error) { return f.store.Events(ctx, id, 0) }}
+	ctx, stop := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() { sender.Run(ctx); close(over) }()
+	f.Cleanup(func() { stop(); <-over })
+}
+
+func TestAnApplicationIsToldByAFleet(t *testing.T) {
+	f := newFleet(t)
+	f.srv.Close()
+	f.queue, f.ups = 10, withAgent(t)
+	f.serve()
+	f.machine("one", nil, 1)
+	f.machine("two", nil, 0)
+	f.tell()
+	apihttptest.Webhooks(t, f.shared())
+}
+
+// What no worker says, the server does: that a waiting session was revoked,
+// and that one is given up. It is said once, also when the worker comes back
+// with the end of the record.
+func TestAnApplicationIsToldOfWhatWasGivenUp(t *testing.T) {
+	f := newFleet(t)
+	f.srv.Close()
+	f.queue, f.ups = 10, withAgent(t)
+	f.serve()
+	f.tell()
+	r := apihttptest.NewReceiver(t)
+	a, err := f.client.CreateApp(t.Context(), aw.CreateAppRequest{Name: "site", Webhook: r.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Set(a.WebhookSecret, nil)
+	site := aw.New(f.hs.URL, a.Key)
+	make := func() string {
+		t.Helper()
+		st, err := site.CreateSession(t.Context(), aw.CreateSessionRequest{Manifest: plain, Prompt: "sleep"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.ID
+	}
+	waits := make() // there is no worker
+	if err := site.Revoke(t.Context(), waits); err != nil {
+		t.Fatal(err)
+	}
+	if msgs, _ := r.Of(waits, 1); msgs[0].Type != aw.WebhookEnded || msgs[0].Data.Outcome != aw.OutcomeRevoked || msgs[0].Data.App != "site" {
+		t.Errorf("%+v", msgs)
+	}
+
+	m := f.machine("one", nil, 0)
+	lost := make()
+	r.Of(lost, 1) // started
+	m.net.stop()
+	f.waitOnline("one", false)
+	f.srv.mu.Lock()
+	f.srv.lostAfter = 10 * time.Millisecond
+	f.srv.mu.Unlock()
+	if msgs, _ := r.Of(lost, 2); msgs[1].Type != aw.WebhookEnded || msgs[1].Data.Outcome != aw.OutcomeError {
+		t.Errorf("%+v", msgs)
+	}
+	m.net.start(t)
+	for range 500 {
+		if row, _, err := f.store.session(t.Context(), lost); err != nil {
+			t.Fatal(err)
+		} else if row.state == stateEnded {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if msgs, _ := r.Of(lost, 2); len(msgs) != 2 {
+		t.Errorf("told again: %+v", msgs)
 	}
 }

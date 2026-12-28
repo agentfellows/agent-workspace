@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/telemetry"
+	"github.com/agentfellows/agent-workspace/internal/webhook"
 )
 
 // flushFor is how long aw waits, before it exits, for telemetry to go out.
@@ -53,6 +54,21 @@ func publish(p *telemetry.Publisher) (stop func()) {
 		cancel()
 		<-done
 		flush(p)
+	}
+}
+
+// tellApps sends applications their webhooks beside the sessions (RFC 0036).
+// The function it returns stops it, once the last sessions' have been tried.
+func tellApps(s *webhook.Sender) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	return func() {
+		cancel()
+		<-done
+		ctx, cancel := context.WithTimeout(context.Background(), flushFor)
+		defer cancel()
+		s.Flush(ctx)
 	}
 }
 
