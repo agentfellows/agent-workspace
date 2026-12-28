@@ -309,7 +309,7 @@ func (s *Server) watch(worker string, l *line) {
 
 func askStatus(ctx context.Context, l *line) (aw.WorkerStatus, error) {
 	var st aw.WorkerStatus
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker/fleet/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker"+statusPath, nil)
 	if err != nil {
 		return st, err
 	}

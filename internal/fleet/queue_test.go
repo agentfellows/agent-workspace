@@ -155,3 +155,21 @@ func TestABurst(t *testing.T) {
 		t.Errorf("%d slots are still taken", n)
 	}
 }
+
+// The server has a session's end already when it gives its worker up.
+func TestARealEndIsNotOverwritten(t *testing.T) {
+	f := newFleet(t)
+	f.machine("one", withAgent(t), 1)
+	s := f.create(aw.CreateSessionRequest{Manifest: plain, Prompt: "x"})
+	if _, err := f.client.Wait(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	row, _, err := f.store.session(t.Context(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.srv.finish(row, givenUp{why: "its worker was not connected", lost: true})
+	if st, err := f.client.Session(t.Context(), s.ID); err != nil || st.Outcome != aw.OutcomeCompleted || st.Error != "" {
+		t.Errorf("%+v, %v", st, err)
+	}
+}
