@@ -7,7 +7,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables python3 \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @mariozechner/pi-coding-agent@0.73.1
+RUN npm install -g @earendil-works/pi-coding-agent@1.12.0
 
 # aw-pi writes pi's model configuration for the session, then starts pi.
 COPY pi/aw-pi /usr/local/bin/aw-pi

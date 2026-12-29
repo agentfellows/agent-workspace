@@ -11,9 +11,9 @@ RUN apt-get update \
 # goose's static (musl) Linux build, checked against the SHA-256 GitHub
 # records for each release file; the release publishes no checksums of its
 # own. A new version is taken only after the tool-list test passes on it.
-ARG GOOSE_VERSION=1.63.0
-ARG GOOSE_SHA256_ARM64=57a07d3ab07b18437fa2f85ad3a92157976564b6492f1e22bafcd494fa33bd77
-ARG GOOSE_SHA256_AMD64=802eb4904901987f5e1729dcc71af9c40be4f4adc42c26d17b8f2551cb7d80f6
+ARG GOOSE_VERSION=1.64.0
+ARG GOOSE_SHA256_ARM64=be89e888a0bdf0ec098246b33a3ba35acc5dc96b09b78f109340d1f1796e0775
+ARG GOOSE_SHA256_AMD64=b5e60faa5ba4a90d146ecd2dd49d10a4d87155a0ef87bf12e0069ddae095e5f2
 ARG TARGETARCH
 RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
  && case "$arch" in \
@@ -23,7 +23,7 @@ RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
     esac \
  && file="goose-${triple}-unknown-linux-musl.tar.gz" \
  && cd /tmp \
- && curl -fsSLO "https://github.com/block/goose/releases/download/v${GOOSE_VERSION}/$file" \
+ && curl -fsSLO "https://github.com/aaif-goose/goose/releases/download/v${GOOSE_VERSION}/$file" \
  && echo "$sum  $file" | sha256sum -c - \
  && tar -xzf "$file" \
  && install -m 755 "$(find /tmp -maxdepth 2 -type f -name goose | head -1)" /usr/local/bin/goose \

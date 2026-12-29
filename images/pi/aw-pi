@@ -19,7 +19,7 @@ const config = {
     aw: {
       baseUrl: process.env.ANTHROPIC_BASE_URL,
       api: "anthropic-messages",
-      apiKey: "ANTHROPIC_API_KEY", // the name of the variable holding the session token
+      apiKey: "$ANTHROPIC_API_KEY", // pi reads the session token from this variable
       compat: { supportsEagerToolInputStreaming: false },
       // Cost is metered by the gateway, not by pi.
       models: ids.map((id) => ({ id, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })),
