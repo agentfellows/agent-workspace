@@ -10,7 +10,7 @@
 
 - [x] Applications, each with keys of its own, that see only their own sessions
 - [x] A page of the application shows a session's live terminal, from a join link (RFC 0005)
-- [x] Server SDKs for Go, Rust, TypeScript and Python
+- [x] Server SDKs for Go, Rust, TypeScript and Python, the last two on npm and PyPI since 2026-12-29
 - [x] Signed webhooks with retries for session lifecycle events
 - [x] Usage and a spending cap for each application
 - [x] API reference ([`openapi.json`](../openapi.json)) and a [guide](../building-an-application.md) published
@@ -21,7 +21,7 @@ Left out by RFC 0036: templates stored in the service, and model keys sent over 
 ## Known limitations
 
 - Not yet run on a cloud. With a real model it ran once, on one Mac (RFC 0036).
-- The TypeScript and Python SDKs are not on npm or PyPI.
+- The Rust SDK is not on crates.io, where its name belongs to another project.
 - A message that a webhook's address refuses for three days is dropped. The session is still there to read.
 
 ## Work items

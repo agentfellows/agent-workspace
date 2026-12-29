@@ -29,7 +29,7 @@ If one site fails, run the failed jobs again. A package that is already publishe
 
 ## Before the first release
 
-This is done once. No password or key is stored on GitHub: npm and PyPI each trust the release job itself.
+This is done once. For 0.1.0 it was done on 2026-12-29, except npm's last step. No password or key is stored on GitHub: npm and PyPI each trust the release job itself.
 
 **PyPI.** Sign in, open **Publishing** in your account, and add a pending publisher for GitHub:
 
@@ -51,6 +51,8 @@ This does not reserve the name. It is ours from the first release on.
    npm login
    npm publish ./agentfellows-agent-workspace-0.1.0.tgz --access public
    ```
+
+   npm asks to confirm in the browser. It can take a minute or two until the package can be seen.
 
 3. Approve the run. It sees that npm has the same package, and publishes the Python one.
 4. On npm, open the package's settings, and add GitHub Actions as its trusted publisher with the same owner, repository, workflow and environment, and allow `npm publish`. npm forgets this if it is not used within 2 days, so do it just before the second release.
