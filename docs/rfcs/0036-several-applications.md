@@ -219,6 +219,9 @@ Made by the maintainer on 2026-12-28:
 - **Their tests run against a real `aw serve`,** as the Rust SDK's do. `internal/testservice` starts it.
 - **`readWebhook` in all four SDKs** checks a message, each tested with the example of the specification.
 - **Not on npm or PyPI yet.** That waits for a first release.
+- **The Python package is `agentfellows-workspace`, imported as `agentfellows_workspace`** (2026-12-29). On PyPI, `agent-workspace` belongs to another project. A different import name keeps the two from clashing. On npm it is `@agentfellows/agent-workspace`.
+- **One version number for `aw` and the SDKs,** from the tag of the release. Below 1.0 a new middle number may change things, and [`CHANGELOG.md`](../../CHANGELOG.md) says which.
+- **`sdk/check-packages.sh` builds both packages,** installs them in empty folders and uses them against a real service. It runs on every pull request.
 - The Rust SDK has what an application needs, and not the owner's calls about applications.
 
 **Step 5, the sample application, is built:** [`examples/sample-app`](../../examples/sample-app), explained in [Building an application](../building-an-application.md). A test runs it against the service, from its Start button to the result that the webhook brings.

@@ -52,7 +52,8 @@ the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
 - Before finishing: `gofmt -l .`, `go vet ./...`, `go test ./...`.
 - After changing `sdk/go/types.go` or an address of the API: `make api`. It writes `docs/openapi.json`
   and the types of the TypeScript and Python SDKs. New addresses go in `internal/apigen/api.go`.
-- Tests of those SDKs: `npm test` in `sdk/typescript`, `python3 -m unittest` in `sdk/python`.
+- Tests of those SDKs: `npm test` in `sdk/typescript`, `python3 -m unittest` in `sdk/python`. After changing what their packages hold: `sdk/check-packages.sh`.
+- What a user of an SDK would notice goes in `CHANGELOG.md`, in the same change.
 - **Nothing outside `internal/sandbox` assumes Docker,** or a disk shared with the sandbox, and
   nothing in it knows about models (ADR 0010). After changing it, run what every provider must
   pass on real sandboxes: `make edge-image`, then

@@ -22,7 +22,13 @@ import (
 // The sample application, examples/sample-app, from its Start button to the
 // result that a webhook brings.
 func TestTheSampleApplication(t *testing.T) {
-	if exec.Command("python3", "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() != nil {
+	// AW_TEST_PYTHON is a Python that has the SDK's package installed. Without
+	// one, the SDK is used from this repository.
+	python, path := os.Getenv("AW_TEST_PYTHON"), "PYTHONPATH="
+	if python == "" {
+		python, path = "python3", "PYTHONPATH=../../sdk/python"
+	}
+	if exec.Command(python, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() != nil {
 		t.Skip("needs Python 3.11")
 	}
 	f := setupShared(t)
@@ -41,8 +47,8 @@ func TestTheSampleApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "python3", "-u", "../../examples/sample-app/app.py")
-	cmd.Env = append(os.Environ(), "PYTHONPATH=../../sdk/python", "PORT="+port, "AW_URL="+f.url, "AW_APP_KEY="+app.Key, "AW_WEBHOOK_SECRET="+app.WebhookSecret)
+	cmd := exec.CommandContext(t.Context(), python, "-u", "../../examples/sample-app/app.py")
+	cmd.Env = append(os.Environ(), path, "PORT="+port, "AW_URL="+f.url, "AW_APP_KEY="+app.Key, "AW_WEBHOOK_SECRET="+app.WebhookSecret)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
