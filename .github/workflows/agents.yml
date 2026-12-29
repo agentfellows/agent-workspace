@@ -1,0 +1,66 @@
+# Every Monday, tries the newest release of each agent the sandbox images hold,
+# and keeps one issue that says which are newer than ours and whether a session
+# with them passes (RFC 0024). A person makes the change.
+name: agents
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: agents
+
+jobs:
+  # Runs what was released since we last looked, so it can write nothing.
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      table: ${{ steps.try.outputs.table }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - id: try
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          images/try-newest.sh > "$RUNNER_TEMP/table.md"
+          cat "$RUNNER_TEMP/table.md" >> "$GITHUB_STEP_SUMMARY"
+          { echo "table<<END_OF_TABLE"; cat "$RUNNER_TEMP/table.md"; echo END_OF_TABLE; } >> "$GITHUB_OUTPUT"
+
+  tell:
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Newer agents for the sandbox images
+      TABLE: ${{ needs.try.outputs.table }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          issue=$(gh issue list --state open --author "app/github-actions" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          if [ -z "$TABLE" ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Every agent is up to date: $RUN"
+            exit
+          fi
+          {
+            printf '%s\n\n' "$TABLE"
+            echo "To take one: \`images/versions.sh pi\` writes the newest version into its Dockerfile. Read the agent's release notes, then open a pull request. CI runs the same sessions."
+            printf '\nWritten by [the weekly check](%s).\n' "$RUN"
+          } > body.md
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi
