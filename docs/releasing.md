@@ -3,11 +3,12 @@
 Status: living document · Last updated: 2026-12-29
 Related: [the release job](../.github/workflows/release.yml), [`CHANGELOG.md`](../CHANGELOG.md), [RFC 0036](rfcs/0036-several-applications.md)
 
-One version number covers `aw`, the Go SDK and the packages of the TypeScript and Python SDKs. Pushing a version tag starts the release. GitHub builds and tests everything, then waits for the maintainer to approve.
+One version number covers `aw`, the Go SDK, the packages of the TypeScript and Python SDKs, and the sandbox images ([RFC 0024](rfcs/0024-sandbox-images.md)). Pushing a version tag starts the release. GitHub builds and tests everything, then waits for the maintainer to approve.
 
 ```text
- git push v0.1.0 ──► build and test ──► the maintainer approves ──► PyPI ─┐
-                                                                └─► npm ──┴─► a page on GitHub
+ git push v0.2.0 ──► build and test ──► the maintainer approves ──► PyPI ──────────┐
+                                                                ├─► npm ───────────┤
+                                                                └─► sandbox images ┴─► a page on GitHub
 ```
 
 **A published version cannot be replaced, and its number cannot be used again.** To correct a mistake, release the next number.
@@ -15,7 +16,7 @@ One version number covers `aw`, the Go SDK and the packages of the TypeScript an
 ## Each release
 
 1. **In a pull request,** set the new version in `sdk/typescript/package.json` (then `npm install` there) and in `sdk/python/pyproject.toml`. In `CHANGELOG.md`, give the version its date, as in `## 0.2.0, 2027-01-31`.
-2. **Try the build:** `gh workflow run release.yml`. This publishes nothing.
+2. **Try the build:** `gh workflow run release.yml`. This publishes nothing. It builds the images for both kinds of processor and starts each agent from them.
 3. **Tag the merged commit** on `main`:
 
    ```sh
@@ -24,8 +25,15 @@ One version number covers `aw`, the Go SDK and the packages of the TypeScript an
 
 4. **Approve it.** GitHub sends an email. The packages that will be published are on the run's page, under Artifacts.
 5. **Try the published packages** in an empty folder: `npm install @agentfellows/agent-workspace`, and `pip install agentfellows-workspace`.
+6. **Try the images** with the released `aw`: `go install github.com/agentfellows/agent-workspace/cmd/aw@v0.2.0`, then run a session.
 
 If one site fails, run the failed jobs again. A package that is already published is skipped.
+
+## The first time images are published
+
+This is done once, with 0.2.0. GitHub may keep a new image private until its owner says otherwise. After the run, open each of the six packages under the organisation's **Packages** (`edge`, `claude-code-base`, `opencode`, `pi`, `kodelet`, `goose`). If one is private, choose **Package settings → Change visibility → Public**. A public package cannot be made private again.
+
+To check, sign out of the registry (`docker logout ghcr.io`), then `docker pull ghcr.io/agentfellows/agent-workspace/edge:0.2.0`.
 
 ## Before the first release
 

@@ -1,13 +1,11 @@
 # Base sandbox image with Claude Code. Build with: make image (the build context is images/)
-FROM node:22-slim
+FROM node:22-slim AS base
 
 # python3 lets an agent run the Python scripts it writes, the language most
 # agents reach for first when a task needs a script.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables python3 \
  && rm -rf /var/lib/apt/lists/*
-
-RUN npm install -g @anthropic-ai/claude-code@2.1.358
 
 # aw-tool calls the application's tool services, MCP servers, through the
 # gateway (RFC 0013, RFC 0014). make image builds it from cmd/aw-tool.
@@ -17,6 +15,12 @@ RUN chmod 755 /usr/local/bin/aw-tool
 # aw-shim holds the terminal of a shared session (RFC 0005).
 COPY shared/aw-shim /usr/local/bin/aw-shim
 RUN chmod 755 /usr/local/bin/aw-shim
+
+# Up to here is published, as claude-code-base. Claude Code's licence does not
+# let others hand it on, so a released aw does the rest on the user's machine
+# (RFC 0024). It needs nothing from the build context.
+FROM base
+RUN npm install -g @anthropic-ai/claude-code@2.1.358
 
 # Run as the unprivileged node user; the workspace is mounted at /workspace.
 USER node

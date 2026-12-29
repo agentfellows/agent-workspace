@@ -69,6 +69,8 @@ make image    # the sandbox images, for Docker
 
 `make image` builds an image for each agent: Claude Code, OpenCode, pi, Kodelet and goose. For Apple's containers, run `make image-apple` instead.
 
+From version 0.2.0 on, you can skip all of this and install a release with `go install github.com/agentfellows/agent-workspace/cmd/aw@v0.2.0`. A released `aw` downloads its images the first time a session needs them ([how](docs/rfcs/0024-sandbox-images.md)).
+
 ## Run a session
 
 With an Anthropic key:
@@ -258,6 +260,7 @@ An application's code stays the same in each. Only the address changes.
 |---|---|
 | `set AW_UPSTREAM_API_KEY ...` | Export your model key in the terminal that runs `aw` |
 | `Unable to find image 'agent-workspace/...'`, or `the edge image ... is missing` | Run `make image`, or `make image-apple` for Apple's containers |
+| `getting the image ...` fails | A released `aw` downloads its images from `ghcr.io`, and Claude Code from npm. Check that this machine reaches both, or set `AW_IMAGE_REGISTRY` to a copy |
 | `harness "..." needs agent.model` | Set `agent.model` in the session file |
 | `warning: not enforced by this sandbox: [...]` | The session runs, but nothing holds the agent to the limits listed. `--sandbox none` is the usual cause |
 | The agent cannot download a package | Look for `network.blocked` in `bin/aw events ID`, and add its host to `network.allow` |

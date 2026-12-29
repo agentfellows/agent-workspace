@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"syscall"
+
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
 )
 
 var version = builtVersion()
@@ -21,6 +24,21 @@ func builtVersion() string {
 		return b.Main.Version
 	}
 	return "dev"
+}
+
+var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// release is the version whose images are published, or "" for a build that is
+// not exactly a release.
+func release(version string) string {
+	if !releaseVersion.MatchString(version) {
+		return ""
+	}
+	return version[1:]
+}
+
+func sandboxImages() sandbox.Images {
+	return sandbox.Images{Release: release(version), Registry: os.Getenv("AW_IMAGE_REGISTRY"), Log: os.Stderr}
 }
 
 const usage = `aw: Agent Workspace, delegated agent sessions
@@ -58,6 +76,7 @@ Environment:
   AW_HOME              state directory (default ~/.agent-workspace)
   AW_UPSTREAM_API_KEY  owner's Anthropic API key (falls back to ANTHROPIC_API_KEY)
   AW_PRICES            price overrides file (default $AW_HOME/prices.toml)
+  AW_IMAGE_REGISTRY    where a released aw gets its sandbox images (default ghcr.io/agentfellows/agent-workspace)
   AW_API_KEY           the key aw serve and aw fleet require (default: $AW_HOME/api-key, created on first use)
   AW_DATABASE_URL      the fleet's Postgres database, instead of --database
   AW_FLEET             the fleet server's address, for aw app and aw fleet's other commands

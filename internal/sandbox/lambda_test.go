@@ -157,7 +157,7 @@ func TestLambdaSettings(t *testing.T) {
 	}
 	for ip, ok := range map[string]bool{"10.42.1.10": true, "": false, "0.0.0.0": false, "54.1.2.3": false, "::1": false, "server": false} {
 		set(ip)
-		if _, err := New("lambda"); (err == nil) != ok {
+		if _, err := New("lambda", Images{}); (err == nil) != ok {
 			t.Errorf("a server at %q: %v", ip, err)
 		}
 	}

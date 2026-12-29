@@ -175,12 +175,12 @@ func ListenAddr(ctx context.Context, p Provider, addr string) string {
 }
 
 // New returns the provider with the given name.
-func New(name string) (Provider, error) {
+func New(name string, images Images) (Provider, error) {
 	switch name {
 	case "docker":
-		return Docker{}, nil
+		return Docker{Images: images}, nil
 	case "apple":
-		return Apple{}, nil
+		return Apple{Images: images}, nil
 	case "none":
 		return None{}, nil
 	case "lambda":

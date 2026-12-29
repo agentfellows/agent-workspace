@@ -43,18 +43,18 @@ jobs:
           AW_TEST_POSTGRES: postgres://postgres:test@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
         run: go test ./...
 
-  # goose at each level, with a stand-in model that records the tools it is
-  # offered (RFC 0030): a goose release that turns on an extension of its
-  # own fails here.
-  goose-image:
+  # Every image, tried as a released aw uses it (RFC 0024). Then goose at each
+  # level, with a stand-in model that records the tools it is offered (RFC
+  # 0030): a goose release that turns on an extension of its own fails here.
+  images:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: make aw-tool aw-shim
-      - run: docker build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
+      - run: make image
+      - run: images/check.sh
       - name: goose's tools at each level
         env:
           AW_TEST_GOOSE_IMAGE: agent-workspace/goose:latest

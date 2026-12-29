@@ -407,7 +407,7 @@ func removeLeft(ctx context.Context, now sandbox.Provider, name, id string) erro
 	p := now
 	if p.Name() != name {
 		var err error
-		if p, err = sandbox.New(name); err != nil {
+		if p, err = sandbox.New(name, sandbox.Images{}); err != nil {
 			return err
 		}
 	}

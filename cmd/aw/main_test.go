@@ -37,3 +37,13 @@ func TestFindSession(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAReleaseHasPublishedImages(t *testing.T) {
+	for version, want := range map[string]string{
+		"v0.2.0": "0.2.0", "dev": "", "v0.2.0+dirty": "", "v0.2.1-0.20261230101010-abcdefabcdef": "", "v0.2.0-rc.1": "",
+	} {
+		if got := release(version); got != want {
+			t.Errorf("%s: %q, want %q", version, got, want)
+		}
+	}
+}

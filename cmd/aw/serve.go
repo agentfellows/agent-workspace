@@ -167,7 +167,7 @@ func (o *serviceFlags) start(ctx context.Context, cfg controlplane.Config, fallb
 }
 
 func (o *serviceFlags) provider(ctx context.Context) (sandbox.Provider, error) {
-	provider, err := sandbox.New(o.sandbox)
+	provider, err := sandbox.New(o.sandbox, sandboxImages())
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func endLeftSessions(sb string) error {
 	if sb == "lambda" {
 		return errors.New("--end-sessions is for docker and apple: aw serve --sandbox lambda leaves nothing running when it is stopped, and ends what a crash left when it starts")
 	}
-	provider, err := sandbox.New(sb)
+	provider, err := sandbox.New(sb, sandboxImages())
 	if err != nil {
 		return err
 	}
