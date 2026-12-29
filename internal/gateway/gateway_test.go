@@ -256,7 +256,7 @@ func TestEdgeEventsPathIsNotSpecialWithoutAnEdge(t *testing.T) {
 }
 
 func TestAllowedModels(t *testing.T) {
-	gw, _, seen := setup(t, Config{AllowedModels: []string{"claude-sonnet-5", "claude-haiku-4-5"}})
+	gw, _, _ := setup(t, Config{AllowedModels: []string{"claude-sonnet-5", "claude-haiku-4-5"}})
 	if code, _ := post(t, gw, "", "aw-session"); code != 200 {
 		t.Fatalf("an allowed model was refused: %d", code)
 	}
