@@ -20,9 +20,17 @@ go build -o "$work/model" ./bench/timeline-traffic
 "$work/model" -out "$work" >"$work/model.log" 2>&1 &
 model=$!
 disown
-docker run -d --name $name --privileged --add-host host.docker.internal:host-gateway --tmpfs /run --tmpfs /var/run rancher/k3s:v1.34.1-k3s1 \
-  server --disable=traefik,servicelb,metrics-server >/dev/null
-until docker exec $name kubectl get node 2>/dev/null | grep -q ' Ready'; do sleep 1; done
+cluster() {
+  docker rm -f -v $name >/dev/null 2>&1 || true
+  docker run -d --name $name --privileged --add-host host.docker.internal:host-gateway --tmpfs /run --tmpfs /var/run rancher/k3s:v1.34.1-k3s1 \
+    server --disable=traefik,servicelb,metrics-server >/dev/null
+  until docker exec $name kubectl get node 2>/dev/null | grep -q ' Ready'; do
+    [ "$(docker inspect -f '{{.State.Running}}' $name)" = true ] || return 1
+    sleep 1
+  done
+}
+# k3s stops now and then as it starts, when the machine's cgroups are not ready.
+cluster || cluster || cluster || { docker logs --tail 5 $name; echo "FAIL: the cluster does not start"; exit 1; }
 step "the cluster is up"
 docker save agent-workspace/aw:latest docker:28-dind postgres:18-alpine | docker exec -i $name ctr -n k8s.io images import - >/dev/null
 step "it has the images"
