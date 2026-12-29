@@ -7,7 +7,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iptables python3 \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @anthropic-ai/claude-code
+RUN npm install -g @anthropic-ai/claude-code@2.1.358
 
 # aw-tool calls the application's tool services, MCP servers, through the
 # gateway (RFC 0013, RFC 0014). make image builds it from cmd/aw-tool.
