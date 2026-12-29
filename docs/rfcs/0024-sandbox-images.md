@@ -19,7 +19,7 @@ A sandboxed session needs two images: one with the agent, and the edge. Before s
 
 The images hold Linux, Node, git and one agent. An agent working on a Python, Go or Java project cannot run its tests in them. `workspace.image` already names another image, but a working one must also contain `aw-tool`, and for pi and Kodelet their start scripts, and nothing says so. Copying them in ties every image to a version of agent-workspace.
 
-The agents release often. Each image names one version of its agent, and it only changes when someone remembers to.
+The agents release often. Each image named one version of its agent, and it only changed when someone remembered to.
 
 ## Step 1: ready-made images (built)
 
@@ -60,6 +60,24 @@ The images are found by tag, not by digest: the edge's image holds `aw` itself, 
 ### How they are checked
 
 `images/check.sh` pushes the images to a registry on the same machine, removes them, and starts a sandbox from each as a released `aw` would. CI runs it on each change, and the release job on both kinds of processor before it pushes. The steps were also run once with Apple's containers.
+
+### Following the agents' releases
+
+Every image names one version of its agent. Each Monday, `.github/workflows/agents.yml` runs `images/try-newest.sh`:
+
+```text
+ newest release of each agent (npm, GitHub)
+        │  newer than ours?
+        ▼
+ build its image ──► run sessions with it ──► one issue: agent, ours, newest, passes or fails
+                     (stand-in model, no cost)
+```
+
+- **The sessions** are the test `TestAgents`. The agent has to start, use its shell and give the model's answer. In a second session the owner's service refuses the command (RFC 0027, RFC 0028), and the command must not run: a new version that skips the check must not get in unnoticed. CI runs the same test on each change.
+- **A person takes the new version:** `images/versions.sh pi` writes it into the Dockerfile, for a pull request. The next release has it.
+- **A package that moved** is reported too. pi did: its old package stayed at 0.73.1 for seven months and looked up to date.
+
+The first draft had the job open a pull request. An issue needs less: the job that runs an agent's new code can write nothing in this repository.
 
 ## Step 2: images of one's own (proposal)
 
@@ -108,16 +126,6 @@ The image's user does not matter on Linux, where `aw` runs the sandbox as the ho
 
 A new guide, `docs/own-image.md`, holds this section, with a Dockerfile for each agent.
 
-### 4. Following the agents' releases
-
-Every image pins its agent's version. A weekly workflow:
-
-1. Reads each agent's newest release: npm for Claude Code, OpenCode and pi, GitHub releases for Kodelet and goose.
-2. When one is newer than the pin, opens a pull request changing that one line.
-3. CI builds that image and runs a headless session with it against a stand-in model, the test that fails when an agent changes how it starts or what it prints.
-
-A person merges it, and the next release has it.
-
 ## Alternatives considered
 
 - **Ready-made images only,** which is step 1. Any project needing more than Node and git would still need a hand-built image, with agent-workspace's files copied in, until step 2.
@@ -132,7 +140,7 @@ A person merges it, and the next release has it.
 - **The edge is always ours.** The edge enforces a session's network rules. A session file, which an application's user may write through `aw serve`, can name the agent's image but not the edge's; otherwise a session could bring an edge that lets everything out. Only the person running `aw` can change it, through `$AW_EDGE_IMAGE`.
 - **The kit is read-only.** Every session on a machine mounts the same copy. An agent that could write to it could replace `aw-tool` for every session after its own.
 - **The registry is trusted.** Images are found by tag, so whoever can write to it could replace the edge. Only the release job writes, after the maintainer approves.
-- **The weekly job proposes, and a person merges.** A compromised agent release reaches a published image only through a reviewed pull request and a release.
+- **The weekly job reports, and a person makes the change.** A compromised agent release reaches a published image only through a reviewed pull request and a release.
 
 ## Open questions
 
@@ -142,4 +150,4 @@ A person merges it, and the next release has it.
 
 ## Implementation status
 
-Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, and the `images` job in `.github/workflows/release.yml`. Nothing is published until version 0.2.0. Step 2 is not started.
+Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, `internal/session/agents_test.go`, `.github/workflows/agents.yml`, and the `images` job in `.github/workflows/release.yml`. Nothing is published until version 0.2.0. Step 2 is not started.
