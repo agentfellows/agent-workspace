@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from agent_workspace import WebhookError, read_webhook
+from agentfellows_workspace import WebhookError, read_webhook
 
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 

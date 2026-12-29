@@ -1,15 +1,24 @@
 [project]
-name = "agent-workspace"
+name = "agentfellows-workspace"
 version = "0.1.0"
 description = "Client for Agent Workspace's service API"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 readme = "README.md"
 dependencies = []
-classifiers = ["Private :: Do Not Upload"]
+keywords = ["agent", "ai", "coding-agent", "sandbox"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
 
 [project.urls]
 Repository = "https://github.com/agentfellows/agent-workspace"
+Documentation = "https://github.com/agentfellows/agent-workspace/blob/main/docs/building-an-application.md"
+Changelog = "https://github.com/agentfellows/agent-workspace/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]
@@ -19,5 +28,10 @@ build-backend = "hatchling.build"
 strict = true
 warn_return_any = false # an answer of the service is taken for what the API says it is
 
+[tool.hatch.build.targets.sdist]
+only-include = ["agentfellows_workspace", "tests"]
+core-metadata-version = "2.4" # what the upload tool of PyPI knows
+
 [tool.hatch.build.targets.wheel]
-packages = ["agent_workspace"]
+packages = ["agentfellows_workspace"]
+core-metadata-version = "2.4"

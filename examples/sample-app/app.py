@@ -12,7 +12,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from agent_workspace import APIError, Client, Code, WebhookError, read_webhook
+from agentfellows_workspace import APIError, Client, Code, WebhookError, read_webhook
 
 HERE = Path(__file__).parent
 AW_URL = os.environ.get("AW_URL", "http://127.0.0.1:7171")

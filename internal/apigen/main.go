@@ -43,8 +43,8 @@ func generate(root string) (map[string]string, error) {
 		return nil, err
 	}
 	return map[string]string{
-		"docs/openapi.json":                   api,
-		"sdk/typescript/src/types.ts":         typeScript(t),
-		"sdk/python/agent_workspace/types.py": python(t),
+		"docs/openapi.json":                          api,
+		"sdk/typescript/src/types.ts":                typeScript(t),
+		"sdk/python/agentfellows_workspace/types.py": python(t),
 	}, nil
 }

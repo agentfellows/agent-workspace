@@ -8,7 +8,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from agent_workspace import APIError, Client, Code, Outcome, Webhook, WebhookError, read_webhook
+from agentfellows_workspace import APIError, Client, Code, Outcome, Webhook, WebhookError, read_webhook
 
 MANIFEST = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
 
