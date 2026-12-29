@@ -182,8 +182,24 @@ jobs:
         with:
           python-version: "3.11" # the oldest it runs on
       - run: pip install --quiet mypy==1.18.2
-      - run: mypy agent_workspace
+      - run: mypy agentfellows_workspace
       - run: python -m unittest
+
+  # The packages of both SDKs, built and installed as others get them.
+  sdk-packages:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sdk/check-packages.sh dist
 
   vulnerabilities:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
