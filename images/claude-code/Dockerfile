@@ -16,9 +16,10 @@ RUN chmod 755 /usr/local/bin/aw-tool
 COPY shared/aw-shim /usr/local/bin/aw-shim
 RUN chmod 755 /usr/local/bin/aw-shim
 
-# Up to here is published, as claude-code-base. Claude Code's licence does not
-# let others hand it on, so a released aw does the rest on the user's machine
-# (RFC 0024). It needs nothing from the build context.
+# Up to here is published, as claude-code-base. Claude Code is not open
+# source, and Anthropic sets conditions on a product that preinstalls it, so a
+# released aw does the rest on the user's machine (RFC 0024). It needs nothing
+# from the build context.
 FROM base
 RUN npm install -g @anthropic-ai/claude-code@2.1.358
 

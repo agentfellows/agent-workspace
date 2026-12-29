@@ -4,7 +4,7 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 
 ## Next
 
-- **Ready-made sandbox images.** A released `aw` gets the images it needs by itself, the first time a session uses them. `make image` is only for a build from source. Claude Code's licence does not let us hand it on, so `aw` installs it from npm on your machine, once for each version of `aw`.
+- **Ready-made sandbox images.** A released `aw` gets the images it needs by itself, the first time a session uses them. `make image` is only for a build from source. Claude Code is not open source, and Anthropic sets conditions on a product that preinstalls it. So we do not publish it: `aw` installs it from npm on your machine, as Anthropic publishes it, once for each version of `aw`.
 - **`AW_IMAGE_REGISTRY`** names another place to get the images from, such as your company's copy.
 - **The Claude Code image** now installs one fixed version, 2.1.358, as the images of the other agents do. Before, each build took the newest.
 

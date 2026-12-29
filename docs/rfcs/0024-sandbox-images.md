@@ -9,7 +9,7 @@
 
 Each release of agent-workspace publishes its sandbox images, so a released `aw` runs a session with nothing to build. It gets an image the first time a session needs it.
 
-Claude Code is the exception. Its licence does not let others hand it on, so the release publishes everything but Claude Code, and `aw` adds it from npm on the user's own machine.
+Claude Code is the exception. It is not open source, and Anthropic sets conditions on a product that preinstalls it. So the release publishes everything but Claude Code, and `aw` adds it from npm on the user's own machine, as Anthropic publishes it.
 
 This is step 1, and it is built. Step 2, for images of one's own, is a proposal: `aw` would bring its own programs into the sandbox, as the kit, and any Linux image with an agent installed would work.
 
@@ -34,7 +34,7 @@ Each is for `linux/amd64` and `linux/arm64`, under `ghcr.io/agentfellows/agent-w
 | `pi` | pi and our programs | MIT |
 | `kodelet` | Kodelet and our programs | MIT |
 | `goose` | goose and our programs | Apache 2.0 |
-| `claude-code-base` | Our programs, without Claude Code | Claude Code: all rights reserved |
+| `claude-code-base` | Our programs, without Claude Code | Claude Code: Anthropic's terms, not open source |
 
 One version for all of them is simpler than a version for each agent, which the first draft proposed. An image and the `aw` that uses it were always tried together. The cost: a newer agent needs a new release of agent-workspace.
 
@@ -121,7 +121,7 @@ A person merges it, and the next release has it.
 ## Alternatives considered
 
 - **Ready-made images only,** which is step 1. Any project needing more than Node and git would still need a hand-built image, with agent-workspace's files copied in, until step 2.
-- **Publishing an image with Claude Code in it.** Its licence says "All rights reserved" (read 2026-12-29). It would need Anthropic's permission.
+- **Publishing an image with Claude Code in it.** Claude Code is not open source. Anthropic's [legal page](https://code.claude.com/docs/en/legal-and-compliance) (read 2026-12-29) lets a product preinstall or run it after agreeing to Anthropic's Commercial Terms, on two conditions. Claude Code is installed and run as Anthropic publishes it, with every way of signing in left in place. And each end user pays for their own use, with their own Anthropic key, subscription or cloud provider. This project has made no such agreement, so it publishes no copy, and `aw` installs Claude Code unchanged from npm. The conditions also cover running Claude Code for other people, so read that page before you offer sessions to people outside your organisation.
 - **A kit to copy into an image** (`COPY --from=.../kit`). It works without changing `aw`, but every image then holds a copy tied to one version of agent-workspace and must be rebuilt for each upgrade. It remains possible, and needs nothing from this RFC.
 - **Copying the kit into the container at start** (`docker cp`). It writes into the image's own filesystem, which may be read-only, and leaves the files writable by the agent. A read-only mount has neither problem.
 - **Installing the agent at the start of each session.** Every session would download the agent, needing network the session may not allow, and its version would change between sessions.
