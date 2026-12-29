@@ -7,6 +7,9 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 - **Ready-made sandbox images.** A released `aw` gets the images it needs by itself, the first time a session uses them. `make image` is only for a build from source. Claude Code is not open source, and Anthropic sets conditions on a product that preinstalls it. So we do not publish it: `aw` installs it from npm on your machine, as Anthropic publishes it, once for each version of `aw`.
 - **`AW_IMAGE_REGISTRY`** names another place to get the images from, such as your company's copy.
 - **The Claude Code image** now installs one fixed version, 2.1.358, as the images of the other agents do. Before, each build took the newest.
+- **Newer agents in the images:** OpenCode 1.19.6 (was 1.18.34), pi 1.12.0 (was 0.73.1), Kodelet 0.9.7 (was 0.8.33-beta) and goose 1.64.0 (was 1.63.0).
+- **If you read pi's `stream-json` output:** its `message_update` lines now hold only what was added, not the message so far. Put the pieces together, or read the whole message from `message_end`.
+- **If you made your own image with pi:** install `@earendil-works/pi-coding-agent`, pi's new name on npm, and take `aw-pi` from this version. They work only together.
 
 ## 0.1.0, 2026-12-29
 
