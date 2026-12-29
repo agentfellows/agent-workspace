@@ -112,7 +112,7 @@ Answers have the API's own names, such as `session.created_at`. An error is an `
 `sdk/python` runs on Python 3.11 or later, and needs no other package.
 
 ```python
-from agent_workspace import Client
+from agentfellows_workspace import Client
 
 client = Client("http://127.0.0.1:7171", api_key)
 session = client.create_session({"manifest": manifest, "prompt": "Summarise the open issues"})

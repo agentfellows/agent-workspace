@@ -1,6 +1,6 @@
 """Client for Agent Workspace's service API.
 
-from agent_workspace import Client
+from agentfellows_workspace import Client
 
 client = Client("http://127.0.0.1:7171", key)
 session = client.create_session({"manifest": manifest, "prompt": "Summarise the open issues"})
