@@ -1,0 +1,215 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/sandbox"
+)
+
+// TestAgents runs a session with each real agent, in Docker, against a
+// stand-in model that has it use its shell once and then answer. An agent's
+// new version that starts differently, speaks to the model differently or
+// prints something else fails here (RFC 0024). AW_TEST_AGENTS names the
+// agents, such as "pi goose", which run in the images of `make image`, or
+// "pi=another/image:1" to try another.
+func TestAgents(t *testing.T) {
+	names := strings.Fields(os.Getenv("AW_TEST_AGENTS"))
+	if len(names) == 0 {
+		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi kodelet goose" to run a session with each`)
+	}
+	for _, name := range names {
+		name, image, _ := strings.Cut(name, "=")
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			made, _ := runAgent(t, name, image, false)
+			if made != "made\n" {
+				t.Errorf("made.txt holds %q: the agent did not run its shell", made)
+			}
+		})
+		if !slices.Contains(manifest.CommandHarnesses, name) {
+			continue
+		}
+		// The owner's service refuses the command (RFC 0027, RFC 0028).
+		t.Run(name+"/refused", func(t *testing.T) {
+			t.Parallel()
+			made, checked := runAgent(t, name, image, true)
+			if made != "" || !slices.Equal(checked, []string{shellCommand}) {
+				t.Errorf("made.txt holds %q, the service was asked about %q: a refused command ran, or was never checked", made, checked)
+			}
+		})
+	}
+}
+
+// shellCommand is what the stand-in model has each agent run.
+const shellCommand = "echo made > made.txt"
+
+// atOnce bounds the sessions: each has two networks, and Docker runs out.
+var atOnce = make(chan struct{}, 3)
+
+// runAgent runs a session and returns what made.txt holds after it. With
+// refuse, a tool service checks each command and refuses it; checked is what
+// it was asked about.
+func runAgent(t *testing.T, name, image string, refuse bool) (made string, checked []string) {
+	t.Helper()
+	atOnce <- struct{}{}
+	defer func() { <-atOnce }()
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/messages", standInModel)
+	desk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return mcp.NewServer(&mcp.Implementation{Name: "desk", Version: "1"}, nil)
+	}, &mcp.StreamableHTTPOptions{Stateless: true})
+	mux.HandleFunc("/desk/mcp", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var call struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Command string `json:"command"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal(body, &call)
+		if call.Method != "agent-workspace/check_command" {
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			desk.ServeHTTP(w, r)
+			return
+		}
+		mu.Lock()
+		checked = append(checked, call.Params.Command)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"decision":"refuse","reason":"not here"}}`, call.ID)
+	})
+	up := httptest.NewServer(mux)
+	defer up.Close()
+	upstream, _ := url.Parse(up.URL)
+
+	doc := "version: 1\nname: agent\nduration: 2m\nbudget: {cost_usd: 1}\n" +
+		"agent:\n  harnesses: [" + name + "]\n  model: claude-haiku-4-5\n  permissions: {mode: full}\n"
+	if refuse {
+		doc += "  commands: {check: desk}\ntools: {services: [{name: desk, url: '" + up.URL + "/desk'}]}\n"
+	}
+	m := mustParse(t, doc)
+	if image != "" {
+		m.Workspace.Image = image
+	}
+	home := t.TempDir()
+	var out, log strings.Builder
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	res, err := Run(ctx, Options{
+		Manifest:     m,
+		Home:         home,
+		Sandbox:      &sandbox.Docker{},
+		GatewayAddr:  "127.0.0.1:0",
+		Upstream:     upstream,
+		UpstreamKey:  "sk-owner",
+		Prompt:       "Make the file made.txt.",
+		OutputFormat: FormatStreamJSON,
+		Stdio:        sandbox.Stdio{Out: &out, Err: &log},
+		Log:          &log,
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("printed:\n%.4000s\nlog:\n%.4000s", out.String(), log.String())
+		}
+	})
+	if res.Outcome != OutcomeCompleted {
+		t.Errorf("outcome %s, exit %d; want completed", res.Outcome, res.ExitCode)
+	}
+	if !strings.Contains(out.String(), "all done here") {
+		t.Error("the model's answer is not in the agent's output")
+	}
+	b, err := os.ReadFile(filepath.Join(Dir(home, res.ID), "workspace", "made.txt"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return string(b), checked
+}
+
+// standInModel answers a request that offers a shell with a call of it, and
+// any other, one that brings the call's result included, with a sentence.
+func standInModel(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	var req struct {
+		Stream bool `json:"stream"`
+		Tools  []struct {
+			Name   string `json:"name"`
+			Schema struct {
+				Required []string `json:"required"`
+			} `json:"input_schema"`
+		} `json:"tools"`
+	}
+	_ = json.Unmarshal(body, &req)
+	shell := ""
+	input := map[string]any{"command": shellCommand}
+	for _, tool := range req.Tools {
+		if n := strings.ToLower(tool.Name); strings.HasSuffix(n, "bash") || strings.HasSuffix(n, "shell") {
+			shell = tool.Name
+			// What some of them insist on beside the command.
+			for _, more := range tool.Schema.Required {
+				switch more {
+				case "description":
+					input[more] = "Make the file"
+				case "timeout":
+					input[more] = 60
+				}
+			}
+		}
+	}
+	block, start := map[string]any{"type": "text", "text": "all done here"}, map[string]any{"type": "text", "text": ""}
+	delta := map[string]any{"type": "text_delta", "text": "all done here"}
+	stop := "end_turn"
+	if shell != "" && !strings.Contains(string(body), `"tool_result"`) {
+		text, _ := json.Marshal(input)
+		block = map[string]any{"type": "tool_use", "id": "toolu_1", "name": shell, "input": input}
+		start = map[string]any{"type": "tool_use", "id": "toolu_1", "name": shell, "input": map[string]any{}}
+		delta = map[string]any{"type": "input_json_delta", "partial_json": string(text)}
+		stop = "tool_use"
+	}
+	message := map[string]any{
+		"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-4-5",
+		"content": []any{block}, "stop_reason": stop,
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5},
+	}
+	if !req.Stream {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(message)
+		return
+	}
+	message["content"], message["stop_reason"] = []any{}, nil
+	w.Header().Set("Content-Type", "text/event-stream")
+	for _, e := range []map[string]any{
+		{"type": "message_start", "message": message},
+		{"type": "content_block_start", "index": 0, "content_block": start},
+		{"type": "content_block_delta", "index": 0, "delta": delta},
+		{"type": "content_block_stop", "index": 0},
+		{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}, "usage": map[string]any{"output_tokens": 5}},
+		{"type": "message_stop"},
+	} {
+		b, _ := json.Marshal(e)
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)
+	}
+}

@@ -43,7 +43,8 @@ jobs:
           AW_TEST_POSTGRES: postgres://postgres:test@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
         run: go test ./...
 
-  # Every image, tried as a released aw uses it (RFC 0024). Then goose at each
+  # Every image, tried as a released aw uses it (RFC 0024). Then a session with
+  # each agent, one where a command is refused included. Then goose at each
   # level, with a stand-in model that records the tools it is offered (RFC
   # 0030): a goose release that turns on an extension of its own fails here.
   images:
@@ -55,6 +56,10 @@ jobs:
           go-version: stable
       - run: make image
       - run: images/check.sh
+      - name: A session with each agent, against a stand-in model
+        env:
+          AW_TEST_AGENTS: claude-code opencode pi kodelet goose
+        run: go test ./internal/session -run 'TestAgents$' -v
       - name: goose's tools at each level
         env:
           AW_TEST_GOOSE_IMAGE: agent-workspace/goose:latest
