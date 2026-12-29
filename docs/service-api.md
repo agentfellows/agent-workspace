@@ -89,7 +89,11 @@ Its tests (`cargo test` in `sdk/rust`) build `aw` and run them against a real `a
 
 ### With the TypeScript SDK
 
-`sdk/typescript` is for servers: Node.js 22 or later, Deno and Bun. It needs no other package. Keep the key out of the browser.
+It is for servers: Node.js 22 or later, Deno and Bun. It needs no other package. Keep the key out of the browser.
+
+```sh
+npm install @agentfellows/agent-workspace
+```
 
 ```ts
 import { Client } from "@agentfellows/agent-workspace";
@@ -109,7 +113,11 @@ Answers have the API's own names, such as `session.created_at`. An error is an `
 
 ### With the Python SDK
 
-`sdk/python` runs on Python 3.11 or later, and needs no other package.
+It runs on Python 3.11 or later, and needs no other package.
+
+```sh
+pip install agentfellows-workspace
+```
 
 ```python
 from agentfellows_workspace import Client
@@ -130,7 +138,7 @@ Answers are dicts, with types for your editor. An error is an `APIError` with a 
 
 [`docs/openapi.json`](openapi.json) describes the whole API as OpenAPI 3.1. Most languages have a tool that makes a client from it. Tests compare it with what `aw serve` and the fleet's server answer, so it does not fall behind.
 
-The TypeScript and Python SDKs are not on npm or PyPI yet. Install them from a copy of this repository: `npm install && npm run build` in `sdk/typescript`, and `pip install ./sdk/python`.
+`aw` and the SDKs share one version number. Use the same one for both: they were tested together. [`CHANGELOG.md`](../CHANGELOG.md) says what changed.
 
 ### Serving over TLS
 

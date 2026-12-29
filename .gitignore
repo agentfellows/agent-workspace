@@ -7,3 +7,4 @@ images/aw/aw
 sdk/typescript/node_modules/
 sdk/typescript/dist/
 __pycache__/
+.venv/

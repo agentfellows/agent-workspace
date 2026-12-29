@@ -46,11 +46,13 @@ bin/aw serve --embed-origin http://127.0.0.1:8000
 bin/aw app add sample --cap 20 --webhook http://127.0.0.1:8000/webhook
 ```
 
-**3. Start the application** with both.
+**3. Start the application** with both. The first two lines install the SDK in a folder of its own.
 
 ```sh
+python3 -m venv .venv
+.venv/bin/pip install agentfellows-workspace
 export AW_APP_KEY=aw-app-...  AW_WEBHOOK_SECRET=whsec_...
-PYTHONPATH=sdk/python python3 examples/sample-app/app.py
+.venv/bin/python examples/sample-app/app.py
 ```
 
 **4. Open** <http://127.0.0.1:8000> and click Start.
