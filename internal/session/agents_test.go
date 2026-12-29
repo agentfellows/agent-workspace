@@ -38,20 +38,30 @@ func TestAgents(t *testing.T) {
 		name, image, _ := strings.Cut(name, "=")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			made, _ := runAgent(t, name, image, false)
-			if made != "made\n" {
-				t.Errorf("made.txt holds %q: the agent did not run its shell", made)
+			got := runAgent(t, name, image, "")
+			if got.made != "made\n" {
+				t.Errorf("made.txt holds %q: the agent did not run its shell", got.made)
 			}
 		})
+		// At each level the model is offered these tools and no others
+		// (RFC 0029): a new version may bring a tool the level must leave out.
+		for level, want := range levelTools[name] {
+			t.Run(name+"/"+level, func(t *testing.T) {
+				t.Parallel()
+				if got := runAgent(t, name, image, "  builtins: "+level+"\n"); !slices.Equal(got.offered, want) {
+					t.Errorf("the model was offered %v, want %v", got.offered, want)
+				}
+			})
+		}
 		if !slices.Contains(manifest.CommandHarnesses, name) {
 			continue
 		}
 		// The owner's service refuses the command (RFC 0027, RFC 0028).
 		t.Run(name+"/refused", func(t *testing.T) {
 			t.Parallel()
-			made, checked := runAgent(t, name, image, true)
-			if made != "" || !slices.Equal(checked, []string{shellCommand}) {
-				t.Errorf("made.txt holds %q, the service was asked about %q: a refused command ran, or was never checked", made, checked)
+			got := runAgent(t, name, image, "  commands: {check: desk}\n")
+			if got.made != "" || !slices.Equal(got.checked, []string{shellCommand}) {
+				t.Errorf("made.txt holds %q, the service was asked about %q: a refused command ran, or was never checked", got.made, got.checked)
 			}
 		})
 	}
@@ -63,16 +73,45 @@ const shellCommand = "echo made > made.txt"
 // atOnce bounds the sessions: each has two networks, and Docker runs out.
 var atOnce = make(chan struct{}, 3)
 
-// runAgent runs a session and returns what made.txt holds after it. With
-// refuse, a tool service checks each command and refuses it; checked is what
-// it was asked about.
-func runAgent(t *testing.T, name, image string, refuse bool) (made string, checked []string) {
+// levelTools are the tools each agent offers its model at each level. goose's
+// are in cmd/aw-tool's TestGooseImageTools, and pi has no levels.
+var levelTools = map[string]map[string][]string{
+	"claude-code": {
+		manifest.BuiltinsNone:  {"Skill"},
+		manifest.BuiltinsFiles: {"Edit", "Glob", "Grep", "NotebookEdit", "Read", "Skill", "Write"},
+	},
+	"opencode": {
+		manifest.BuiltinsNone:  {"skill", "todowrite"},
+		manifest.BuiltinsFiles: {"edit", "glob", "grep", "read", "skill", "task", "todowrite", "write"},
+	},
+	"kodelet": {
+		manifest.BuiltinsNone:  {"skill"},
+		manifest.BuiltinsFiles: {"apply_patch", "file_edit", "file_read", "file_write", "view_image"},
+	},
+}
+
+// agentRun is what a session with an agent did.
+type agentRun struct {
+	made    string   // what made.txt holds
+	checked []string // the commands the service was asked about, and refused
+	offered []string // the tools the model was offered, sorted
+}
+
+// runAgent runs a session, with more lines for the manifest's agent. Its one
+// tool service, desk, refuses every command it is asked about.
+func runAgent(t *testing.T, name, image, more string) agentRun {
 	t.Helper()
 	atOnce <- struct{}{}
 	defer func() { <-atOnce }()
 	var mu sync.Mutex
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/messages", standInModel)
+	var got agentRun
+	mux.HandleFunc("/v1/messages", func(w http.ResponseWriter, r *http.Request) {
+		offered := standInModel(w, r)
+		mu.Lock()
+		defer mu.Unlock()
+		got.offered = append(got.offered, offered...)
+	})
 	desk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return mcp.NewServer(&mcp.Implementation{Name: "desk", Version: "1"}, nil)
 	}, &mcp.StreamableHTTPOptions{Stateless: true})
@@ -92,7 +131,7 @@ func runAgent(t *testing.T, name, image string, refuse bool) (made string, check
 			return
 		}
 		mu.Lock()
-		checked = append(checked, call.Params.Command)
+		got.checked = append(got.checked, call.Params.Command)
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"decision":"refuse","reason":"not here"}}`, call.ID)
@@ -102,9 +141,9 @@ func runAgent(t *testing.T, name, image string, refuse bool) (made string, check
 	upstream, _ := url.Parse(up.URL)
 
 	doc := "version: 1\nname: agent\nduration: 2m\nbudget: {cost_usd: 1}\n" +
-		"agent:\n  harnesses: [" + name + "]\n  model: claude-haiku-4-5\n  permissions: {mode: full}\n"
-	if refuse {
-		doc += "  commands: {check: desk}\ntools: {services: [{name: desk, url: '" + up.URL + "/desk'}]}\n"
+		"agent:\n  harnesses: [" + name + "]\n  model: claude-haiku-4-5\n  permissions: {mode: full}\n" + more
+	if strings.Contains(more, "desk") {
+		doc += "tools: {services: [{name: desk, url: '" + up.URL + "/desk'}]}\n"
 	}
 	m := mustParse(t, doc)
 	if image != "" {
@@ -146,12 +185,16 @@ func runAgent(t *testing.T, name, image string, refuse bool) (made string, check
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return string(b), checked
+	got.made = string(b)
+	slices.Sort(got.offered)
+	got.offered = slices.Compact(got.offered)
+	return got
 }
 
 // standInModel answers a request that offers a shell with a call of it, and
-// any other, one that brings the call's result included, with a sentence.
-func standInModel(w http.ResponseWriter, r *http.Request) {
+// any other, one that brings the call's result included, with a sentence. It
+// returns the names of the tools offered.
+func standInModel(w http.ResponseWriter, r *http.Request) (offered []string) {
 	body, _ := io.ReadAll(r.Body)
 	var req struct {
 		Stream bool `json:"stream"`
@@ -166,6 +209,7 @@ func standInModel(w http.ResponseWriter, r *http.Request) {
 	shell := ""
 	input := map[string]any{"command": shellCommand}
 	for _, tool := range req.Tools {
+		offered = append(offered, tool.Name)
 		if n := strings.ToLower(tool.Name); strings.HasSuffix(n, "bash") || strings.HasSuffix(n, "shell") {
 			shell = tool.Name
 			// What some of them insist on beside the command.
@@ -197,7 +241,7 @@ func standInModel(w http.ResponseWriter, r *http.Request) {
 	if !req.Stream {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(message)
-		return
+		return offered
 	}
 	message["content"], message["stop_reason"] = []any{}, nil
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -212,4 +256,5 @@ func standInModel(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(e)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)
 	}
+	return offered
 }

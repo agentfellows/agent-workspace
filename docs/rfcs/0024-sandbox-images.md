@@ -73,7 +73,7 @@ Every image names one version of its agent. Each Monday, `.github/workflows/agen
                      (stand-in model, no cost)
 ```
 
-- **The sessions** are the test `TestAgents`. The agent has to start, use its shell and give the model's answer. In a second session the owner's service refuses the command (RFC 0027, RFC 0028), and the command must not run: a new version that skips the check must not get in unnoticed. CI runs the same test on each change.
+- **The sessions** are the test `TestAgents`. The agent has to start, use its shell and give the model's answer. In a second session the owner's service refuses the command (RFC 0027, RFC 0028), and the command must not run: a new version that skips the check must not get in unnoticed. At each level of built-in tools (RFC 0029), the model must be offered that level's tools and no others. CI runs the same test on each change.
 - **A person takes the new version:** `images/versions.sh pi` writes it into the Dockerfile, for a pull request. The next release has it.
 - **A package that moved** is reported too. pi did: its old package stayed at 0.73.1 for seven months and looked up to date.
 
