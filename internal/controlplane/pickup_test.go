@@ -197,10 +197,10 @@ func TestAWaitingSessionIsStillJoinedAfterARestart(t *testing.T) {
 	if st, err := g.client.Session(ctxT(t), id); err != nil || st.Status != aw.StatusWaiting || st.StartedAt != nil {
 		t.Errorf("status %+v, %v", st, err)
 	}
-	me, lease := join(t, moved(link, g))
+	_, lease := join(t, moved(link, g))
 	letGo(t, g) // and once more, now that it runs
 	h := next(t, g, sb)
-	me = openTab(t, moved(link, h), app, map[string]any{"lease": lease}, nil)
+	me := openTab(t, moved(link, h), app, map[string]any{"lease": lease}, nil)
 	me.sees("ready")
 	me.typed("quit\r")
 	if final, err := h.client.Wait(ctxT(t), id); err != nil || final.Outcome != aw.OutcomeCompleted {
