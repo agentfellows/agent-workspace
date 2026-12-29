@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -39,7 +40,16 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/workspace"
 )
 
-var version = "dev"
+var version = builtVersion()
+
+// builtVersion is what `go install` or a build in a checkout wrote into the program:
+// the tag, or the commit when there is no tag.
+func builtVersion() string {
+	if b, ok := debug.ReadBuildInfo(); ok && b.Main.Version != "" && b.Main.Version != "(devel)" {
+		return b.Main.Version
+	}
+	return "dev"
+}
 
 const usage = `aw: Agent Workspace, delegated agent sessions
 
