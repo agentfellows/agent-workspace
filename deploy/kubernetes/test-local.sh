@@ -50,7 +50,7 @@ step "the server and the workers are up"
 
 for i in 0 1; do # both at once
   (
-    docker save agent-workspace/edge:latest agent-workspace/claude-code:latest |
+    docker save agent-workspace/edge:latest agent-workspace/opencode:latest |
       k exec -i aw-worker-$i -c docker -- docker --host=unix:///run/aw/docker.sock load >/dev/null
     code=$(k exec deployment/aw-fleet -- env AW_FLEET=https://$server AW_FLEET_ROOT_CERT=/tls/tls.crt aw fleet join-code | awk '/aw worker join/{print $5}')
     k exec -i aw-worker-$i -c worker -- sh -c "cat >/tmp/root.crt && aw worker join --root-cert /tmp/root.crt https://$server $code" <"$work/tls.crt"
@@ -63,7 +63,7 @@ until [ "$(fleet workers | grep -c ' online ')" = 2 ]; do sleep 1; done
 fleet workers
 
 cat >"$work/session.json" <<'J'
-{"prompt": "hi", "manifest": "version: 1\nname: on-kubernetes\nduration: 60s\nagent: {harnesses: [claude-code], model: claude-sonnet-5}\nbudget: {tokens: 500000}\nnetwork: {egress: deny}\n"}
+{"prompt": "hi", "manifest": "version: 1\nname: on-kubernetes\nduration: 60s\nagent: {harnesses: [opencode], model: claude-sonnet-5}\nbudget: {tokens: 500000}\nnetwork: {egress: deny}\n"}
 J
 api() { k exec -i deployment/aw-fleet -- wget -qO- --no-check-certificate --header "Authorization: Bearer test-key" "$@"; }
 body=$(cat "$work/session.json")

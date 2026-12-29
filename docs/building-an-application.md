@@ -57,7 +57,7 @@ export AW_APP_KEY=aw-app-...  AW_WEBHOOK_SECRET=whsec_...
 
 **4. Open** <http://127.0.0.1:8000> and click Start.
 
-The sample's agent is Claude Code, which asks for Claude models. With another provider's key, such as DeepSeek's, [name the provider's models](pricing.md#a-provider-that-repeats-the-name-it-was-asked-for) first. Otherwise the costs you see may be wrong.
+The sample's agent is OpenCode, with Anthropic's `claude-sonnet-5`. With another provider's key, such as DeepSeek's, set `model` in `examples/sample-app/session.yaml` to one of that provider's models first.
 
 To see it end early, type `/exit` in the agent. The result appears below the title.
 

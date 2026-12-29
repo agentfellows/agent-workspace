@@ -94,7 +94,7 @@ ExecStart=/usr/local/bin/aw worker start --slots 4 --docker-runtime runsc --labe
 
    ```sh
    make image aw-image
-   for i in aw edge claude-code; do
+   for i in aw edge opencode; do
      docker tag agent-workspace/$i:latest registry.example.com/$i:1
      docker push registry.example.com/$i:1
    done
@@ -130,7 +130,7 @@ ExecStart=/usr/local/bin/aw worker start --slots 4 --docker-runtime runsc --labe
 
    For more workers, raise `replicas`, and let the new ones join.
 
-In a session file, name the agent's image as it is in your registry: `workspace: {image: "registry.example.com/claude-code:1"}`.
+In a session file, name the agent's image as it is in your registry: `workspace: {image: "registry.example.com/opencode:1"}`.
 
 **A pod's sandboxes go with it.** When a worker's pod is replaced, its sessions end as `interrupted`, shared ones too. So drain a worker first.
 

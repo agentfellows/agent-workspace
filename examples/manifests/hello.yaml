@@ -1,11 +1,12 @@
-# Smallest useful session: an empty workspace, Claude Code, a $1 budget.
+# Smallest useful session: an empty workspace, OpenCode, a $1 budget.
 # Try it without Docker:  aw run -f examples/manifests/hello.yaml --sandbox=none
 version: 1
 name: hello
 duration: 15m
 
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5          # with another provider's key, one of its models
 
 budget:
   tokens: 200000

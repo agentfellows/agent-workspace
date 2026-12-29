@@ -33,7 +33,7 @@ while read line; do
 done
 `
 
-const sharedManifest = "version: 1\nname: shared\nduration: 1m\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
+const sharedManifest = "version: 1\nname: shared\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
 
 func TestMain(m *testing.M) { sandboxtest.Main(m) }
 
@@ -41,8 +41,10 @@ func setupShared(t *testing.T) *fixture {
 	t.Helper()
 	bin := t.TempDir()
 	sandboxtest.Shim(t, bin)
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(sharedAgent), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"claude", "opencode"} { // the sample application runs OpenCode
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(sharedAgent), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return serveShared(t, t.TempDir(), &sandboxtest.Isolated{})

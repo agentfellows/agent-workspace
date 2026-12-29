@@ -6,7 +6,8 @@ name: headless
 duration: 15m
 
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5
   permissions:
     # Let the agent act without asking. Only allowed in a sandbox that isolates
     # the filesystem, so this manifest is refused with --sandbox=none.

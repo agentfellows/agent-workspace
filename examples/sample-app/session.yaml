@@ -2,10 +2,9 @@
 version: 1
 name: Try an agent
 duration: 15m           # starts when the visitor's terminal opens
-workspace:
-  image: agent-workspace/claude-code:latest
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5 # with another provider's key, one of its models
 budget:
   cost_usd: 1           # an application with a spending cap must set this
 network:

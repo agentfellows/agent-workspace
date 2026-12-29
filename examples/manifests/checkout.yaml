@@ -6,11 +6,10 @@ duration: 75m
 workspace:
   repository: https://github.com/acme/checkout-service   # replace with a real repo
   commit: main
-  image: agent-workspace/claude-code:latest
   setup: ["npm ci"]
 
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
   model: claude-sonnet-5          # the gateway refuses any other model
 
 budget:
