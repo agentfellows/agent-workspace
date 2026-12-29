@@ -47,7 +47,7 @@ func (w slowExpiryWriter) Append(source, typ string, data any) (ledger.Event, er
 // exit that it caused, however long that takes to write.
 func TestExpiryIsRecordedBeforeTheHarnessExits(t *testing.T) {
 	up, _ := url.Parse("http://127.0.0.1:1")
-	m := mustParse(t, "version: 1\nname: e\nduration: 1m\n")
+	m := mustParse(t, "version: 1\nname: e\nduration: 1m\nagent: {harnesses: [claude-code]}\n")
 	m.Duration.Duration = 50 * time.Millisecond // below the manifest's minimum, to keep the test short
 	home := t.TempDir()
 	store, err := OpenStore(home)

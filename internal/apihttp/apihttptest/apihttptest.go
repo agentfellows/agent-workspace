@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	plain = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
+	plain = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"
 	named = plain + "workspace: {name: notes}\n"
 )
 

@@ -107,7 +107,7 @@ func TestBadKeysAreRefused(t *testing.T) {
 		}
 	}
 	// The service refuses what reaches it, including an empty header.
-	body := `{"manifest":"version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n","prompt":"hello"}`
+	body := `{"manifest":"version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n","prompt":"hello"}`
 	for name, key := range map[string]string{"too long": bad["too long"], "not ASCII": bad["not ASCII"], "empty": ""} {
 		r, _ := http.NewRequestWithContext(ctx, http.MethodPost, f.url+"/v1/sessions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer test-key")

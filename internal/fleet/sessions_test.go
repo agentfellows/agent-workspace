@@ -27,8 +27,8 @@ import (
 // for the model, and no sandbox.
 
 const (
-	plain = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
-	warm  = "version: 1\nname: warm\nduration: 1m\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"
+	plain = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"
+	warm  = "version: 1\nname: warm\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"
 )
 
 const fakeAgent = `#!/bin/sh

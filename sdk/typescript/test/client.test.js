@@ -7,7 +7,7 @@ import { createInterface } from "node:readline/promises";
 
 import { APIError, Client, Code, Outcome, Webhook, readWebhook } from "../dist/index.js";
 
-const manifest = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n";
+const manifest = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n";
 
 let service, owner, site, url;
 

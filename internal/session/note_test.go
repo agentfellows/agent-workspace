@@ -29,7 +29,7 @@ func TestANoteLastsFromReadyToTheEnd(t *testing.T) {
 		t.Fatalf("a note before the session was ready: %v", err)
 	}
 	joinBy := time.Now().Add(time.Hour).UTC().Truncate(0)
-	b.begin(note{Manifest: "version: 1\nname: n\nduration: 1m\nbudget: {cost_usd: 1}\n", Token: "t", JoinBy: joinBy})
+	b.begin(note{Manifest: "version: 1\nname: n\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n", Token: "t", JoinBy: joinBy})
 	n, m, err := readNote(dir)
 	if err != nil || n.Token != "t" || !n.JoinBy.Equal(joinBy) || n.ExpiresAt != nil || m.Name != "n" {
 		t.Fatalf("%+v, %v", n, err)

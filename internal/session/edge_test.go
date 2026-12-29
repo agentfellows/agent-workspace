@@ -70,7 +70,7 @@ func (i edgedInstance) Remove(ctx context.Context) error {
 func TestTheEdgeIsAnsweredWheneverThereIsASandbox(t *testing.T) {
 	up, _ := url.Parse("http://127.0.0.1:1")
 	home := t.TempDir()
-	res, err := Run(context.Background(), Options{Manifest: mustParse(t, "version: 1\nname: e\nduration: 1m\nworkspace: {setup: [npm install]}\n"),
+	res, err := Run(context.Background(), Options{Manifest: mustParse(t, "version: 1\nname: e\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {setup: [npm install]}\n"),
 		Home: home, Sandbox: edged{t: t}, GatewayAddr: "127.0.0.1:0", Upstream: up})
 	if err == nil {
 		t.Fatal("the session ran though its set-up failed")

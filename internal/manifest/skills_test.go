@@ -8,7 +8,7 @@ import (
 
 func TestSkillsValidation(t *testing.T) {
 	const sum = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	base := "version: 1\nname: m\nduration: 1m\nskills:\n  token: t\n  files:\n"
+	base := "version: 1\nname: m\nduration: 1m\nagent: {harnesses: [claude-code]}\nskills:\n  token: t\n  files:\n"
 	file := func(path string, bytes int) string {
 		return fmt.Sprintf("    - {path: %q, url: 'https://app.example/s', bytes: %d, sha256: %q}\n", path, bytes, sum)
 	}

@@ -13,7 +13,7 @@ import (
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
-const warmManifest = "version: 1\nname: warm\nduration: 1m\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"
+const warmManifest = "version: 1\nname: warm\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"
 
 // waitStatus polls a session until it has the status, and returns it.
 func waitStatus(t *testing.T, f *fixture, id, status string) *aw.Session {
@@ -109,7 +109,7 @@ func TestAWarmSessionTakesTurnsThroughTheAPI(t *testing.T) {
 func TestEndAndTurnsAreRefusedWhereTheyDoNotApply(t *testing.T) {
 	f := setup(t)
 	ctx := ctxT(t)
-	cold, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: "version: 1\nname: c\nduration: 1m\n", Prompt: "sleep"})
+	cold, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: "version: 1\nname: c\nduration: 1m\nagent: {harnesses: [claude-code]}\n", Prompt: "sleep"})
 	if err != nil {
 		t.Fatal(err)
 	}

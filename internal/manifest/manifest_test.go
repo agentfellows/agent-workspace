@@ -13,6 +13,7 @@ func TestParseValidAppliesDefaults(t *testing.T) {
 version: 1
 name: demo
 duration: 75m
+agent: {harnesses: [opencode], model: m}
 budget:
   tokens: 250000
   cost_usd: 5
@@ -22,9 +23,6 @@ budget:
 	}
 	if m.Duration.Duration != 75*time.Minute {
 		t.Errorf("duration = %v", m.Duration)
-	}
-	if got := m.Agent.Harnesses; len(got) != 1 || got[0] != "claude-code" {
-		t.Errorf("harnesses default = %v", got)
 	}
 	if m.Network.Egress != "deny" {
 		t.Errorf("egress default = %q", m.Network.Egress)
@@ -55,6 +53,15 @@ network:
 	}
 }
 
+func TestTheAgentIsNamed(t *testing.T) {
+	for _, agent := range []string{"", "agent: {model: m}\n", "agent: {harnesses: []}\n"} {
+		_, err := Parse([]byte("version: 1\nname: x\nduration: 1m\n" + agent))
+		if err == nil || !strings.Contains(err.Error(), "agent.harnesses: required") {
+			t.Errorf("%q: %v", agent, err)
+		}
+	}
+}
+
 func TestParseRejectsUnknownFields(t *testing.T) {
 	_, err := Parse([]byte("version: 1\nname: x\nduration: 1m\nbudgte: {}\n"))
 	if err == nil || !strings.Contains(err.Error(), "budgte") {
@@ -63,7 +70,7 @@ func TestParseRejectsUnknownFields(t *testing.T) {
 }
 
 func TestPermissionsDefaultAndValidation(t *testing.T) {
-	m, err := Parse([]byte("version: 1\nname: p\nduration: 1m\n"))
+	m, err := Parse([]byte("version: 1\nname: p\nduration: 1m\nagent: {harnesses: [claude-code]}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +78,7 @@ func TestPermissionsDefaultAndValidation(t *testing.T) {
 		t.Errorf("default permissions %+v", m.Agent.Permissions)
 	}
 
-	m, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  permissions:\n    mode: full\n    allow: [Read, \"Bash(git *)\"]\n    deny: [\"Bash(curl *)\"]\n"))
+	m, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  harnesses: [claude-code]\n  permissions:\n    mode: full\n    allow: [Read, \"Bash(git *)\"]\n    deny: [\"Bash(curl *)\"]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +86,7 @@ func TestPermissionsDefaultAndValidation(t *testing.T) {
 		t.Errorf("parsed permissions %+v", p)
 	}
 
-	_, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  permissions:\n    mode: yolo\n    allow: [\"Read,Write\"]\n    deny: [\"\"]\n"))
+	_, err = Parse([]byte("version: 1\nname: p\nduration: 1m\nagent:\n  harnesses: [claude-code]\n  permissions:\n    mode: yolo\n    allow: [\"Read,Write\"]\n    deny: [\"\"]\n"))
 	if err == nil {
 		t.Fatal("want validation errors")
 	}
@@ -146,7 +153,7 @@ func TestAllowRuleMatches(t *testing.T) {
 }
 
 func TestManifestRejectsBadAllowRules(t *testing.T) {
-	_, err := Parse([]byte("version: 1\nname: n\nduration: 1m\nnetwork:\n  allow: [registry.npmjs.org, 10.0.0.1, \"*\"]\n"))
+	_, err := Parse([]byte("version: 1\nname: n\nduration: 1m\nagent: {harnesses: [claude-code]}\nnetwork:\n  allow: [registry.npmjs.org, 10.0.0.1, \"*\"]\n"))
 	if err == nil || strings.Count(err.Error(), "network.allow") != 2 {
 		t.Errorf("want two network.allow errors, got %v", err)
 	}
@@ -154,25 +161,25 @@ func TestManifestRejectsBadAllowRules(t *testing.T) {
 
 func TestAgentModels(t *testing.T) {
 	base := "version: 1\nname: m\nduration: 1m\n"
-	m, err := Parse([]byte(base + "agent: {model: qwen2.5:7b}\n"))
+	m, err := Parse([]byte(base + "agent: {harnesses: [claude-code], model: qwen2.5:7b}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := m.Agent.AllowedModels(); len(got) != 1 || got[0] != "qwen2.5:7b" {
 		t.Errorf("model only: %v", got)
 	}
-	m, _ = Parse([]byte(base + "agent: {model: claude-opus-5-5, small_model: claude-haiku-4-5}\n"))
+	m, _ = Parse([]byte(base + "agent: {harnesses: [claude-code], model: claude-opus-5-5, small_model: claude-haiku-4-5}\n"))
 	if got := m.Agent.AllowedModels(); len(got) != 2 {
 		t.Errorf("model and small model: %v", got)
 	}
-	m, _ = Parse([]byte(base))
+	m, _ = Parse([]byte(base + "agent: {harnesses: [claude-code]}\n"))
 	if got := m.Agent.AllowedModels(); got != nil {
 		t.Errorf("no model means any: %v", got)
 	}
 	for _, bad := range []string{
-		"agent: {small_model: claude-haiku-4-5}\n",
-		"agent: {model: 'two words'}\n",
-		"agent: {model: 'a,b'}\n",
+		"agent: {harnesses: [claude-code], small_model: claude-haiku-4-5}\n",
+		"agent: {harnesses: [claude-code], model: 'two words'}\n",
+		"agent: {harnesses: [claude-code], model: 'a,b'}\n",
 	} {
 		if _, err := Parse([]byte(base + bad)); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -182,14 +189,14 @@ func TestAgentModels(t *testing.T) {
 
 func TestAgentEffort(t *testing.T) {
 	base := "version: 1\nname: m\nduration: 1m\n"
-	m, err := Parse([]byte(base + "agent: {model: claude-opus-5-5, effort: xhigh}\n"))
+	m, err := Parse([]byte(base + "agent: {harnesses: [claude-code], model: claude-opus-5-5, effort: xhigh}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m.Agent.Effort != "xhigh" {
 		t.Errorf("effort %q", m.Agent.Effort)
 	}
-	_, err = Parse([]byte(base + "agent: {effort: deep}\n"))
+	_, err = Parse([]byte(base + "agent: {harnesses: [claude-code], effort: deep}\n"))
 	if err == nil || !strings.Contains(err.Error(), "agent.effort") {
 		t.Errorf("an unknown effort was accepted: %v", err)
 	}
@@ -200,7 +207,7 @@ func TestDefaultImageFollowsTheHarness(t *testing.T) {
 		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",
 		"kodelet":     "agent-workspace/kodelet:latest",
 		"goose":       "agent-workspace/goose:latest",
-		"claude-code": "agent-workspace/claude-code:latest", "codex": "agent-workspace/claude-code:latest",
+		"claude-code": "agent-workspace/claude-code:latest", "codex": "",
 	} {
 		m, err := Parse([]byte("version: 1\nname: m\nduration: 1m\nagent: {harnesses: [" + harness + "], model: m}\n"))
 		if err != nil {
@@ -217,7 +224,7 @@ func TestDefaultImageFollowsTheHarness(t *testing.T) {
 }
 
 func TestToolServicesValidation(t *testing.T) {
-	base := "version: 1\nname: m\nduration: 1m\ntools:\n  services:\n"
+	base := "version: 1\nname: m\nduration: 1m\nagent: {harnesses: [claude-code]}\ntools:\n  services:\n"
 	if _, err := Parse([]byte(base + "    - {name: company, url: 'http://127.0.0.1:7070/tools', token: t, mcp: true}\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +241,7 @@ func TestToolServicesValidation(t *testing.T) {
 
 func TestInputsValidation(t *testing.T) {
 	const sum = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	base := "version: 1\nname: m\nduration: 1m\ninputs:\n  token: t\n  files:\n"
+	base := "version: 1\nname: m\nduration: 1m\nagent: {harnesses: [claude-code]}\ninputs:\n  token: t\n  files:\n"
 	file := func(name, u string, bytes int, digest string) string {
 		return fmt.Sprintf("    - {name: %q, url: %q, bytes: %d, sha256: %q, type: text/plain}\n", name, u, bytes, digest)
 	}
@@ -275,7 +282,7 @@ func TestInputsValidation(t *testing.T) {
 // git and the sandbox's command would read these as options.
 func TestWorkspaceValuesAreNotOptions(t *testing.T) {
 	for _, field := range []string{"repository", "commit", "image"} {
-		_, err := Parse([]byte("version: 1\nname: demo\nduration: 5m\nworkspace:\n  " + field + ": --upload-pack=x\n"))
+		_, err := Parse([]byte("version: 1\nname: demo\nduration: 5m\nagent: {harnesses: [claude-code]}\nworkspace:\n  " + field + ": --upload-pack=x\n"))
 		if err == nil || !strings.Contains(err.Error(), "workspace."+field) {
 			t.Errorf("%s: %v", field, err)
 		}
@@ -350,7 +357,7 @@ agent:
 }
 
 func TestTheHashIsOfTheTextAsGiven(t *testing.T) {
-	text := "version: 1\nname: a\nduration: 1m\n"
+	text := "version: 1\nname: a\nduration: 1m\nagent: {harnesses: [claude-code]}\n"
 	m, err := Parse([]byte(text))
 	if err != nil {
 		t.Fatal(err)

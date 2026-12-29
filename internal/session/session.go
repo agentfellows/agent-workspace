@@ -426,6 +426,9 @@ func check(o Options) (p plan, err error) {
 	if !slices.Contains(m.Agent.Harnesses, p.harness) {
 		return p, fmt.Errorf("harness %q is not allowed by the manifest (allowed: %v)", p.harness, m.Agent.Harnesses)
 	}
+	if _, none := o.Sandbox.(sandbox.None); m.Workspace.Image == "" && !none && p.harness != TalkHarness {
+		return p, fmt.Errorf("harness %q has no image of ours: set workspace.image to one that has it", p.harness)
+	}
 	p.headless = o.Prompt != ""
 	p.mode = ModeInteractive
 	if p.headless {

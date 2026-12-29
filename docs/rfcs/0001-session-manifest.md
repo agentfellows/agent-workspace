@@ -30,11 +30,11 @@ duration: 75m                     # required; Go duration; clock starts when the
 workspace:
   repository: https://github.com/acme/checkout-service   # git URL or local path; empty = empty dir
   commit: 918af23                 # optional pin; default branch head if empty
-  image: agent-workspace/claude-code:latest   # default shown
+  image: agent-workspace/opencode:latest   # default: the image of the first harness
   setup: ["npm ci"]               # run in /workspace before the clock starts
 
 agent:
-  harnesses: [claude-code]        # default [claude-code]; known: claude-code, codex, opencode, gemini-cli
+  harnesses: [opencode]           # required; opencode, claude-code, pi, kodelet, goose, talk, codex, gemini-cli
   model: claude-sonnet-5          # optional pin, told to the harness and enforced (RFC 0011)
   small_model: claude-haiku-4-5   # optional background model; defaults to model
   effort: medium                  # optional: low, medium, high, xhigh or max (RFC 0020)
@@ -78,6 +78,10 @@ observers:
 
 - **Strict:** unknown keys are errors (catches typos like `budgte:`).
 - **Complete errors:** validation reports every problem at once, not just the first.
+- **The agent is never chosen for the owner** (since 2026-12-29). Until then a file that
+  named none got Claude Code. The agents differ in their terms, and Claude Code's limit who
+  may be given a session ([RFC 0024](0024-sandbox-images.md)), so the owner names one. Codex
+  and Gemini CLI have no image of ours, and need `workspace.image`.
 - **Defaults** are applied before validation (`ApplyDefaults`), so every component sees
   explicit values.
 

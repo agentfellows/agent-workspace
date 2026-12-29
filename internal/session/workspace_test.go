@@ -42,7 +42,7 @@ func runNamed(t *testing.T, home string, doc string) (Result, string) {
 
 func TestNamedWorkspaceKeepsFilesBetweenSessions(t *testing.T) {
 	home := t.TempDir()
-	const doc = "version: 1\nname: memory\nduration: 1m\nworkspace: {name: writer-1}\n"
+	const doc = "version: 1\nname: memory\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {name: writer-1}\n"
 
 	first, out1 := runNamed(t, home, doc)
 	second, out2 := runNamed(t, home, doc)
@@ -75,7 +75,7 @@ func TestNamedWorkspaceKeepsFilesBetweenSessions(t *testing.T) {
 
 func TestUnnamedWorkspaceStaysPrivateToItsSession(t *testing.T) {
 	home := t.TempDir()
-	const doc = "version: 1\nname: fresh\nduration: 1m\n"
+	const doc = "version: 1\nname: fresh\nduration: 1m\nagent: {harnesses: [claude-code]}\n"
 	_, out1 := runNamed(t, home, doc)
 	_, out2 := runNamed(t, home, doc)
 	if out1 != "wrote the note\n" || out2 != "wrote the note\n" {
@@ -85,8 +85,8 @@ func TestUnnamedWorkspaceStaysPrivateToItsSession(t *testing.T) {
 
 func TestDifferentNamesDoNotShare(t *testing.T) {
 	home := t.TempDir()
-	_, _ = runNamed(t, home, "version: 1\nname: a\nduration: 1m\nworkspace: {name: agent-a}\n")
-	_, out := runNamed(t, home, "version: 1\nname: b\nduration: 1m\nworkspace: {name: agent-b}\n")
+	_, _ = runNamed(t, home, "version: 1\nname: a\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {name: agent-a}\n")
+	_, out := runNamed(t, home, "version: 1\nname: b\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {name: agent-b}\n")
 	if out != "wrote the note\n" {
 		t.Errorf("agent-b saw agent-a's note: %q", out)
 	}
@@ -102,7 +102,7 @@ func TestBusyWorkspaceRefusesASecondSession(t *testing.T) {
 	defer held.Release()
 
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: busy\nduration: 1m\nworkspace: {name: writer-1}\n"),
+		Manifest:    mustParse(t, "version: 1\nname: busy\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {name: writer-1}\n"),
 		Home:        home,
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
@@ -129,7 +129,7 @@ func TestBusyWorkspaceRefusesASecondSession(t *testing.T) {
 func TestManifestAndStoreAgreeOnNames(t *testing.T) {
 	for _, name := range []string{"a", "writer-1", "team.docs_v2", strings.Repeat("x", 63), strings.Repeat("x", 64),
 		"../x", "a/b", "a..b", "UPPER", "-lead", ".hidden", "white space", "/abs"} {
-		_, merr := manifest.Parse([]byte("version: 1\nname: n\nduration: 1m\nworkspace: {name: \"" + name + "\"}\n"))
+		_, merr := manifest.Parse([]byte("version: 1\nname: n\nduration: 1m\nagent: {harnesses: [claude-code]}\nworkspace: {name: \"" + name + "\"}\n"))
 		serr := workspace.ValidName(name)
 		if (merr == nil) != (serr == nil) {
 			t.Errorf("name %q: manifest says %v, store says %v", name, merr, serr)

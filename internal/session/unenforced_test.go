@@ -31,7 +31,7 @@ func TestSettingsNothingEnforcesAreGaps(t *testing.T) {
 		{"no isolation", "filesystem: {denied: [.env]}", "claude-code", sandbox.Enforcement{}, []string{"filesystem", "network.egress"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, err := manifest.Parse([]byte("version: 1\nname: x\nduration: 1m\n" + tc.yaml + "\n"))
+			m, err := manifest.Parse([]byte("version: 1\nname: x\nduration: 1m\nagent: {harnesses: [claude-code]}\n" + tc.yaml + "\n"))
 			if err != nil {
 				t.Fatal(err)
 			}

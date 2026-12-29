@@ -69,7 +69,7 @@ func startWarm(t *testing.T, quiet time.Duration) *warmRun {
 	t.Cleanup(up.Close)
 	upURL, _ := url.Parse(up.URL)
 
-	m, err := manifest.Parse([]byte("version: 1\nname: warm\nduration: 1m\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"))
+	m, err := manifest.Parse([]byte("version: 1\nname: warm\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestATurnThatFailsEndsTheSession(t *testing.T) {
 }
 
 func TestWarmNeedsAHeadlessSession(t *testing.T) {
-	m, err := manifest.Parse([]byte("version: 1\nname: w\nduration: 1m\nwarm: {quiet: 5m}\n"))
+	m, err := manifest.Parse([]byte("version: 1\nname: w\nduration: 1m\nagent: {harnesses: [claude-code]}\nwarm: {quiet: 5m}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

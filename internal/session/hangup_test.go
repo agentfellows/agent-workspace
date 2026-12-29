@@ -39,7 +39,7 @@ test $? = 28 # curl's own word for a timeout
 	}))
 	defer up.Close()
 	upURL, _ := url.Parse(up.URL)
-	res, err := Run(context.Background(), Options{Manifest: mustParse(t, "version: 1\nname: h\nduration: 1m\n"), Home: t.TempDir(),
+	res, err := Run(context.Background(), Options{Manifest: mustParse(t, "version: 1\nname: h\nduration: 1m\nagent: {harnesses: [claude-code]}\n"), Home: t.TempDir(),
 		Sandbox: sandbox.None{}, GatewayAddr: "127.0.0.1:0", Upstream: upURL, UpstreamKey: "sk-owner",
 		Stdio: sandbox.Stdio{Out: io.Discard, Err: io.Discard}})
 	if err != nil || res.ExitCode != 0 || res.Totals.Tokens != 701 {

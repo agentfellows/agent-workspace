@@ -82,7 +82,7 @@ func TestHeadlessRunCapturesOutputAndRecordsOutcome(t *testing.T) {
 	var passthrough strings.Builder
 
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: headless\nduration: 1m\nbudget: {cost_usd: 1}\n"),
+		Manifest:    mustParse(t, "version: 1\nname: headless\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"),
 		Home:        home,
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
@@ -138,7 +138,7 @@ func TestHeadlessRunStoppedByBudget(t *testing.T) {
 
 	// One call costs $0.0035, so a $0.005 budget lets two through and refuses the third.
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: trip\nduration: 1m\nbudget: {cost_usd: 0.005}\n"),
+		Manifest:    mustParse(t, "version: 1\nname: trip\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 0.005}\n"),
 		Home:        home,
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
@@ -170,7 +170,7 @@ func TestHeadlessRunStoppedByBudget(t *testing.T) {
 func TestHarnessFailureIsAnOutcomeNotAnError(t *testing.T) {
 	up := fakeSetup(t, "#!/bin/sh\ncat >/dev/null\nexit 7\n")
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: fail\nduration: 1m\n"),
+		Manifest:    mustParse(t, "version: 1\nname: fail\nduration: 1m\nagent: {harnesses: [claude-code]}\n"),
 		Home:        t.TempDir(),
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
@@ -191,7 +191,7 @@ func TestHarnessFailureIsAnOutcomeNotAnError(t *testing.T) {
 func TestAHarnessThatDidNothingFailed(t *testing.T) {
 	up := fakeSetup(t, "#!/bin/sh\ncat >/dev/null\necho\n")
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: nothing\nduration: 1m\n"),
+		Manifest:    mustParse(t, "version: 1\nname: nothing\nduration: 1m\nagent: {harnesses: [claude-code]}\n"),
 		Home:        t.TempDir(),
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
@@ -212,7 +212,7 @@ func TestFullPermissionsNeedAnIsolatingSandbox(t *testing.T) {
 	up := fakeSetup(t, fakeHeadlessHarness)
 	home := t.TempDir()
 	res, err := Run(context.Background(), Options{
-		Manifest:    mustParse(t, "version: 1\nname: full\nduration: 1m\nagent: {permissions: {mode: full}}\n"),
+		Manifest:    mustParse(t, "version: 1\nname: full\nduration: 1m\nagent: {harnesses: [claude-code], permissions: {mode: full}}\n"),
 		Home:        home,
 		Sandbox:     sandbox.None{},
 		GatewayAddr: "127.0.0.1:0",
