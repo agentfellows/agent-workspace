@@ -70,7 +70,7 @@ func runCmd(ctx context.Context, args []string) error {
 	if *sb == "lambda" {
 		return errors.New("--sandbox lambda is for aw serve")
 	}
-	provider, err := sandbox.New(*sb)
+	provider, err := sandbox.New(*sb, sandboxImages())
 	if err != nil {
 		return err
 	}

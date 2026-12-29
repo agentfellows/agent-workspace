@@ -273,7 +273,7 @@ func benchProvider(name string) (Provider, error) {
 		p := Docker{Runtime: runtime}
 		return p, p.CheckRuntime(context.Background())
 	}
-	return New(name)
+	return New(name, Images{})
 }
 
 // isVMProcess says whether a process, by the name ps gives it, runs a

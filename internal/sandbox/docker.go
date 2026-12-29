@@ -25,6 +25,7 @@ const outNetwork = "aw-out"
 type Docker struct {
 	// EdgeImage overrides DefaultEdgeImage. $AW_EDGE_IMAGE overrides both.
 	EdgeImage string
+	Images    Images
 	// Runtime is the Docker runtime each session's container runs under,
 	// such as "kata" or "runsc" for a kernel of its own (RFC 0026); empty is
 	// Docker's default, runc. The edge always runs under the default: it
@@ -109,6 +110,10 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	if spec.EdgeSecret == "" {
 		return nil, errors.New("docker sandbox: an edge secret is required")
 	}
+	image, edge, err := p.Images.both(ctx, "docker", spec.Image, edgeImage(p.EdgeImage))
+	if err != nil {
+		return nil, err
+	}
 	d := newDockerInstance(spec.SessionID)
 	label := "agent-workspace.session=" + spec.SessionID
 	// From here on, anything created is torn down again if a later step fails.
@@ -146,10 +151,10 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--memory", "256m",
 	}
 	envs, secrets := envArgs(edgeEnv(spec, "http://host.docker.internal:"+port))
-	args = append(append(args, envs...), edgeImage(p.EdgeImage))
+	args = append(append(args, envs...), edge)
 	if _, err := tool("docker").run(ctx, secrets, args...); err != nil {
 		if strings.Contains(err.Error(), "Unable to find image") || strings.Contains(err.Error(), "No such image") || strings.Contains(err.Error(), "pull access denied") {
-			return nil, fmt.Errorf("the edge image %q is missing; build it with `make image`: %w", edgeImage(p.EdgeImage), err)
+			return nil, fmt.Errorf("the edge image %q is missing; build it with `make image`: %w", edge, err)
 		}
 		return nil, err
 	}
@@ -200,7 +205,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		env["AW_SKILLS"] = SkillsMount
 	}
 	envs, secrets = envArgs(env)
-	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
+	args = append(append(args, envs...), image, "sleep", "infinity")
 	if _, err := tool("docker").run(ctx, secrets, args...); err != nil {
 		return nil, err
 	}

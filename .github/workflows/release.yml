@@ -1,4 +1,5 @@
-# Publishes the SDKs when a version tag is pushed: see docs/releasing.md.
+# Publishes the SDKs and the sandbox images when a version tag is pushed: see
+# docs/releasing.md.
 #
 # There is no stored password. npm and PyPI trust this file, in this repository,
 # in the environment `release`, which waits for the maintainer's approval. The
@@ -104,8 +105,60 @@ jobs:
             npm publish "./$file" --access public
           fi
 
+  # The sandbox images (RFC 0024), each built and tried on a machine of its own
+  # kind of processor. By hand, they are only built and tried.
+  images:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    permissions:
+      contents: read
+      packages: write # to push to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: make image
+      - run: images/check.sh
+      - name: Push them, for this processor
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          images/publish.sh "ghcr.io/$GITHUB_REPOSITORY" "${TAG#v}-${{ matrix.arch }}"
+
+  # One name for both processors, which is what aw asks for.
+  image-names:
+    if: github.ref_type == 'tag'
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          images/join.sh "ghcr.io/$GITHUB_REPOSITORY" "${TAG#v}"
+
   github:
-    needs: [pypi, npm]
+    needs: [pypi, npm, image-names]
     runs-on: ubuntu-latest
     permissions:
       contents: write # to make the release's page

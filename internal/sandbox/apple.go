@@ -33,6 +33,7 @@ import (
 type Apple struct {
 	// EdgeImage overrides DefaultEdgeImage. $AW_EDGE_IMAGE overrides both.
 	EdgeImage string
+	Images    Images
 }
 
 func (Apple) Name() string { return "apple" }
@@ -58,6 +59,10 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	}
 	if spec.EdgeSecret == "" {
 		return nil, errors.New("apple sandbox: an edge secret is required")
+	}
+	image, edge, err := p.Images.both(ctx, "container", spec.Image, edgeImage(p.EdgeImage))
+	if err != nil {
+		return nil, err
 	}
 	a := newAppleInstance(spec.SessionID)
 	label := "agent-workspace.session=" + spec.SessionID
@@ -100,9 +105,9 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--memory", "256M",
 	}
 	envs, secrets := envArgs(edgeEnv(spec, "http://"+net.JoinHostPort(defaultNet.Gateway, a.relay.port())))
-	args = append(append(args, envs...), edgeImage(p.EdgeImage))
+	args = append(append(args, envs...), edge)
 	if _, err := tool("container").run(ctx, secrets, args...); err != nil {
-		return nil, missingImage(err, edgeImage(p.EdgeImage))
+		return nil, missingImage(err, edge)
 	}
 	edgeOut, edgeIn, err := a.edgeAddresses(ctx)
 	if err != nil {
@@ -143,9 +148,9 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		env["AW_SKILLS"] = SkillsMount
 	}
 	envs, secrets = envArgs(env)
-	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
+	args = append(append(args, envs...), image, "sleep", "infinity")
 	if _, err := tool("container").run(ctx, secrets, args...); err != nil {
-		return nil, missingImage(err, spec.Image)
+		return nil, missingImage(err, image)
 	}
 
 	// 5. Lock the sandbox to its edge, inside its own VM.
