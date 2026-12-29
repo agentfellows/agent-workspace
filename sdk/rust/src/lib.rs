@@ -9,7 +9,7 @@
 //! let client = Client::new("http://127.0.0.1:7171", "aw-key-...");
 //! let session = client
 //!     .create_session(&CreateSessionRequest {
-//!         manifest: "version: 1\nname: summary\nduration: 5m\nbudget: {cost_usd: 1}\n".into(),
+//!         manifest: "version: 1\nname: summary\nduration: 5m\nagent: {harnesses: [opencode], model: claude-sonnet-5}\nbudget: {cost_usd: 1}\n".into(),
 //!         prompt: "Summarise the open issues".into(),
 //!         ..Default::default()
 //!     })

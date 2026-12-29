@@ -10,7 +10,7 @@ from pathlib import Path
 
 from agentfellows_workspace import APIError, Client, Code, Outcome, Webhook, WebhookError, read_webhook
 
-MANIFEST = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
+MANIFEST = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"
 
 
 class ClientTest(unittest.TestCase):

@@ -30,7 +30,7 @@ const skillBody = "---\nname: brand-voice\ndescription: How we write.\n---\nShor
 
 func skillsManifest(url, body string) string {
 	sum := sha256.Sum256([]byte(body))
-	return fmt.Sprintf("version: 1\nname: skills\nduration: 1m\nskills:\n  token: run-token\n  files:\n"+
+	return fmt.Sprintf("version: 1\nname: skills\nduration: 1m\nagent: {harnesses: [claude-code]}\nskills:\n  token: run-token\n  files:\n"+
 		"    - {path: brand-voice/SKILL.md, url: %q, bytes: %d, sha256: %s}\n", url+"/skills/0", len(skillBody), hex.EncodeToString(sum[:]))
 }
 

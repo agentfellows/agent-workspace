@@ -6,7 +6,7 @@ import (
 )
 
 func TestLongest(t *testing.T) {
-	const head = "version: 1\nname: l\nduration: 1h\n"
+	const head = "version: 1\nname: l\nduration: 1h\nagent: {harnesses: [claude-code]}\n"
 	for doc, want := range map[string]time.Duration{
 		"":                               time.Hour,
 		"warm: {quiet: 10m, life: 2h}\n": 3 * time.Hour,

@@ -43,7 +43,7 @@ func inputsServer(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
 
 func inputsManifest(url, body string, bytes int) string {
 	sum := sha256.Sum256([]byte(body))
-	return fmt.Sprintf("version: 1\nname: inputs\nduration: 1m\ninputs:\n  token: run-token\n  files:\n"+
+	return fmt.Sprintf("version: 1\nname: inputs\nduration: 1m\nagent: {harnesses: [claude-code]}\ninputs:\n  token: run-token\n  files:\n"+
 		"    - {name: brief.txt, url: %q, bytes: %d, sha256: %s, type: text/plain}\n", url+"/inputs/0", bytes, hex.EncodeToString(sum[:]))
 }
 

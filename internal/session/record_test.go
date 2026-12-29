@@ -56,7 +56,7 @@ func TestASessionStopsWhenItsRecordCannotBeWritten(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"+tc.harness+"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			m, err := manifest.Parse([]byte("version: 1\nname: x\nduration: 1m\n"))
+			m, err := manifest.Parse([]byte("version: 1\nname: x\nduration: 1m\nagent: {harnesses: [claude-code]}\n"))
 			if err != nil {
 				t.Fatal(err)
 			}

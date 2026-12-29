@@ -329,6 +329,7 @@ var KnownHarnesses = map[string]string{
 }
 
 // DefaultImages is the sandbox image for a harness when the manifest names none.
+// A harness that is not here needs workspace.image.
 var DefaultImages = map[string]string{
 	"claude-code": "agent-workspace/claude-code:latest",
 	"opencode":    "agent-workspace/opencode:latest",
@@ -366,14 +367,8 @@ func Parse(b []byte) (*Manifest, error) {
 
 // ApplyDefaults fills in unset optional fields.
 func (m *Manifest) ApplyDefaults() {
-	if len(m.Agent.Harnesses) == 0 {
-		m.Agent.Harnesses = []string{"claude-code"}
-	}
-	if m.Workspace.Image == "" {
-		m.Workspace.Image = DefaultImages["claude-code"]
-		if img, ok := DefaultImages[m.Agent.Harnesses[0]]; ok {
-			m.Workspace.Image = img
-		}
+	if m.Workspace.Image == "" && len(m.Agent.Harnesses) > 0 {
+		m.Workspace.Image = DefaultImages[m.Agent.Harnesses[0]]
 	}
 	if m.Agent.Permissions.Mode == "" {
 		m.Agent.Permissions.Mode = PermissionsDefault
@@ -419,6 +414,11 @@ func (m *Manifest) Validate() error {
 		if strings.HasPrefix(f.value, "-") {
 			add("workspace.%s: %q must not start with a dash", f.field, f.value)
 		}
+	}
+	if len(m.Agent.Harnesses) == 0 {
+		// Never chosen for the owner: the agents differ in their terms and
+		// in who may be given them.
+		add("agent.harnesses: required, name the agent to run (e.g. [opencode])")
 	}
 	for _, h := range m.Agent.Harnesses {
 		if _, ok := KnownHarnesses[h]; !ok {

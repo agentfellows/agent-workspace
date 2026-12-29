@@ -6,14 +6,14 @@ import (
 )
 
 func TestWarmIsOptionalAndChecked(t *testing.T) {
-	m, err := Parse([]byte("version: 1\nname: w\nduration: 1m\nwarm: {quiet: 5m}\n"))
+	m, err := Parse([]byte("version: 1\nname: w\nduration: 1m\nagent: {harnesses: [claude-code]}\nwarm: {quiet: 5m}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !m.IsWarm() || m.WarmLife() != DefaultWarmLife {
 		t.Errorf("warm = %v, life %v", m.IsWarm(), m.WarmLife())
 	}
-	cold, err := Parse([]byte("version: 1\nname: c\nduration: 1m\n"))
+	cold, err := Parse([]byte("version: 1\nname: c\nduration: 1m\nagent: {harnesses: [claude-code]}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +39,7 @@ func TestTurnMismatchAllowsOnlyATurnsOwnFields(t *testing.T) {
 	base := `version: 1
 name: run-a
 duration: 10m
+agent: {harnesses: [claude-code]}
 budget: {cost_usd: 1}
 warm: {quiet: 5m}
 tools:
@@ -63,7 +64,7 @@ tools:
 		{"warm: {quiet: 5m}", "warm: {quiet: 6m}", "warm"},
 		{"http://127.0.0.1:9/mcp", "http://127.0.0.1:8/mcp", "tools"},
 		{"name: project", "name: other", "tools"},
-		{"warm: {quiet: 5m}", "warm: {quiet: 5m}\nagent: {model: other}", "agent"},
+		{"agent: {harnesses: [claude-code]}", "agent: {harnesses: [claude-code], model: other}", "agent"},
 	} {
 		other, err := Parse([]byte(strings.Replace(base, c.from, c.to, 1)))
 		if err != nil {

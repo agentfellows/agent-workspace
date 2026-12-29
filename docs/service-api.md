@@ -171,7 +171,7 @@ Trust the authority that signs the certificate: the Rust client refuses an autho
 KEY=$(cat ~/.agent-workspace/api-key)
 
 curl -s -H "Authorization: Bearer $KEY" \
-     -d '{"manifest":"version: 1\nname: smoke\nduration: 1m\nbudget: {cost_usd: 1}\n","prompt":"hello from curl"}' \
+     -d '{"manifest":"version: 1\nname: smoke\nduration: 1m\nagent: {harnesses: [opencode], model: claude-sonnet-5}\nbudget: {cost_usd: 1}\n","prompt":"hello from curl"}' \
      http://127.0.0.1:7171/v1/sessions
 ```
 

@@ -35,7 +35,7 @@ import { Client, readWebhook, type Session } from "@agentfellows/agent-workspace
 
 const [url, key] = process.argv.slice(2) as [string, string];
 const client = new Client(url, key);
-const manifest = "version: 1\nname: check\nduration: 1m\nbudget: {cost_usd: 1}\n";
+const manifest = "version: 1\nname: check\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n";
 const { id } = await client.createSession({ manifest, prompt: "hello" });
 const session: Session = await client.wait(id);
 if (session.outcome !== "completed" || typeof readWebhook !== "function") throw new Error(JSON.stringify(session));

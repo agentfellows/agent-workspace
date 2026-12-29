@@ -60,7 +60,7 @@ func TestAWorkspaceThatIsBehindIsAnError(t *testing.T) {
 			if c.harness != "" {
 				up = fakeSetup(t, c.harness)
 			}
-			m := mustParse(t, "version: 1\nname: far\nduration: 1m\nbudget: {cost_usd: 1}\n")
+			m := mustParse(t, "version: 1\nname: far\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n")
 			m.Duration.Duration, _ = time.ParseDuration(c.duration)
 			home := t.TempDir()
 			res, _ := Run(context.Background(), Options{

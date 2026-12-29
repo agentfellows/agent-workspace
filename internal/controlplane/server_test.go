@@ -41,7 +41,7 @@ case "$prompt" in *slowly*) for i in 1 2 3; do echo "line $i"; sleep 1; done ;; 
 case "$prompt" in *use-tools*) "$AWTOOL" company echo '{"n":1}' || exit 3 ;; esac
 `
 
-const okManifest = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n"
+const okManifest = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"
 
 type fixture struct {
 	srv    *controlplane.Server
@@ -315,7 +315,7 @@ func TestValidationAndBadRequests(t *testing.T) {
 	f := setup(t)
 	ctx := ctxT(t)
 
-	res, err := f.client.ValidateManifest(ctx, "version: 2\nname: x\nduration: banana\n")
+	res, err := f.client.ValidateManifest(ctx, "version: 2\nname: x\nduration: banana\nagent: {harnesses: [claude-code]}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestValidationAndBadRequests(t *testing.T) {
 		"no prompt":       {Manifest: okManifest},
 		"bad manifest":    {Manifest: "version: 1\nname: x\n", Prompt: "hi"},
 		"bad format":      {Manifest: okManifest, Prompt: "hi", OutputFormat: "xml"},
-		"unknown harness": {Manifest: okManifest + "agent: {harnesses: [nope]}\n", Prompt: "hi"},
+		"unknown harness": {Manifest: strings.Replace(okManifest, "claude-code", "nope", 1), Prompt: "hi"},
 	}
 	for name, req := range cases {
 		_, err := f.client.CreateSession(ctx, req)
@@ -384,7 +384,7 @@ func TestFollowASessionRunElsewhere(t *testing.T) {
 func TestModelIsToldToTheHarnessAndEnforced(t *testing.T) {
 	f := setup(t)
 	ctx := ctxT(t)
-	m := okManifest + "agent: {model: claude-haiku-4-5}\n"
+	m := strings.Replace(okManifest, "[claude-code]", "[claude-code], model: claude-haiku-4-5", 1)
 
 	s, err := f.client.CreateSession(ctx, aw.CreateSessionRequest{Manifest: m, Prompt: "show settings"})
 	if err != nil {

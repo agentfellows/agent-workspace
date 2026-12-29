@@ -45,7 +45,7 @@ func TestRunEndToEndWithNoneSandbox(t *testing.T) {
 	defer up.Close()
 	upURL, _ := url.Parse(up.URL)
 
-	m, err := manifest.Parse([]byte("version: 1\nname: e2e\nduration: 1m\nbudget: {cost_usd: 1}\n"))
+	m, err := manifest.Parse([]byte("version: 1\nname: e2e\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

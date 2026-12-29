@@ -27,7 +27,7 @@ while read line; do
 done
 `
 
-const sharedPlain = "version: 1\nname: shared\nduration: 1m\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
+const sharedPlain = "version: 1\nname: shared\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
 
 func sharedFleet(t *testing.T) *testFleet {
 	ups := withAgent(t)

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use agent_workspace::{Client, CreateSessionRequest, Error, code, outcome};
 
-const MANIFEST: &str = "version: 1\nname: api\nduration: 1m\nbudget: {cost_usd: 1}\n";
+const MANIFEST: &str = "version: 1\nname: api\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\n";
 
 /// A stand-in for headless Claude Code, as the Go tests use: it echoes its
 /// prompt, makes one model call, and sleeps if asked so it can be revoked.
@@ -442,8 +442,7 @@ async fn a_service_over_tls_is_reached_with_its_root_certificate() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_warm_session_takes_turns_until_its_owner_ends_it() {
     use agent_workspace::{CreateTurnRequest, reason, status};
-    const WARM: &str =
-        "version: 1\nname: warm\nduration: 1m\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n";
+    const WARM: &str = "version: 1\nname: warm\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nwarm: {quiet: 5m}\n";
     let svc = service().await;
     let c = &svc.client;
     let s = c
