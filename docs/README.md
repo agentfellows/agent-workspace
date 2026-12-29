@@ -15,6 +15,7 @@
 | [aws-lambda.md](aws-lambda.md) | Sandboxes on AWS, one virtual machine a session: set-up, cost, limits, removal. |
 | [cloud-server.md](cloud-server.md) | Running `aw serve` and its sandboxes on one cloud server: install, HTTPS, firewall, backups, updates. |
 | [fleet.md](fleet.md) | Sessions on many machines behind one server: with Docker, on Kubernetes, on AWS; joining, draining, updates. |
+| [releasing.md](releasing.md) | Making a release: the version tag, the approval, and what to set up on npm and PyPI before the first one. |
 | [technical-flows.md](technical-flows.md) | End-to-end flows: templates, sessions, joining, model calls, watching, ending, metering, and how applications use them. |
 | [decisions/](decisions/) | **ADRs**: short, immutable records of decisions already made and why. |
 | [rfcs/](rfcs/) | **RFCs**: designs for a component or interface, written before (or while) building it. |
