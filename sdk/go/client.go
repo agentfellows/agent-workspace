@@ -87,18 +87,23 @@ func (c *Client) ValidateManifest(ctx context.Context, manifest string) (*Valida
 // CreateSession starts a headless session and returns at once, before it
 // has run. Follow or Wait to see it through.
 func (c *Client) CreateSession(ctx context.Context, req CreateSessionRequest) (*Session, error) {
+	return c.start(ctx, "/v1/sessions", req, req.IdempotencyKey)
+}
+
+// start makes a session or a turn, which the service makes once for a key.
+func (c *Client) start(ctx context.Context, path string, req any, key string) (*Session, error) {
 	b, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
 	var h http.Header
-	if req.IdempotencyKey != "" {
-		if !validIdempotencyKey(req.IdempotencyKey) {
+	if key != "" {
+		if !validIdempotencyKey(key) {
 			return nil, errors.New("aw: an idempotency key must be 1 to 255 printable ASCII characters")
 		}
-		h = http.Header{IdempotencyKeyHeader: {req.IdempotencyKey}}
+		h = http.Header{IdempotencyKeyHeader: {key}}
 	}
-	resp, err := c.sendWith(ctx, http.MethodPost, "/v1/sessions", bytes.NewReader(b), "application/json", h)
+	resp, err := c.sendWith(ctx, http.MethodPost, path, bytes.NewReader(b), "application/json", h)
 	if err != nil {
 		return nil, err
 	}
@@ -155,28 +160,7 @@ func (c *Client) FollowOutput(ctx context.Context, id string) (io.ReadCloser, er
 // CreateTurn gives an idle warm session its next turn (RFC 0032) and
 // returns the session running it. Follow or Wait to see it through.
 func (c *Client) CreateTurn(ctx context.Context, id string, req CreateTurnRequest) (*Session, error) {
-	b, err := json.Marshal(req)
-	if err != nil {
-		return nil, err
-	}
-	var h http.Header
-	if req.IdempotencyKey != "" {
-		if !validIdempotencyKey(req.IdempotencyKey) {
-			return nil, errors.New("aw: an idempotency key must be 1 to 255 printable ASCII characters")
-		}
-		h = http.Header{IdempotencyKeyHeader: {req.IdempotencyKey}}
-	}
-	resp, err := c.sendWith(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(id)+"/turns", bytes.NewReader(b), "application/json", h)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	var s Session
-	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
-		return nil, err
-	}
-	s.Replayed = resp.Header.Get(IdempotentReplayedHeader) == "true"
-	return &s, nil
+	return c.start(ctx, "/v1/sessions/"+url.PathEscape(id)+"/turns", req, req.IdempotencyKey)
 }
 
 // TurnOutput returns what the harness printed in one turn of a warm
