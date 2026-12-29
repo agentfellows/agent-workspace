@@ -197,12 +197,14 @@ network:
 |---|---|
 | `claude-code` | [Claude Code](https://www.anthropic.com/claude-code) |
 | `opencode` | [OpenCode](https://opencode.ai) |
-| `pi` | [pi](https://github.com/badlogic/pi-mono) |
+| `pi` | [pi](https://github.com/earendil-works/pi) |
 | `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
-| `goose` | [goose](https://github.com/block/goose). Needs a prompt: it cannot open in your terminal |
+| `goose` | [goose](https://github.com/aaif-goose/goose). Needs a prompt: it cannot open in your terminal |
 | `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only |
 
 All but Claude Code need `agent.model` in the session file.
+
+**Claude Code has terms of its own.** The other agents are open source. Claude Code is Anthropic's product, under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). They say each end user of a product that runs Claude Code pays Anthropic for their own use. In a session here, your key pays. So before you give a Claude Code session to people outside your organisation, read that page and ask Anthropic if you are unsure, or choose another agent.
 
 | `--sandbox` | Where the agent runs |
 |---|---|
