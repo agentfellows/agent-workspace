@@ -1,6 +1,6 @@
 # Agent Workspace
 
-Agent Workspace runs an AI coding agent, such as Claude Code, OpenCode, pi, Kodelet or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
+Agent Workspace runs an AI coding agent, such as OpenCode, Claude Code, pi, Kodelet or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
 
 It starts on your laptop with one command. The same session files then run on a server, or on many machines at once.
 
@@ -46,7 +46,7 @@ The words used throughout:
 |---|---|
 | **Session** | One run of an agent, from start to end, with its own limits and record |
 | **Session file** | The YAML file that sets a session's limits. The docs also call it the manifest |
-| **Harness** | The agent program that runs in the sandbox, such as Claude Code |
+| **Harness** | The agent program that runs in the sandbox, such as OpenCode |
 | **Sandbox** | The container the agent runs in |
 | **Gateway** | The part of `aw` that every model call passes through |
 | **Edge** | A small proxy beside the sandbox that every network connection passes through |
@@ -73,7 +73,7 @@ From version 0.2.0 on, you can skip all of this and install a release with `go i
 
 ## Run a session
 
-With an Anthropic key:
+The examples run OpenCode. With an Anthropic key:
 
 ```sh
 export AW_UPSTREAM_API_KEY=sk-ant-...
@@ -172,7 +172,8 @@ workspace:
   commit: 918af23
   setup: ["npm ci"]
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5
 budget:
   tokens: 250000
   cost_usd: 5.00
@@ -186,7 +187,7 @@ network:
 | Field | What it sets |
 |---|---|
 | `workspace` | A repository and commit to start from, setup commands, and `name` to keep the files for the next session |
-| `agent` | The harnesses allowed, the model, its effort and its permissions |
+| `agent` | The harnesses allowed (required: `aw` never picks one for you), the model, its effort and its permissions |
 | `budget` | Tokens and dollars for the whole session |
 | `network` | `deny` with an allow list, or `allow` |
 | `tools` | Your application's own tools, served over MCP (a standard way to offer tools to an agent), that the agent may call |
@@ -195,8 +196,8 @@ network:
 
 | Harness | Agent |
 |---|---|
-| `claude-code` | [Claude Code](https://www.anthropic.com/claude-code) |
 | `opencode` | [OpenCode](https://opencode.ai) |
+| `claude-code` | [Claude Code](https://www.anthropic.com/claude-code) |
 | `pi` | [pi](https://github.com/earendil-works/pi) |
 | `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
 | `goose` | [goose](https://github.com/aaif-goose/goose). Needs a prompt: it cannot open in your terminal |
@@ -263,6 +264,7 @@ An application's code stays the same in each. Only the address changes.
 | `set AW_UPSTREAM_API_KEY ...` | Export your model key in the terminal that runs `aw` |
 | `Unable to find image 'agent-workspace/...'`, or `the edge image ... is missing` | Run `make image`, or `make image-apple` for Apple's containers |
 | `getting the image ...` fails | A released `aw` downloads its images from `ghcr.io`, and Claude Code from npm. Check that this machine reaches both, or set `AW_IMAGE_REGISTRY` to a copy |
+| `agent.harnesses: required` | Name the agent in the session file, such as `agent: {harnesses: [opencode], model: claude-sonnet-5}` |
 | `harness "..." needs agent.model` | Set `agent.model` in the session file |
 | `warning: not enforced by this sandbox: [...]` | The session runs, but nothing holds the agent to the limits listed. `--sandbox none` is the usual cause |
 | The agent cannot download a package | Look for `network.blocked` in `bin/aw events ID`, and add its host to `network.allow` |

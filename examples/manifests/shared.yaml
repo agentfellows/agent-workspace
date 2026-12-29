@@ -3,10 +3,9 @@
 version: 1
 name: Fix the login bug
 duration: 1h            # starts when the participant joins
-workspace:
-  image: agent-workspace/claude-code:latest
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5
 budget:
   cost_usd: 5
 network:

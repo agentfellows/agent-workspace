@@ -11,7 +11,8 @@ workspace:
   name: notebook
 
 agent:
-  harnesses: [claude-code]
+  harnesses: [opencode]
+  model: claude-sonnet-5
   permissions:
     mode: full
 
