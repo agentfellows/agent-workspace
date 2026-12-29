@@ -2,7 +2,7 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
-## 0.1.0, not released yet
+## 0.1.0, 2026-12-29
 
 The first release.
 
