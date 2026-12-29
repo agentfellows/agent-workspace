@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -61,7 +62,7 @@ func (n *noneInstance) Enforced() Enforcement {
 // with is the instance's environment and a command's own.
 func (n *noneInstance) with(env map[string]string) []string {
 	all := slices.Clone(n.env)
-	for _, k := range sortedKeys(env) {
+	for _, k := range slices.Sorted(maps.Keys(env)) {
 		all = append(all, k+"="+env[k])
 	}
 	return all
