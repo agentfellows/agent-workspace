@@ -109,7 +109,8 @@ envelope above, one event per line.
 
 ## Open questions
 
-- Hash chain format, and whether to sign the final hash at `session.ended`.
+- Hash chain format, and whether to sign the final hash at `session.ended`: proposed in
+  [RFC 0037](0037-a-record-that-shows-changes.md).
 - How long the ledger is kept. Prompts and answers are not in it, and are not to be (RFC 0007).
 
 ## Implementation status
