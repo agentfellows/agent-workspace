@@ -1,0 +1,125 @@
+# Publishes the SDKs when a version tag is pushed: see docs/releasing.md.
+#
+# There is no stored password. npm and PyPI trust this file, in this repository,
+# in the environment `release`, which waits for the maintainer's approval. The
+# actions are pinned to a commit, because what runs here can publish.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  # By hand, to try the build. Nothing is published then.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag is the version, and is on main
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p 'require("./sdk/typescript/package.json").version')
+          [ "$TAG" = "v$version" ] || { echo "the tag is $TAG, and the packages are $version"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
+          grep -qE "^## $version, [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md || { echo "CHANGELOG.md has no date for $version"; exit 1; }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: go test ./...
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: sdk/typescript
+      - run: python -m unittest
+        working-directory: sdk/python
+      - run: sdk/check-packages.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist
+          if-no-files-found: error
+
+  pypi:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # how PyPI knows this job
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - run: rm dist/*.tgz # npm's
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true # so that a release that half failed can be run again
+
+  npm:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # how npm knows this job
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish, unless this very package is there already
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          file=$(ls dist/agentfellows-agent-workspace-*.tgz)
+          ours="sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)"
+          there=$(npm view "@agentfellows/agent-workspace@${VERSION#v}" dist.integrity 2>/dev/null || true)
+          if [ "$there" = "$ours" ]; then
+            echo "it is on npm already"
+          elif [ -n "$there" ]; then
+            echo "npm has another package with this version"; exit 1
+          else
+            npm publish "./$file" --access public
+          fi
+
+  github:
+    needs: [pypi, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to make the release's page
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v v="${TAG#v}," '/^## /{on = ($2 == v); next} on' CHANGELOG.md >notes.md
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file notes.md
