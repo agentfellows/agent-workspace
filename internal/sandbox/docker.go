@@ -1,18 +1,14 @@
 package sandbox
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
 	"runtime"
-	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -54,27 +50,8 @@ func (p Docker) runtimeArgs() []string {
 
 func (Docker) Name() string { return "docker" }
 
-func (p Docker) edgeImage() string {
-	if v := os.Getenv("AW_EDGE_IMAGE"); v != "" {
-		return v
-	}
-	if p.EdgeImage != "" {
-		return p.EdgeImage
-	}
-	return DefaultEdgeImage
-}
-
 func docker(ctx context.Context, args ...string) (string, error) {
-	return dockerWith(ctx, nil, args...)
-}
-
-// dockerWith is the same, with secrets in the command's environment.
-func dockerWith(ctx context.Context, secrets []string, args ...string) (string, error) {
-	out, err := command(ctx, secrets, "docker", args...).CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("docker %s: %v: %s", args[0], err, bytes.TrimSpace(out))
-	}
-	return string(bytes.TrimSpace(out)), nil
+	return tool("docker").run(ctx, nil, args...)
 }
 
 // GatewayAddr is where a session's gateway must listen for its edge to reach
@@ -157,11 +134,7 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 	}
 	// 3. The edge: non-root, read-only, no capabilities. It holds the edge
 	// secret and never a provider key.
-	egress := spec.Network.Egress
-	if egress == "" {
-		egress = "deny"
-	}
-	if _, err := dockerWith(ctx, []string{"AW_EDGE_SECRET=" + spec.EdgeSecret}, "run", "-d",
+	args := []string{"run", "-d",
 		"--name", d.edge,
 		"--label", label, "--label", "agent-workspace.role=edge",
 		"--network", outNetwork,
@@ -171,15 +144,12 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--read-only",
 		"--pids-limit", "256",
 		"--memory", "256m",
-		"-e", "AW_EDGE_GATEWAY=http://host.docker.internal:"+port,
-		"-e", "AW_EDGE_SECRET",
-		"-e", "AW_EDGE_EGRESS="+egress,
-		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
-		"-e", "AW_EDGE_REFUSE="+strings.Join(spec.Network.Refuse, ","),
-		p.edgeImage(),
-	); err != nil {
+	}
+	envs, secrets := envArgs(edgeEnv(spec, "http://host.docker.internal:"+port))
+	args = append(append(args, envs...), edgeImage(p.EdgeImage))
+	if _, err := tool("docker").run(ctx, secrets, args...); err != nil {
 		if strings.Contains(err.Error(), "Unable to find image") || strings.Contains(err.Error(), "No such image") || strings.Contains(err.Error(), "pull access denied") {
-			return nil, fmt.Errorf("the edge image %q is missing; build it with `make image`: %w", p.edgeImage(), err)
+			return nil, fmt.Errorf("the edge image %q is missing; build it with `make image`: %w", edgeImage(p.EdgeImage), err)
 		}
 		return nil, err
 	}
@@ -192,14 +162,9 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 
 	// 4. The sandbox, on the internal network only. Its model traffic and its
 	// proxy both point at the edge.
-	env := map[string]string{}
-	const proxy = "http://edge:3128"
-	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
-		env[k] = proxy
-	}
-	env["NO_PROXY"], env["no_proxy"] = "edge,localhost,127.0.0.1", "edge,localhost,127.0.0.1"
+	env := proxyEnv("edge", "3128")
 
-	args := []string{"run", "-d",
+	args = []string{"run", "-d",
 		"--name", d.name,
 		"--label", label, "--label", "agent-workspace.role=sandbox",
 		"--network", d.network,
@@ -234,9 +199,9 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "-v", spec.SkillsDir+":"+SkillsMount+":ro")
 		env["AW_SKILLS"] = SkillsMount
 	}
-	envs, secrets := envArgs(env)
+	envs, secrets = envArgs(env)
 	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
-	if _, err := dockerWith(ctx, secrets, args...); err != nil {
+	if _, err := tool("docker").run(ctx, secrets, args...); err != nil {
 		return nil, err
 	}
 	ok = true
@@ -244,12 +209,13 @@ func (p Docker) Create(ctx context.Context, spec Spec) (Instance, error) {
 }
 
 func newDockerInstance(sessionID string) *dockerInstance {
-	return &dockerInstance{
+	return &dockerInstance{containers{
+		cli:        "docker",
 		name:       "aw-" + sessionID,
 		edge:       "aw-edge-" + sessionID,
 		network:    "aw-net-" + sessionID,
 		gatewayURL: "http://edge:8080",
-	}
+	}}
 }
 
 // Reopen finds the containers by their names. The edge calls the gateway at
@@ -273,12 +239,7 @@ func (Docker) RemoveLeft(ctx context.Context, sessionID string) error {
 	return newDockerInstance(sessionID).Remove(ctx)
 }
 
-type dockerInstance struct {
-	name, edge, network string
-	gatewayURL          string
-	removeOnce          sync.Once
-	removeErr           error
-}
+type dockerInstance struct{ containers }
 
 // waitForEdge returns once the edge says it is listening.
 func (d *dockerInstance) waitForEdge(ctx context.Context) error {
@@ -302,39 +263,9 @@ func (d *dockerInstance) waitForEdge(ctx context.Context) error {
 	}
 }
 
-func (d *dockerInstance) GatewayURL() string { return d.gatewayURL }
-
 func (d *dockerInstance) Enforced() Enforcement {
 	// The sandbox's network has no route out. Everything goes through the edge.
 	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: true, CredentialIsolation: true}
-}
-
-func (d *dockerInstance) Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error {
-	envs, secrets := envArgs(env)
-	args := append(append([]string{"exec"}, envs...), d.name, "sh", "-c", shellCmd)
-	cmd := command(ctx, secrets, "docker", args...)
-	cmd.Stdout, cmd.Stderr = out, out
-	return cmd.Run()
-}
-
-func (d *dockerInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error) {
-	args := []string{"exec", "-i"}
-	if stdio.TTY {
-		args = append(args, "-t")
-	}
-	envs, secrets := envArgs(env)
-	args = append(append(args, envs...), d.name)
-	cmd := connecting(command(ctx, secrets, "docker", append(args, argv...)...), stdio)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
-	return exitCode(cmd.Run())
-}
-
-// Stop kills every process in the container but its first, `sleep
-// infinity`: kill with -1 signals every process the caller may signal
-// except process 1 and itself.
-func (d *dockerInstance) Stop(ctx context.Context) error {
-	_, err := docker(ctx, "exec", d.name, "sh", "-c", "kill -9 -1 2>/dev/null; true")
-	return err
 }
 
 // Remove destroys the sandbox, lets the edge send its last network events,
@@ -362,26 +293,3 @@ func (d *dockerInstance) Remove(ctx context.Context) error {
 	})
 	return d.removeErr
 }
-
-func exitCode(err error) (int, error) {
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		return ee.ExitCode(), nil
-	}
-	if err != nil {
-		return -1, err
-	}
-	return 0, nil
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-// Refresh has nothing to do: the sandbox reads the folders themselves.
-func (*dockerInstance) Refresh(context.Context) error { return nil }

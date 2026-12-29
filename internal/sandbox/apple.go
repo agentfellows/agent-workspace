@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +11,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -45,20 +43,9 @@ const (
 	edgeProxyPort = "3128"
 )
 
-func (p Apple) edgeImage() string { return Docker{EdgeImage: p.EdgeImage}.edgeImage() }
-
 // appleCLI runs Apple's container tool and returns what it printed.
 func appleCLI(ctx context.Context, args ...string) (string, error) {
-	return appleCLIWith(ctx, nil, args...)
-}
-
-// appleCLIWith is the same, with secrets in the command's environment.
-func appleCLIWith(ctx context.Context, secrets []string, args ...string) (string, error) {
-	out, err := command(ctx, secrets, "container", args...).CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("container %s: %v: %s", args[0], err, bytes.TrimSpace(out))
-	}
-	return string(bytes.TrimSpace(out)), nil
+	return tool("container").run(ctx, nil, args...)
 }
 
 func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
@@ -103,11 +90,7 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	// 3. The edge, on the default network first, so its way out is the
 	// Mac's, and on the session's network for the sandbox. It holds the edge
 	// secret and never a provider key.
-	egress := spec.Network.Egress
-	if egress == "" {
-		egress = "deny"
-	}
-	if _, err := appleCLIWith(ctx, []string{"AW_EDGE_SECRET=" + spec.EdgeSecret}, "run", "-d",
+	args := []string{"run", "-d",
 		"--name", a.edge,
 		"--label", label, "--label", "agent-workspace.role=edge",
 		"--network", "default",
@@ -115,14 +98,11 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		"--cap-drop", "ALL",
 		"--read-only",
 		"--memory", "256M",
-		"-e", "AW_EDGE_GATEWAY=http://"+net.JoinHostPort(defaultNet.Gateway, a.relay.port()),
-		"-e", "AW_EDGE_SECRET",
-		"-e", "AW_EDGE_EGRESS="+egress,
-		"-e", "AW_EDGE_ALLOW="+strings.Join(spec.Network.Allow, ","),
-		"-e", "AW_EDGE_REFUSE="+strings.Join(spec.Network.Refuse, ","),
-		p.edgeImage(),
-	); err != nil {
-		return nil, missingImage(err, p.edgeImage())
+	}
+	envs, secrets := envArgs(edgeEnv(spec, "http://"+net.JoinHostPort(defaultNet.Gateway, a.relay.port())))
+	args = append(append(args, envs...), edgeImage(p.EdgeImage))
+	if _, err := tool("container").run(ctx, secrets, args...); err != nil {
+		return nil, missingImage(err, edgeImage(p.EdgeImage))
 	}
 	edgeOut, edgeIn, err := a.edgeAddresses(ctx)
 	if err != nil {
@@ -137,17 +117,11 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 	// 4. The sandbox, on the session's network only. Its model traffic and
 	// its proxy both point at the edge, by address: Apple's containers have
 	// no names for each other without a DNS domain the owner must create.
-	env := map[string]string{}
-	proxy := "http://" + net.JoinHostPort(edgeIn, edgeProxyPort)
-	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
-		env[k] = proxy
-	}
-	noProxy := edgeIn + ",localhost,127.0.0.1"
-	env["NO_PROXY"], env["no_proxy"] = noProxy, noProxy
+	env := proxyEnv(edgeIn, edgeProxyPort)
 
 	// The one capability kept is for step 5, done as root; the harness runs
 	// as the image's unprivileged user, who has none.
-	args := []string{"run", "-d",
+	args = []string{"run", "-d",
 		"--name", a.name,
 		"--label", label, "--label", "agent-workspace.role=sandbox",
 		"--network", a.network,
@@ -168,9 +142,9 @@ func (p Apple) Create(ctx context.Context, spec Spec) (Instance, error) {
 		args = append(args, "--mount", "type=bind,source="+spec.SkillsDir+",target="+SkillsMount+",readonly")
 		env["AW_SKILLS"] = SkillsMount
 	}
-	envs, secrets := envArgs(env)
+	envs, secrets = envArgs(env)
 	args = append(append(args, envs...), spec.Image, "sleep", "infinity")
-	if _, err := appleCLIWith(ctx, secrets, args...); err != nil {
+	if _, err := tool("container").run(ctx, secrets, args...); err != nil {
 		return nil, missingImage(err, spec.Image)
 	}
 
@@ -261,15 +235,12 @@ func parseRunning(raw string) (env map[string]string, err error) {
 // tool takes lowercase names only, and session IDs are uppercase.
 func newAppleInstance(sessionID string) *appleInstance {
 	id := strings.ToLower(sessionID)
-	return &appleInstance{name: "aw-" + id, edge: "aw-edge-" + id, network: "aw-net-" + id}
+	return &appleInstance{containers: containers{cli: "container", name: "aw-" + id, edge: "aw-edge-" + id, network: "aw-net-" + id}}
 }
 
 type appleInstance struct {
-	name, edge, network string
-	gatewayURL          string
-	relay               *relay
-	removeOnce          sync.Once
-	removeErr           error
+	containers
+	relay *relay
 }
 
 // lockToEdge makes the sandbox's kernel send nothing but to its edge: IPv4
@@ -387,39 +358,10 @@ func (a *appleInstance) waitForEdge(ctx context.Context) error {
 	}
 }
 
-func (a *appleInstance) GatewayURL() string { return a.gatewayURL }
-
 func (a *appleInstance) Enforced() Enforcement {
 	// The session's network has no route out, and the sandbox's own kernel
 	// sends nothing but to the edge.
 	return Enforcement{FilesystemIsolation: true, NetworkEgressDeny: true, CredentialIsolation: true}
-}
-
-func (a *appleInstance) Run(ctx context.Context, shellCmd string, env map[string]string, out io.Writer) error {
-	envs, secrets := envArgs(env)
-	args := append(append([]string{"exec"}, envs...), a.name, "sh", "-c", shellCmd)
-	cmd := command(ctx, secrets, "container", args...)
-	cmd.Stdout, cmd.Stderr = out, out
-	return cmd.Run()
-}
-
-func (a *appleInstance) Exec(ctx context.Context, argv []string, env map[string]string, stdio Stdio) (int, error) {
-	args := []string{"exec", "-i"}
-	if stdio.TTY {
-		args = append(args, "-t")
-	}
-	envs, secrets := envArgs(env)
-	args = append(append(args, envs...), a.name)
-	cmd := connecting(command(ctx, secrets, "container", append(args, argv...)...), stdio)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
-	return exitCode(cmd.Run())
-}
-
-// Stop kills every process in the container but its first, as Docker's
-// does.
-func (a *appleInstance) Stop(ctx context.Context) error {
-	_, err := appleCLI(ctx, "exec", a.name, "sh", "-c", "kill -9 -1 2>/dev/null; true")
-	return err
 }
 
 // Remove destroys the sandbox, lets the edge send its last network events,
@@ -532,6 +474,3 @@ func pipe(c net.Conn, target string) {
 func (r *relay) close() {
 	_ = r.ln.Close()
 }
-
-// Refresh has nothing to do: the sandbox reads the folders themselves.
-func (*appleInstance) Refresh(context.Context) error { return nil }

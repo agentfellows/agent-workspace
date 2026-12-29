@@ -2,8 +2,10 @@ package sandbox
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"syscall"
 )
 
@@ -16,7 +18,7 @@ var secretEnv = map[string]bool{"ANTHROPIC_API_KEY": true, "AW_SESSION_TOKEN": t
 // environment. Only they are: a variable such as HTTPS_PROXY would change how
 // the command itself works.
 func envArgs(env map[string]string) (args, secrets []string) {
-	for _, k := range sortedKeys(env) {
+	for _, k := range slices.Sorted(maps.Keys(env)) {
 		if secretEnv[k] {
 			args = append(args, "-e", k)
 			secrets = append(secrets, k+"="+env[k])
