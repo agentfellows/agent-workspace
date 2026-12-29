@@ -156,7 +156,7 @@ expires, `aw-tool` gets `403 session expired`.
 | `aw-tool` | `cmd/aw-tool` | About 180 lines of Go on the official MCP Go SDK: reads the environment, connects, makes one call, prints JSON |
 | The images | `Makefile`, `images/{claude-code,opencode,pi,kodelet,goose}/Dockerfile` | `make image` builds `aw-tool` as a static Linux binary into `images/shared/aw-tool` (not in git), and each image copies it to `/usr/local/bin` |
 | `AW_TOOLS` | `internal/session/harness.go`, `harnessEnv` | The names of the manifest's tool services, set for every harness |
-| Claude Code and OpenCode | `internal/session/harness.go`, `claudeMCPConfig`, `openCodeMCP` | An MCP server per tool service, with the address and token filled in from the environment |
+| Claude Code and OpenCode | `claudeMCPConfig` in `internal/session/claudecode.go`, `openCodeMCP` in `internal/session/opencode.go` | An MCP server per tool service, with the address and token filled in from the environment |
 | The route | `internal/edge/edge.go` | The edge forwards `/tools/` to the gateway, as it does `/v1/` |
 | The forwarding | `internal/gateway/gateway.go`, `serveTool` | Checks, forwards with the service token and session ID, records `tool.request` |
 | The manifest | `internal/manifest/manifest.go`, `ToolService` | `tools.services`: name, URL, token |

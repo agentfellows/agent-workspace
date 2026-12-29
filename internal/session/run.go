@@ -442,7 +442,7 @@ func (s *running) checkSandbox(ctx context.Context) error {
 		return fmt.Errorf("agent.permissions.mode %q needs a sandbox that isolates the filesystem; %q does not",
 			manifest.PermissionsFull, o.Sandbox.Name())
 	}
-	if neverAsks[s.p.harness] && !s.inst.Enforced().FilesystemIsolation {
+	if h, _ := harnessNamed(s.p.harness); h.neverAsks && !s.inst.Enforced().FilesystemIsolation {
 		return fmt.Errorf("harness %q acts without asking, so it needs a sandbox that isolates the filesystem; %q does not",
 			s.p.harness, o.Sandbox.Name())
 	}
