@@ -1,6 +1,6 @@
 # RFC 0037: A record that shows if it was changed
 
-- **Status:** Draft
+- **Status:** Draft · parked on 2026-12-30: a proposal, not planned for now, and nothing of it is built
 - **Created:** 2026-12-29
 - **Component:** `internal/ledger`, `internal/fleet`, `internal/record`, `cmd/aw`, `sdk/`
 - **Related:** [RFC 0002](0002-event-ledger.md) (the record; this answers its open question on a hash chain), [ADR 0012](../decisions/0012-sqlite-store.md) (where it is stored), [RFC 0007](0007-telemetry.md) (telemetry), [RFC 0035](0035-a-fleet-of-workers.md) (the fleet), [RFC 0036](0036-several-applications.md) (webhooks), [M2](../milestones/m2-evidence.md)

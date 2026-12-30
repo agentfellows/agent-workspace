@@ -25,5 +25,5 @@ worth seeing differs from one kind of agent to the next
 | Labels on a session (built) | `internal/controlplane`, `internal/session`, `sdk/` | RFC 0007 |
 | Tool calls, read from model traffic (built) | `internal/gateway` | RFC 0007 |
 | Count of files changed (built) | `internal/session` | RFC 0007 |
-| Ledger hash chain | `internal/ledger` | [RFC 0037](../rfcs/0037-a-record-that-shows-changes.md), draft |
+| Ledger hash chain | `internal/ledger` | [RFC 0037](../rfcs/0037-a-record-that-shows-changes.md), a parked draft |
 | How long the ledger is kept | `internal/ledger` | RFC 0002 open questions |
