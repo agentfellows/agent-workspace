@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -503,5 +504,23 @@ func TestToolServiceThroughTheGateway(t *testing.T) {
 	}
 	if !found {
 		t.Error("no tool.request in the record")
+	}
+
+	// The same, in a session that may call only another of its tools.
+	gotN = 0
+	s, err = f.client.CreateSession(ctx, aw.CreateSessionRequest{
+		Manifest: strings.Replace(m, "token: svc-secret", "token: svc-secret, tools: [greet]", 1), Prompt: "use-tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, _ = f.client.Wait(ctx, s.ID)
+	if final.Outcome != aw.OutcomeHarnessFailed || gotN != 0 {
+		t.Errorf("a tool that is not allowed: outcome %s, the service got n=%d", final.Outcome, gotN)
+	}
+	page, _ = f.client.Events(ctx, s.ID, 0)
+	if !slices.ContainsFunc(page.Events, func(ev aw.Event) bool {
+		return ev.Type == "gateway.rejected" && strings.Contains(string(ev.Data), "echo")
+	}) {
+		t.Error("the refused tool is not in the record")
 	}
 }

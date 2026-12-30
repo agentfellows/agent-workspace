@@ -82,6 +82,8 @@ type ToolService struct {
 	Name  string
 	URL   *url.URL
 	Token string // sent to the service; never to the sandbox
+	// Tools, when not empty, are the only tools of it the agent may call.
+	Tools []string
 }
 
 // Headers the gateway sends to a tool service.
@@ -653,6 +655,14 @@ func (g *Gateway) serveTool(w http.ResponseWriter, r *http.Request, name, rest s
 		reject(http.StatusForbidden, "session expired")
 		return
 	}
+	list := false
+	if len(svc.Tools) > 0 {
+		var refused string
+		if list, refused = limitTools(w, r, rest, svc.Tools); refused != "" {
+			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "service": name, "reason": refused})
+			return
+		}
+	}
 	in := &countingReader{r: r.Body}
 	r.Body = in
 	status := 0
@@ -670,11 +680,18 @@ func (g *Gateway) serveTool(w http.ResponseWriter, r *http.Request, name, rest s
 				pr.Out.Header.Set("Authorization", "Bearer "+svc.Token)
 			}
 			pr.Out.Header.Set(ToolSessionHeader, g.cfg.SessionID)
+			if list {
+				// So that the answer comes in a form that can be cut.
+				pr.Out.Header.Del("Accept-Encoding")
+			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			status = resp.StatusCode
 			out = &countingReader{r: resp.Body}
 			resp.Body = out
+			if list {
+				cutToolList(resp, svc.Tools)
+			}
 			return nil
 		},
 		FlushInterval: -1,

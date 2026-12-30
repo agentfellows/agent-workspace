@@ -190,7 +190,7 @@ network:
 | `agent` | The harnesses allowed (required: `aw` never picks one for you), the model, its effort and its permissions |
 | `budget` | Tokens and dollars for the whole session |
 | `network` | `deny` with an allow list, or `allow` |
-| `tools` | Your application's own tools, served over MCP (a standard way to offer tools to an agent), that the agent may call |
+| `tools` | Your application's own tools, served over MCP (a standard way to offer tools to an agent), that the agent may call. Name some of a service's tools, and the agent gets only those |
 
 ## Agents and sandboxes
 

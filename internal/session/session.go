@@ -556,7 +556,7 @@ func toolServices(in []manifest.ToolService) []gateway.ToolService {
 	out := make([]gateway.ToolService, 0, len(in))
 	for _, t := range in {
 		u, _ := url.Parse(t.URL)
-		out = append(out, gateway.ToolService{Name: t.Name, URL: u, Token: t.Token})
+		out = append(out, gateway.ToolService{Name: t.Name, URL: u, Token: t.Token, Tools: t.Tools})
 	}
 	return out
 }

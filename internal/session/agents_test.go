@@ -53,6 +53,22 @@ func TestAgents(t *testing.T) {
 				}
 			})
 		}
+		// The session names one of the service's tools (RFC 0013). The agent
+		// is offered that one, and minds neither that the other is gone nor
+		// that the gateway refuses the service's prompts and resources. pi and
+		// Kodelet reach services with aw-tool, and offer none to the model.
+		if name != "pi" && name != "kodelet" {
+			t.Run(name+"/named", func(t *testing.T) {
+				t.Parallel()
+				got := runAgent(t, name, image, "", "read_note")
+				// Claude Code tells its model of a service's tools only when
+				// it searches for them, and prints them all at the start.
+				all := strings.Join(got.offered, " ") + got.printed
+				if !strings.Contains(all, "read_note") || strings.Contains(all, "erase_notes") {
+					t.Errorf("the model was offered %v, want read_note of the service and not erase_notes", got.offered)
+				}
+			})
+		}
 		if !slices.Contains(manifest.CommandHarnesses, name) {
 			continue
 		}
@@ -95,11 +111,13 @@ type agentRun struct {
 	made    string   // what made.txt holds
 	checked []string // the commands the service was asked about, and refused
 	offered []string // the tools the model was offered, sorted
+	printed string   // its output
 }
 
 // runAgent runs a session, with more lines for the manifest's agent. Its one
-// tool service, desk, refuses every command it is asked about.
-func runAgent(t *testing.T, name, image, more string) agentRun {
+// tool service, desk, refuses every command it is asked about. It is given
+// when more speaks of it, or with the tools of it that the agent may call.
+func runAgent(t *testing.T, name, image, more string, named ...string) agentRun {
 	t.Helper()
 	atOnce <- struct{}{}
 	defer func() { <-atOnce }()
@@ -113,7 +131,7 @@ func runAgent(t *testing.T, name, image, more string) agentRun {
 		got.offered = append(got.offered, offered...)
 	})
 	desk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
-		return mcp.NewServer(&mcp.Implementation{Name: "desk", Version: "1"}, nil)
+		return deskServer()
 	}, &mcp.StreamableHTTPOptions{Stateless: true})
 	mux.HandleFunc("/desk/mcp", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -142,7 +160,9 @@ func runAgent(t *testing.T, name, image, more string) agentRun {
 
 	doc := "version: 1\nname: agent\nduration: 2m\nbudget: {cost_usd: 1}\n" +
 		"agent:\n  harnesses: [" + name + "]\n  model: claude-haiku-4-5\n  permissions: {mode: full}\n" + more
-	if strings.Contains(more, "desk") {
+	if len(named) > 0 {
+		doc += "tools: {services: [{name: desk, url: '" + up.URL + "/desk', tools: [" + strings.Join(named, ", ") + "]}]}\n"
+	} else if strings.Contains(more, "desk") {
 		doc += "tools: {services: [{name: desk, url: '" + up.URL + "/desk'}]}\n"
 	}
 	m := mustParse(t, doc)
@@ -185,10 +205,28 @@ func runAgent(t *testing.T, name, image, more string) agentRun {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	got.made = string(b)
+	got.made, got.printed = string(b), out.String()
 	slices.Sort(got.offered)
 	got.offered = slices.Compact(got.offered)
 	return got
+}
+
+// deskServer is a tool service with two tools, a prompt and a resource.
+func deskServer() *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "desk", Version: "1"}, nil)
+	type none struct{}
+	for _, name := range []string{"read_note", "erase_notes"} {
+		mcp.AddTool(s, &mcp.Tool{Name: name, Description: "Of the desk."}, func(context.Context, *mcp.CallToolRequest, none) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{}, nil, nil
+		})
+	}
+	s.AddPrompt(&mcp.Prompt{Name: "tidy"}, func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{}, nil
+	})
+	s.AddResource(&mcp.Resource{Name: "notes", URI: "file:///notes"}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{}, nil
+	})
+	return s
 }
 
 // standInModel answers a request that offers a shell with a call of it, and

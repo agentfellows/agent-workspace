@@ -69,6 +69,38 @@ the call came through this session's gateway; the session ID says which session.
 
 The edge forwards `/tools/` to the gateway as it forwards `/v1/`.
 
+### Naming the tools
+
+Added on 2026-12-30. By default the agent may call every tool of a service. That suits an
+application's own service, which decides for itself. It does not suit a ready-made MCP server
+that can also delete things. So a service may name the tools the agent gets:
+
+```yaml
+tools:
+  services:
+    - name: github
+      url: https://tools.example/github
+      tools: [read_issue, list_issues]      # left out: all of them
+```
+
+The gateway holds to it, as the sandbox is the agent's own ground:
+
+- **A call of another tool never reaches the service.** The agent gets a failed tool call that
+  names the tools it may use, and the record gets `gateway.rejected`.
+- **The agent is not shown the others:** they are cut from the answer to `tools/list`.
+- **Resources and prompts are refused,** as they are other ways to the service's data. So is any
+  address but `/mcp`.
+- **The service gets the message as the gateway read it,** written again. A name given twice, or
+  in capitals, cannot mean one tool here and another there.
+- **An empty list is an error.** Whoever worked out an empty list meant "none", and must not get
+  "all".
+
+What it does not do: look at a call's arguments, ask a person, or count calls. Those depend on
+what the application is for, so they stay in its service.
+
+It takes the place of `tools.mcp.allow`, which was accepted and never enforced. A file that still
+has it is refused.
+
 ### The simple tool protocol, and `aw-tool`
 
 For harnesses without MCP, a service also answers two plain HTTP calls:

@@ -147,7 +147,7 @@ driven by a participant trying to exceed the rules. See
 | Host filesystem | Container sees only `/workspace`, and the session's inputs and skills, read-only | ✅ docker, apple, lambda · ❌ `--sandbox=none` |
 | Network egress | Sandbox on an internal network; a per-session edge is the only route out, to the gateway and to allow-listed hosts ([RFC 0006](rfcs/0006-sandbox-network-policy.md)) | ✅ docker, apple, lambda · ❌ `--sandbox=none` |
 | Model choice | With `agent.model` set, the gateway refuses any other model ([RFC 0011](rfcs/0011-harness-settings.md)) | ✅ enforced |
-| MCP servers (`tools.mcp.allow`) | None yet | ❌ M1 (recorded as `policy.unenforced`) |
+| Tools of a service (`tools.services`) | The agent reaches only the services listed, through the gateway, and only the tools named for each, when they are named ([RFC 0013](rfcs/0013-tool-services.md#naming-the-tools)) | ✅ enforced |
 | Integrity of evidence | Ledger written only by trusted components, never by the harness | ✅ by construction |
 
 Every gap is written to the ledger as `policy.unenforced`, so a session's evidence always

@@ -37,8 +37,9 @@ configures them for every tool service. pi takes it with `aw-tool`.
 Three things to take from it:
 
 - **`aw-tool` decides nothing.** It turns a command line into an MCP call and prints the
-  answer. What a tool does, and whether this agent may use it, is the application's
-  service's business.
+  answer. What a tool does is the application's service's business. Whether this agent may
+  use it is the service's too, unless the session file names the tools it may call. Then the
+  gateway refuses the others.
 - **No secret is in the sandbox.** `aw-tool` uses the session token the harness already
   holds, which works only at this session's gateway. The token that unlocks the
   application's service is added by the gateway, outside.
@@ -159,7 +160,8 @@ expires, `aw-tool` gets `403 session expired`.
 | Claude Code and OpenCode | `claudeMCPConfig` in `internal/session/claudecode.go`, `openCodeMCP` in `internal/session/opencode.go` | An MCP server per tool service, with the address and token filled in from the environment |
 | The route | `internal/edge/edge.go` | The edge forwards `/tools/` to the gateway, as it does `/v1/` |
 | The forwarding | `internal/gateway/gateway.go`, `serveTool` | Checks, forwards with the service token and session ID, records `tool.request` |
-| The manifest | `internal/manifest/manifest.go`, `ToolService` | `tools.services`: name, URL, token |
+| The tools allowed | `internal/gateway/toollimit.go` | Refuses a service's other tools, and cuts them from its list |
+| The manifest | `internal/manifest/manifest.go`, `ToolService` | `tools.services`: name, URL, token, and the tools allowed |
 
 Tests: `cmd/aw-tool` (every command and error, against a real MCP server, and the header it
 sends), `internal/gateway` (tokens, session ID, record, unknown service, expiry, a spent
@@ -175,6 +177,7 @@ tools:
     - name: company                          # a-z, 0-9 and '-'; the name the agent types
       url: http://127.0.0.1:7070/tools       # on the owner's side; MCP at <url>/mcp
       token: 9f2c…                           # make one per session; never shown to the agent
+      tools: [greet]                         # optional: the only tools the agent may call
 ```
 
 The token is how the service knows a call came through this session's gateway. Make a new

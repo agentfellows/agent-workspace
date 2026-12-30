@@ -93,7 +93,7 @@ workspace: {name: w, setup: ["echo 'a: b' # c"]}
 agent: {harnesses: [claude-code], model: claude-sonnet-5, effort: high, permissions: {mode: default, allow: ["Bash(ls:*)"]}, commands: {check: search}}
 budget: {tokens: 5000, cost_usd: 0.25}
 network: {egress: deny, allow: [example.com]}
-tools: {shell: false, services: [{name: search, url: "https://tools.example/x", token: "secret: #1", mcp: true}]}
+tools: {shell: false, services: [{name: search, url: "https://tools.example/x", token: "secret: #1", mcp: true, tools: [find, read.page]}]}
 observers: {live: false, record: true}
 sharing: {join: true, paste: false}
 `}

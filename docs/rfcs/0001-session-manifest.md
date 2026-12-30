@@ -54,8 +54,11 @@ network:
 tools:
   shell: true
   browser: false
-  mcp:
-    allow: [documentation]
+  services:                       # the application's own tools (RFC 0013)
+    - name: documentation
+      url: https://app.example/tools
+      token: <secret>             # sent to the service, never to the sandbox
+      tools: [search, read_page]  # optional: the only ones the agent may call
 
 inputs:                           # files for this session only (RFC 0018)
   token: <bearer token>           # sent with each fetch, never recorded
@@ -98,8 +101,8 @@ observers:
 | `filesystem.*` | sandbox mount boundary | ✅ docker for paths outside the workspace, which are never mounted · ❌ a limit inside it: recorded as `filesystem.writable` or `filesystem.denied` · ❌ none |
 | `network.*` | sandbox network + egress proxy | ❌ M1 |
 | `tools.shell` / `tools.browser` | sandbox image | ❌ M1; `false` is recorded as `policy.unenforced` |
-| `tools.mcp.allow` | gateway / harness config injection | ❌ M1 |
 | `tools.services` | the gateway forwards to the application's services, MCP servers ([RFC 0013](0013-tool-services.md), [RFC 0014](0014-mcp-tool-services.md)) | ✅ since 2026-10-05 |
+| `tools.services[].tools` | the gateway refuses the service's other tools ([RFC 0013](0013-tool-services.md#naming-the-tools)) | ✅ since 2026-12-30 |
 | `git.push` | no git credentials in the sandbox | ✅ by construction |
 | `observers.*` | control plane / relay | ❌ relay in M1; `false` is recorded as `policy.unenforced`, as every session is recorded and can be watched |
 

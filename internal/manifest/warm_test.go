@@ -64,6 +64,7 @@ tools:
 		{"warm: {quiet: 5m}", "warm: {quiet: 6m}", "warm"},
 		{"http://127.0.0.1:9/mcp", "http://127.0.0.1:8/mcp", "tools"},
 		{"name: project", "name: other", "tools"},
+		{"token: first", "token: first, tools: [read]", "tools"},
 		{"agent: {harnesses: [claude-code]}", "agent: {harnesses: [claude-code], model: other}", "agent"},
 	} {
 		other, err := Parse([]byte(strings.Replace(base, c.from, c.to, 1)))

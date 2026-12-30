@@ -13,7 +13,7 @@
 - [x] Sessions can be revoked; join tokens are short-lived and single-use (built 2026-12-25)
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
       2026-10-04; see RFC 0006's implementation status for what is left)
-- [ ] Model allow-list and MCP allow-list are enforced (the model half is done: [RFC 0011](../rfcs/0011-harness-settings.md))
+- [x] Model allow-list and MCP allow-list are enforced (models: [RFC 0011](../rfcs/0011-harness-settings.md); the tools of an MCP server: built 2026-12-30, [RFC 0013](../rfcs/0013-tool-services.md#naming-the-tools))
 - [ ] A second provider (OpenAI API, for Codex) is metered under the same budget
 - [ ] No `policy.unenforced` events for a Docker session using the reference manifest
 
@@ -34,6 +34,6 @@
 | Evaluate hosted sandbox providers against RFC 0006 §10 criteria | — | RFC 0006; [RFC 0033](../rfcs/0033-running-in-the-cloud.md) sets the trials, AWS first |
 | What every sandbox on another machine needs: files in and out, a password on the edge's proxy, commands through `aw-shim` | `internal/archive`, `internal/remote`, `internal/sandbox`, `internal/edge` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 4 ✅ |
 | Sandboxes as AWS Lambda MicroVMs, `aw serve --sandbox lambda` | `internal/sandbox`, `deploy/aws` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 5: built, and checked on AWS on 2026-12-28 |
-| Gateway model/MCP policy | `internal/gateway` | RFC 0003 open questions |
+| Gateway model/MCP policy | `internal/gateway` | [RFC 0011](../rfcs/0011-harness-settings.md), [RFC 0013](../rfcs/0013-tool-services.md#naming-the-tools) ✅ |
 | OpenAI metering adapter | `internal/gateway` | RFC 0003 |
 | TLS for the gateway and relay | — | — |
