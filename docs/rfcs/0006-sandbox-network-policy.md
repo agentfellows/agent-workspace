@@ -161,9 +161,9 @@ breaks certificate-pinned tools, and increases what the edge sees.
 ### 8. MCP servers
 
 - **Local (stdio) MCP servers** run inside the sandbox and are subject to the same network rules.
-- **Remote MCP servers** are hosts. `tools.mcp.allow` entries that are URLs are added to the
-  edge allow-list automatically; the gateway's MCP policy ([RFC 0003](0003-model-gateway.md)
-  open questions) controls which ones the agent may use.
+- **Remote MCP servers** are hosts, so the allow-list decides whether the agent can reach one.
+  One the owner gives the agent goes in `tools.services` instead, reached through the gateway,
+  which can also limit its tools ([RFC 0013](0013-tool-services.md#naming-the-tools)).
 
 ### 9. Enforcement reporting
 
@@ -257,7 +257,7 @@ and `network.allowed` / `network.blocked` events.
 | §5 Allow-list syntax | ✅ Exact hosts, `*.` subdomains, explicit ports, validated in `internal/manifest`. ❌ `max_egress_mb` is not built |
 | §6 Logging | ✅ `network.allowed` and `network.blocked`, added up per host. Reported every 10 seconds and when the edge stops, not per minute. ❌ `cap_exceeded` and `sni_mismatch` |
 | §7 Package mirrors | ❌ Not built |
-| §8 MCP servers | ❌ Remote MCP URLs are not added to the allow-list automatically. The application's own services, including MCP servers, are reached through the gateway instead ([RFC 0013](0013-tool-services.md)) |
+| §8 MCP servers | ✅ The owner's are reached through the gateway ([RFC 0013](0013-tool-services.md)), and any other only when its host is on the allow-list |
 | §9 Enforcement reporting | ✅ The Docker provider reports `NetworkEgressDeny`. `none` is unchanged |
 
 Checked with real Claude Code in Docker on macOS (Docker 29.7.2):
@@ -291,6 +291,6 @@ Checked with real Claude Code in Docker on macOS (Docker 29.7.2):
    before the gateway stops, so `sandbox.removed` comes before `session.ended` in the
    ledger. With `--keep` the edge is not stopped and its last events are not recorded.
 
-Still to do in this RFC: the SNI check, `max_egress_mb`, package mirrors, MCP URLs, showing
+Still to do in this RFC: the SNI check, `max_egress_mb`, package mirrors, showing
 a blocked attempt to the participant, and measuring the edge's start-up cost (a whole
 headless session, edge included, took about 6 seconds here).

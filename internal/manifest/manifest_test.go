@@ -225,13 +225,17 @@ func TestDefaultImageFollowsTheHarness(t *testing.T) {
 
 func TestToolServicesValidation(t *testing.T) {
 	base := "version: 1\nname: m\nduration: 1m\nagent: {harnesses: [claude-code]}\ntools:\n  services:\n"
-	if _, err := Parse([]byte(base + "    - {name: company, url: 'http://127.0.0.1:7070/tools', token: t, mcp: true}\n")); err != nil {
+	if _, err := Parse([]byte(base + "    - {name: company, url: 'http://127.0.0.1:7070/tools', token: t, mcp: true, tools: [greet, time.now]}\n")); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
 		"    - {name: Company, url: 'http://x'}\n",
 		"    - {name: c, url: 'ftp://x'}\n",
 		"    - {name: c, url: 'http://x'}\n    - {name: c, url: 'http://y'}\n",
+		"    - {name: c, url: 'http://x', tools: []}\n",
+		"    - {name: c, url: 'http://x', tools: ['two words']}\n",
+		"    - {name: c, url: 'http://x', tools: ['']}\n",
+		"  mcp: {allow: [c]}\n",
 	} {
 		if _, err := Parse([]byte(base + bad)); err == nil {
 			t.Errorf("accepted %q", bad)

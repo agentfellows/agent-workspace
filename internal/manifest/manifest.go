@@ -188,14 +188,8 @@ type Tools struct {
 	// enforces false yet, so it is recorded as policy.unenforced.
 	Shell   *bool `yaml:"shell"`
 	Browser *bool `yaml:"browser"`
-	MCP     MCP   `yaml:"mcp"`
 	// Services the agent may call through the gateway (RFC 0013).
 	Services []ToolService `yaml:"services"`
-}
-
-// MCP server allow-list.
-type MCP struct {
-	Allow []string `yaml:"allow"`
 }
 
 // ToolService is a service of the application's that the agent may call
@@ -207,6 +201,9 @@ type ToolService struct {
 	Name  string `yaml:"name"`
 	URL   string `yaml:"url"`
 	Token string `yaml:"token"`
+	// Tools are the only tools of the service the agent may call, by their
+	// MCP names. Left out, it may call them all.
+	Tools []string `yaml:"tools,omitempty"`
 	// MCP is accepted for manifests written for RFC 0013, and ignored: every
 	// tool service speaks MCP now.
 	MCP bool `yaml:"mcp"`
@@ -306,6 +303,9 @@ func (d Duration) MarshalYAML() (any, error) { return d.String(), nil }
 var workspaceName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
 var toolName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+
+// mcpTool is the name of a tool in a tool service, which the service chose.
+var mcpTool = regexp.MustCompile(`^[!-~]{1,200}$`)
 
 // KnownHarnesses maps harness names to the command that launches them.
 var KnownHarnesses = map[string]string{
@@ -440,6 +440,16 @@ func (m *Manifest) Validate() error {
 		seen[s.Name] = true
 		if u, err := url.Parse(s.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			add("tools.services[%d].url: %q must be an http(s) URL", i, s.URL)
+		}
+		// An application that worked out an empty list means "none", and
+		// must not get "all".
+		if s.Tools != nil && len(s.Tools) == 0 {
+			add("tools.services[%d].tools: name at least one tool, or leave it out to allow them all", i)
+		}
+		for _, t := range s.Tools {
+			if !mcpTool.MatchString(t) {
+				add("tools.services[%d].tools: %q must be a tool's name, without spaces", i, t)
+			}
 		}
 	}
 	m.Inputs.validate(add)

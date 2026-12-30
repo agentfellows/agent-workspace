@@ -7,6 +7,8 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 - **A session file must name its agent.** Before, a file that named none got Claude Code. If yours has no `agent.harnesses`, add `agent: {harnesses: [claude-code]}` to keep what you had. The agents have different terms, so `aw` no longer picks one for you.
 - **The examples run OpenCode,** which is open source, in place of Claude Code. Claude Code works as before when you name it.
 - **Codex and Gemini CLI need `workspace.image`,** since we have no image with them. Before, such a session got the Claude Code image, and failed there.
+- **Choose which tools of a service an agent may call.** Add `tools: [read_issue, list_issues]` to an entry of `tools.services`. The gateway refuses the others, and the agent does not see them. Leave it out to allow them all, as before.
+- **`tools.mcp.allow` is gone.** It was accepted and never enforced. Remove it, and name the tools under `tools.services` instead.
 - **Ready-made sandbox images.** A released `aw` gets the images it needs by itself, the first time a session uses them. `make image` is only for a build from source. Claude Code is not open source, and Anthropic sets conditions on a product that preinstalls it. So we do not publish it: `aw` installs it from npm on your machine, as Anthropic publishes it, once for each version of `aw`.
 - **`AW_IMAGE_REGISTRY`** names another place to get the images from, such as your company's copy.
 - **The Claude Code image** now installs one fixed version, 2.1.358, as the images of the other agents do. Before, each build took the newest.

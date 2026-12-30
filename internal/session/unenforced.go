@@ -50,10 +50,6 @@ func unenforced(m *manifest.Manifest, harness string, e sandbox.Enforcement, per
 	if off(m.Tools.Browser) && !talk {
 		gaps = append(gaps, "tools.browser")
 	}
-	// No sandbox enforces tools.mcp.allow (RFC 0013), so it is always a gap.
-	if len(m.Tools.MCP.Allow) > 0 {
-		gaps = append(gaps, "tools.mcp")
-	}
 	if m.Agent.Permissions.IsSet() && !permsApplied {
 		gaps = append(gaps, "agent.permissions")
 	}
