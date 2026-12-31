@@ -63,6 +63,16 @@ key_env = "ANTHROPIC_KEY"
 	}
 }
 
+func TestAnOpenAIProfile(t *testing.T) {
+	s, err := Load(write(t, "[upstream.openai]\nkind = \"openai\"\nkey_env = \"K\""), env(map[string]string{"K": "sk"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Get("openai"); err != nil || p.Kind != KindOpenAI || p.URL.String() != OpenAIURL || p.Key != "sk" {
+		t.Errorf("%+v, %v", p, err)
+	}
+}
+
 func TestBadFilesAreRefusedWithTheirReason(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`[upstream.x]` + "\n" + `kind = "compatible"`, "needs base_url"},

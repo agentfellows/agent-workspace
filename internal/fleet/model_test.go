@@ -119,6 +119,50 @@ func TestTheModelKeyStaysOnTheServer(t *testing.T) {
 	}
 }
 
+// A worker does not have the server's profiles, so it is told that one is
+// OpenAI's (RFC 0038).
+func TestAnOpenAIUpstreamOfTheServer(t *testing.T) {
+	withAgent(t)
+	f := newFleet(t)
+	p := &provider{}
+	hs := httptest.NewServer(p)
+	defer hs.Close()
+	u, _ := url.Parse(hs.URL)
+	f.ups = &upstream.Set{}
+	f.ups.Add(upstream.Profile{Name: "main", URL: u, KeyEnv: "K", Key: "sk-owner"})
+	f.ups.Add(upstream.Profile{Name: "openai", Kind: upstream.KindOpenAI, URL: u, KeyEnv: "K", Key: "sk-openai"})
+	f.srv.Close()
+	f.serve()
+	m := f.machine("one", nil, 2)
+
+	_, err := f.client.CreateSession(t.Context(), aw.CreateSessionRequest{Manifest: plain, Prompt: "x", Upstream: "openai"})
+	if code(err) != aw.CodeInvalid || !strings.Contains(err.Error(), "OpenAI") {
+		t.Errorf("an agent that cannot use OpenAI's models: %v", err)
+	}
+
+	running := f.create(aw.CreateSessionRequest{Manifest: plain, Prompt: "please sleep"})
+	f.waitStatus(running.ID, aw.StatusRunning)
+	id := *m.id
+	id.Server = f.hs.URL
+	up, err := id.Upstream("openai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, up.URL.String()+"/v1/responses", strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer the-session's")
+	resp, err := up.For(running.ID).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	last := p.seen[len(p.seen)-1]
+	if last.URL.Path != "/v1/responses" || last.Header.Get("Authorization") != "Bearer sk-openai" || last.Header.Get("x-api-key") != "" {
+		t.Errorf("OpenAI was sent %s %v", last.URL, last.Header)
+	}
+}
+
 func TestNoModelKeyAnywhere(t *testing.T) {
 	f := newFleet(t)
 	f.machine("one", nil, 1)

@@ -212,6 +212,10 @@ $ aw prices some-unlisted-model
 some-unlisted-model           30  180  30   30  30  unknown model: charged the highest rate in the table
 ```
 
+OpenAI charges more for a long prompt. Above 272,000 tokens the whole request costs twice the
+input prices and 1.5 times the output price. The gateway knows this rule, and the table has the
+ordinary price.
+
 If a third project needs the same table, the plan is for it to move out of agent-top into a
 small shared dataset of its own, and for this copy to follow it.
 

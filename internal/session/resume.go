@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -206,6 +207,7 @@ func PickUp(ctx context.Context, o Options, l *Left) (_ *PickedUp, err error) {
 	}
 	n := l.note
 	o.ID, o.Manifest, o.Harness, o.JoinBy, o.UpstreamName = l.ID, l.Manifest, n.Harness, n.JoinBy, n.Upstream
+	o.UpstreamKind = cmp.Or(o.UpstreamKind, n.Kind)
 	keeper, ok := o.Sandbox.(sandbox.Keeper)
 	if !ok || o.Sandbox.Name() != n.Sandbox {
 		return nil, fmt.Errorf("its sandbox is of %s, and aw serve now uses %s", n.Sandbox, o.Sandbox.Name())

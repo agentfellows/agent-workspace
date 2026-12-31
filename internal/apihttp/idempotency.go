@@ -23,6 +23,9 @@ const SessionIDHeader = "Agent-Workspace-Session-Id"
 type WorkerRequest struct {
 	aw.CreateSessionRequest
 	App string `json:"app,omitempty"`
+	// UpstreamKind is the kind of the server's upstream, which the worker does
+	// not have.
+	UpstreamKind string `json:"upstream_kind,omitempty"`
 }
 
 // IdempotencyKey reads the Idempotency-Key header, "" when there is none.

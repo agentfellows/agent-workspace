@@ -25,6 +25,8 @@ type harness struct {
 	// without asking whatever the manifest says, so it runs only in a sandbox
 	// that isolates the filesystem.
 	neverAsks bool
+	// openAI is for one that can use OpenAI's Responses API (RFC 0038).
+	openAI bool
 	// args follow its command. permsApplied is false when it has no settings
 	// for the manifest's permissions.
 	args func(a manifest.Agent, headless bool, format string, tools []manifest.ToolService) (args []string, permsApplied bool)

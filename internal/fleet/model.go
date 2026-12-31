@@ -47,7 +47,7 @@ func (id *Identity) Upstream(name string) (upstream.Profile, error) {
 		return upstream.Profile{}, errors.New("neither the fleet's server nor this worker has a model key: set AW_UPSTREAM_API_KEY where one of them runs")
 	}
 	u, _ := url.Parse(id.Server + modelPath + url.PathEscape(name))
-	return upstream.Profile{Name: name, Kind: upstream.KindCompatible, URL: u,
+	return upstream.Profile{Name: name, URL: u, // its kind comes with each session
 		Transport: func(session string) http.RoundTripper {
 			hc, err := id.httpClient()
 			if err != nil { // Work says so too, and ends
@@ -131,9 +131,7 @@ func (s *Server) callModel(w http.ResponseWriter, r *http.Request) {
 			for _, h := range []string{workerHeader, sessionHeader, timeHeader, signatureHeader, "Authorization", "x-api-key"} {
 				p.Out.Header.Del(h)
 			}
-			if up.Key != "" {
-				p.Out.Header.Set("x-api-key", up.Key)
-			}
+			upstream.SetKey(p.Out.Header, up.Kind, up.Key)
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) {

@@ -47,6 +47,9 @@ type Options struct {
 	// UpstreamName is the upstream profile the session uses (RFC 0010),
 	// recorded in session.created; empty for one set by --upstream.
 	UpstreamName string
+	// UpstreamKind is what it speaks: one of upstream's kinds, empty for
+	// upstream.KindCompatible.
+	UpstreamKind string
 	Keep         bool // keep the sandbox after exit, for debugging
 	// RefuseHosts are hosts the sandbox never reaches, even when the manifest
 	// allows them.
@@ -453,6 +456,9 @@ func check(o Options) (p plan, err error) {
 	}
 	if !validFormat(format) {
 		return p, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
+	}
+	if h, _ := harnessNamed(p.harness); o.UpstreamKind == upstream.KindOpenAI && !h.openAI {
+		return p, fmt.Errorf("harness %q cannot use OpenAI's models here: use an upstream that speaks Anthropic's Messages API", p.harness)
 	}
 	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent, m.Tools.Services...)
 	return p, err
