@@ -191,6 +191,10 @@ func runAgent(t *testing.T, name, image, more string, named ...string) agentRun 
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("printed:\n%.4000s\nlog:\n%.4000s", out.String(), log.String())
+			record, _ := readEvents(home, res.ID)
+			for _, ev := range record {
+				t.Logf("%s %s %.300s", ev.Time.Format("15:04:05.000"), ev.Type, ev.Data)
+			}
 		}
 	})
 	if res.Outcome != OutcomeCompleted {
