@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -204,12 +205,34 @@ func (s *Server) closeTerminal(id string) {
 	}
 }
 
-// terminalLine has the worker open a line for one terminal.
+// terminalLine has the worker open a line for one terminal. A worker's main
+// line that has just broken still looks well for a moment, so what fails on it
+// is asked again, on the next one, as long as ctx lets it.
 func (s *Server) terminalLine(ctx context.Context, worker string) (*lineConn, error) {
+	for {
+		conn, err := s.askForLine(ctx, worker)
+		if err == nil || errors.Is(err, errWorkerRefused) {
+			return conn, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+var errWorkerRefused = errors.New("the worker opens no line for a terminal")
+
+func (s *Server) askForLine(ctx context.Context, worker string) (*lineConn, error) {
 	word := rand.Text()
 	t := &terminal{worker: worker, conn: make(chan *lineConn, 1)}
 	s.mu.Lock()
 	s.expected[word] = t
+	var broken <-chan struct{} // the line that it is asked on
+	if l := s.lines[worker]; l != nil {
+		broken = l.conn.gone
+	}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -232,11 +255,13 @@ func (s *Server) terminalLine(ctx context.Context, worker string) (*lineConn, er
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
-		return nil, fmt.Errorf("the worker answered %s", resp.Status)
+		return nil, fmt.Errorf("%w: it answered %s", errWorkerRefused, resp.Status)
 	}
 	select {
 	case conn := <-t.conn:
 		return conn, nil
+	case <-broken:
+		return nil, errOffline
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
