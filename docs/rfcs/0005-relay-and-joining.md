@@ -28,7 +28,8 @@ this table says which parts come first.
 | 2. Joining from a browser (§5) | A single-use link; one participant types, and can reconnect |
 | 3. Watching (§3) | The owner sees the same terminal live, read-only |
 | 4. The embedded terminal (§5) | The same terminal inside an application's own page |
-| Later, if needed | SSH; the owner taking control of the keyboard for a while |
+| Next, decided 2026-12-31 | Joining over SSH (§5), after [RFC 0038](0038-openai-models-and-codex.md) |
+| Later, if needed | The owner taking control of the keyboard for a while |
 
 Not planned: several people sharing or passing the keyboard, and an agent for each person
 in one session.
