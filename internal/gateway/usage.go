@@ -55,8 +55,9 @@ type meter struct {
 	gotCount func() // called when the provider's count is in, maybe many times
 	done     func(model string, u Usage, estimated bool)
 
-	openAI    bool // the answer is in OpenAI's format
-	answering bool // OpenAI's stream: some of the answer has come
+	openAI    bool   // the answer is in OpenAI's format
+	answering bool   // OpenAI's stream: some of the answer has come
+	failure   string // why the call failed after an answer had begun, in the provider's words
 
 	counted bool // SSE: the input's count is in. JSON: the whole reply is
 
@@ -129,8 +130,9 @@ type sseEvent struct {
 		Model string `json:"model"`
 		Usage Usage  `json:"usage"`
 	} `json:"message"`
-	Usage *Usage   `json:"usage"`
-	Block *toolUse `json:"content_block"`
+	Usage *Usage    `json:"usage"`
+	Block *toolUse  `json:"content_block"`
+	Error *apiError `json:"error"`
 	// Delta is a piece of output: text, a tool call's arguments or thinking.
 	Delta struct {
 		Text        string `json:"text"`
@@ -161,6 +163,7 @@ func (m *meter) sseLine(line []byte) {
 		}
 	case "error":
 		m.counted = true // the call failed, and no count will come
+		m.fails(ev.Error)
 	case "content_block_start":
 		if ev.Block != nil {
 			m.sawBlock(*ev.Block)
@@ -187,6 +190,23 @@ func (m *meter) sseLine(line []byte) {
 				m.usage.CacheReadInputTokens = u.CacheReadInputTokens
 			}
 		}
+	}
+}
+
+// apiError is a failure inside an answer, which has status 200.
+type apiError struct {
+	Message string `json:"message"`
+}
+
+// fails notes why the call failed. The first reason stays: OpenAI's stream
+// gives it twice.
+func (m *meter) fails(e *apiError) {
+	if m.failure != "" {
+		return
+	}
+	m.failure = "the provider ended its answer with an error"
+	if e != nil && e.Message != "" {
+		m.failure = shorten300(e.Message)
 	}
 }
 

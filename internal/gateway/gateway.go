@@ -119,8 +119,10 @@ type Consumed struct {
 	// UsageEstimated is true when the call was cut off before the provider
 	// counted all of it, so the count is, in part or whole, the gateway's
 	// estimate.
-	UsageEstimated bool   `json:"usage_estimated,omitempty"`
-	Totals         Totals `json:"totals"`
+	UsageEstimated bool `json:"usage_estimated,omitempty"`
+	// Failed is why the provider broke off its answer, in its words.
+	Failed string `json:"failed,omitempty"`
+	Totals Totals `json:"totals"`
 }
 
 // Gateway is an http.Handler.
@@ -239,7 +241,7 @@ func New(cfg Config) *Gateway {
 			if info != nil && info.sent.Load() && r.Context().Err() != nil {
 				// The gateway gave up waiting for the count (see stayOn).
 				// The provider has the request, and may charge for it.
-				g.consume(info.call, info.model, info.guess, true)
+				g.consume(info.call, info.model, info.guess, true, "")
 				writeError(w, http.StatusBadGateway, "api_error", msg)
 				return
 			}
@@ -251,7 +253,10 @@ func New(cfg Config) *Gateway {
 }
 
 // Failed is the data of a model.failed event: a model call that did not
-// answer, because the upstream could not be reached or refused it. The
+// answer and cost nothing, because the upstream could not be reached or
+// refused it. Its status is 200 when the refusal came inside an answer. A
+// call that failed after some of its answer is in budget.consumed.
+// The
 // harness sees the error too, but may end cleanly after it, so the ledger
 // is where the session's owner learns why no answer came.
 type Failed struct {
@@ -279,9 +284,12 @@ func ErrorMessage(body []byte) string {
 	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
 		return e.Error.Message
 	}
-	s := strings.TrimSpace(string(body))
+	return shorten300(strings.TrimSpace(string(body)))
+}
+
+func shorten300(s string) string {
 	if len(s) > 300 {
-		s = s[:300]
+		return strings.ToValidUTF8(s[:300], "")
 	}
 	return s
 }
@@ -603,11 +611,16 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		return nil
 	}
 	sse := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
-	m := newMeter(resp.Body, sse, info.guess, info.gotCount, func(model string, u Usage, estimated bool) {
+	var m *meter
+	m = newMeter(resp.Body, sse, info.guess, info.gotCount, func(model string, u Usage, estimated bool) {
 		if model == "" {
 			model = info.model
 		}
-		g.consume(info.call, model, u, estimated)
+		if m.failure != "" && !estimated && u.BudgetTokens()+u.CacheReadInputTokens == 0 {
+			g.failed(info, resp.StatusCode, m.failure) // it cost nothing
+			return
+		}
+		g.consume(info.call, model, u, estimated, m.failure)
 	})
 	m.openAI = g.openAI()
 	if g.cfg.Telemetry != nil {
@@ -623,7 +636,7 @@ func (g *Gateway) overBudget(t Totals) bool {
 		(g.cfg.CostBudget > 0 && t.CostUSD >= g.cfg.CostBudget)
 }
 
-func (g *Gateway) consume(call int64, model string, u Usage, estimated bool) {
+func (g *Gateway) consume(call int64, model string, u Usage, estimated bool, failure string) {
 	cost, known := g.cfg.Prices.Cost(model, u)
 	tokens := u.BudgetTokens()
 
@@ -639,7 +652,7 @@ func (g *Gateway) consume(call int64, model string, u Usage, estimated bool) {
 	g.mu.Unlock()
 
 	g.record(ledger.BudgetConsumed, Consumed{
-		Call: call, Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, UsageEstimated: estimated, Totals: totals,
+		Call: call, Model: model, Usage: u, Tokens: tokens, CostUSD: cost, PriceUnknown: !known, UsageEstimated: estimated, Failed: failure, Totals: totals,
 	})
 	if newlyExhausted {
 		g.record(ledger.BudgetExhausted, totals)

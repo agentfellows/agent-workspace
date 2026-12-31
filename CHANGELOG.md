@@ -9,6 +9,7 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 
 - **OpenAI's prices are those of 2026-12-31.** The GPT-6 models have a price of their own, where they were charged at the highest one in the table. `gpt-5.6-sol` costs $5 and $30 for a million tokens in and out, up from $4 and $20.
 - **Joining over SSH.** Start `aw serve` or `aw fleet start` with `--ssh-addr :2222`, and a participant can use their own terminal in place of a browser. A join token then has `ssh`, with the command to run, a code to type once, and the server's fingerprint ([how](docs/sharing-a-session.md#from-a-terminal-over-ssh)).
+- **The record says why a model call failed,** also when the provider sends the error inside an answer with status 200. The event is `model.failed`, or `budget.consumed` with `failed` when some of the answer came first.
 
 ## 0.2.1, 2026-12-31
 

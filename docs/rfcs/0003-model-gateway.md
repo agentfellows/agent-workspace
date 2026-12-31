@@ -81,7 +81,9 @@ The meter passes bytes through unchanged (streaming is preserved with `FlushInte
   the gateway stays on the line without the agent, for up to 2 minutes, until the provider
   says what the call used: in the first event of a stream, or at the end of a reply sent in
   one piece. Then it hangs up too, and charges that count. If the provider refuses the call
-  instead, it is `model.failed` and costs nothing.
+  instead, it is `model.failed` and costs nothing. So is an error that comes inside an answer
+  with status 200, before any of the answer. After some of it, the call is charged, and its
+  `budget.consumed` has the reason in `failed`.
 - **When that count never comes,** or the session ends first (the end waits 3 seconds), the
   gateway charges a guess and marks it `usage_estimated`: a token for every 3 bytes sent, at
   the price of a long cache write. For a reply in one piece it adds the longest answer the

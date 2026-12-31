@@ -137,3 +137,5 @@ Step 2 ran real sessions with Codex 0.180.0 in Docker against a stand-in, throug
 Step 3 ran real sessions at each level, and one in which the service refused the command. A project that turned the shell, hooks and subagents on again, and brought an MCP server of its own, ran nothing at any level below `shell`. That was tried with `gpt-5.6-sol`, `gpt-5.5` and `gpt-5.4`.
 
 Step 4 ran real sessions with OpenCode 1.19.6 against the stand-in, at each level and with checked commands. OpenCode gives GPT models `apply_patch` in place of `edit` and `write`. It sends the model's reasoning back encrypted, in the request, so it needs nothing kept in the owner's OpenAI account.
+
+A first try with a real key, on 2026-12-31, used an account without credits. OpenAI answers that with status 200 and an error inside the stream, which the gateway recorded as a call that cost nothing, without the reason. It is now `model.failed`, with OpenAI's words. OpenCode also sent a `temperature` when naming a session, which `gpt-6-luna` refuses. It is now told not to.

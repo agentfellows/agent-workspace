@@ -38,6 +38,14 @@ func openCodeSettings(provider string, a manifest.Agent, small string, tools []m
 	// SDK ships with OpenCode, so nothing is fetched. OpenCode fills in the
 	// address and the session token from the environment, so the
 	// configuration holds no secret.
+	known := models(a.Model, small)
+	if provider == "openai" {
+		// OpenCode sends one when it names a session, and OpenAI's newer
+		// models refuse the request for it.
+		for _, m := range known {
+			m.(map[string]any)["temperature"] = false
+		}
+	}
 	cfg := map[string]any{
 		"$schema":     "https://opencode.ai/config.json",
 		"autoupdate":  false,
@@ -49,7 +57,7 @@ func openCodeSettings(provider string, a manifest.Agent, small string, tools []m
 				"baseURL": "{env:ANTHROPIC_BASE_URL}/v1",
 				"apiKey":  "{env:ANTHROPIC_API_KEY}",
 			},
-			"models": models(a.Model, small),
+			"models": known,
 		}},
 	}
 	if mcp := openCodeMCP(tools); len(mcp) > 0 {

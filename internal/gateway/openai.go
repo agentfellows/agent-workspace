@@ -207,6 +207,7 @@ type response struct {
 	Model  string       `json:"model"`
 	Usage  *openAIUsage `json:"usage"`
 	Output []openAIItem `json:"output"`
+	Error  *apiError    `json:"error"`
 }
 
 type openAIUsage struct {
@@ -257,6 +258,7 @@ func (m *meter) openAILine(data []byte) {
 		Type     string     `json:"type"`
 		Response *response  `json:"response"`
 		Item     openAIItem `json:"item"`
+		Error    *apiError  `json:"error"`
 	}
 	if json.Unmarshal(data, &ev) != nil {
 		return
@@ -270,6 +272,13 @@ func (m *meter) openAILine(data []byte) {
 		m.answering = true
 	case "response.completed", "response.incomplete", "response.failed":
 		m.tellTools()
+		if ev.Type == "response.failed" {
+			var reason *apiError
+			if ev.Response != nil {
+				reason = ev.Response.Error
+			}
+			m.fails(reason)
+		}
 		if ev.Response != nil && ev.Response.Usage != nil {
 			m.usage, m.counted = ev.Response.Usage.usage(), true
 			return
@@ -277,6 +286,7 @@ func (m *meter) openAILine(data []byte) {
 		m.counted = ev.Type == "response.failed" && !m.answering
 	case "error":
 		m.counted = !m.answering // it failed before it began, and costs nothing
+		m.fails(ev.Error)
 	default:
 		m.answering = m.answering || strings.HasSuffix(ev.Type, ".delta")
 	}
@@ -293,8 +303,11 @@ func (m *meter) openAIBody() bool {
 	for _, i := range r.Output {
 		m.sawItem(i)
 	}
+	if r.Error != nil {
+		m.fails(r.Error)
+	}
 	if r.Usage == nil {
-		return false
+		return r.Error != nil && len(r.Output) == 0 // it failed before it began
 	}
 	m.usage = r.Usage.usage()
 	return true
