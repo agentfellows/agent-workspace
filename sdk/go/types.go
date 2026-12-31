@@ -163,6 +163,21 @@ type ShareToken struct {
 	// element. It holds the token: treat it as the secret it is.
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// SSH joins from a terminal in place of the URL. A service without SSH
+	// does not have it, nor does a link to watch.
+	SSH *SSHJoin `json:"ssh,omitempty"`
+}
+
+// SSHJoin is what a person needs to join a shared session from their own
+// terminal (RFC 0005). It is the same invitation as the link beside it: once
+// one is used, neither works.
+type SSHJoin struct {
+	// Command is what they run.
+	Command string `json:"command"`
+	// Code is what they are asked for. Like the link, it is a secret.
+	Code string `json:"code"`
+	// HostKey is the fingerprint their terminal shows the first time.
+	HostKey string `json:"host_key"`
 }
 
 // ValidateRequest asks whether a manifest is valid.

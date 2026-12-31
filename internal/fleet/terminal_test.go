@@ -15,7 +15,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox/sandboxtest"
+	"github.com/agentfellows/agent-workspace/internal/sshjoin/sshjointest"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
 )
 
@@ -291,4 +293,58 @@ func TestATerminalOnALineThatBreaks(t *testing.T) {
 		})
 	}
 	all.Wait()
+}
+
+// Over SSH the server has the person, and the worker the session.
+func TestSSHThroughTheServer(t *testing.T) {
+	f := sharedFleet(t)
+	f.srv.Close()
+	f.serve()
+	f.machine("one", nil, 2)
+	s := f.create(aw.CreateSessionRequest{Manifest: sharedPlain})
+	f.waitStatus(s.ID, aw.StatusWaiting)
+	link, err := f.client.CreateJoinToken(t.Context(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.SSH == nil || link.SSH.Command != "ssh "+s.ID+"@127.0.0.1" || link.SSH.HostKey != "SHA256:test" {
+		t.Fatalf("the invitation: %+v", link.SSH)
+	}
+	// Whoever calls the server cannot pass for its SSH side.
+	forged := http.Header{relay.SSHKeyHeader: {"none"}}
+	ws, _, err := websocket.Dial(t.Context(), f.hs.URL+"/join/"+s.ID+"/attach", &websocket.DialOptions{HTTPHeader: forged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	_ = ws.Write(t.Context(), websocket.MessageText, []byte(`{"code":"`+link.SSH.Code+`","cols":90,"rows":30}`))
+	if _, p, err := ws.Read(t.Context()); err != nil || !strings.Contains(string(p), `"unknown"`) {
+		t.Errorf("%s, %v", p, err)
+	}
+
+	addr := sshjointest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.srv.Handler().ServeHTTP(w, r) }))
+	key := sshjointest.Key(t)
+	me := sshjointest.Open(t, addr, s.ID, key)
+	me.Sees("Code: ")
+	me.Types(link.SSH.Code + "\r")
+	me.Sees("ready ")
+	me.Types("hello\r")
+	me.Sees("got <hello>")
+	me.Client.Close()
+
+	// Another server takes over: the worker still knows the key.
+	f.srv.Close()
+	f.serve()
+	f.waitOnline("one", true)
+	me = sshjointest.Open(t, addr, s.ID, key)
+	me.Sees("got <hello>")
+	time.Sleep(50 * time.Millisecond) // for the terminal's answer
+	me.Types("quit\r")
+	me.Sees("The session has ended (completed)")
+	if code := me.Exits(); code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	unknown := sshjointest.Open(t, addr, "2222222222222222", key)
+	unknown.Types("AAAAAAAAAA\r")
+	unknown.Sees("not valid for this session")
 }

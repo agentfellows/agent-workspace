@@ -307,7 +307,7 @@ A session whose manifest has `sharing: {join: true}` takes no prompt: a person j
 | Request | Answer |
 |---|---|
 | `POST /v1/sessions` with `{manifest, join_by?}` | `201`. `join_by` is when it ends if nobody has joined: 24 hours if left out, at most 7 days |
-| `POST /v1/sessions/{id}/join-tokens` | `201 {token, url, expires_at}`: a link for one person to type, for one use within 15 minutes |
+| `POST /v1/sessions/{id}/join-tokens` | `201 {token, url, expires_at}`: a link for one person to type, for one use within 15 minutes. With `--ssh-addr`, `ssh` has the same invitation for a terminal: `{command, code, host_key}` |
 | `POST /v1/sessions/{id}/observer-tokens` | The same, to watch only, for an hour |
 | `GET /v1/sessions/{id}/recording` | The terminal as an asciicast v2 file, or `404` if there is none |
 | A token for a session that is not shared, or has ended | `409 conflict` |

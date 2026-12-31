@@ -1431,6 +1431,33 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "ssh": {
+            "description": "SSH joins from a terminal in place of the `url`. A service without SSH does not have it, nor does a link to watch.",
+            "$ref": "#/components/schemas/SSHJoin"
+          }
+        }
+      },
+      "SSHJoin": {
+        "description": "SSHJoin is what a person needs to join a shared session from their own terminal (RFC 0005). It is the same invitation as the link beside it: once one is used, neither works.",
+        "type": "object",
+        "required": [
+          "command",
+          "code",
+          "host_key"
+        ],
+        "properties": {
+          "command": {
+            "description": "`command` is what they run.",
+            "type": "string"
+          },
+          "code": {
+            "description": "`code` is what they are asked for. Like the link, it is a secret.",
+            "type": "string"
+          },
+          "host_key": {
+            "description": "`host_key` is the fingerprint their terminal shows the first time.",
+            "type": "string"
           }
         }
       },

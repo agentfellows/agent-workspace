@@ -209,6 +209,24 @@ export interface ShareToken {
    */
   url: string;
   expires_at: string;
+  /**
+   * SSH joins from a terminal in place of the `url`. A service without SSH does not have it,
+   * nor does a link to watch.
+   */
+  ssh?: SSHJoin;
+}
+
+/**
+ * SSHJoin is what a person needs to join a shared session from their own terminal (RFC
+ * 0005). It is the same invitation as the link beside it: once one is used, neither works.
+ */
+export interface SSHJoin {
+  /** `command` is what they run. */
+  command: string;
+  /** `code` is what they are asked for. Like the link, it is a secret. */
+  code: string;
+  /** `host_key` is the fingerprint their terminal shows the first time. */
+  host_key: string;
 }
 
 /** ValidateRequest asks whether a manifest is valid. */

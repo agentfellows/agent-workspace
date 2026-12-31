@@ -33,7 +33,7 @@ const (
 // observer.joined. It names a connection, never a person (ADR 0009).
 type Joined struct {
 	Connection int64  `json:"connection"`
-	Transport  string `json:"transport"`
+	Transport  string `json:"transport"` // websocket or ssh
 }
 
 // Left is the payload of participant.left and observer.left.
@@ -47,7 +47,7 @@ type Left struct {
 // Rejected is the payload of join.rejected.
 type Rejected struct {
 	Role   Role   `json:"role"`
-	Reason string `json:"reason"` // used or expired
+	Reason string `json:"reason"` // used, expired, or wrong_codes
 }
 
 // Recording is the payload of recording.started and recording.stopped.
@@ -496,7 +496,7 @@ func (r *Relay) connect(c *client, size Size, lease string) error {
 			typ = ParticipantReconnected
 		}
 	}
-	r.cfg.Emit(typ, Joined{Connection: c.id, Transport: "websocket"})
+	r.cfg.Emit(typ, Joined{Connection: c.id, Transport: c.transport})
 	if c.role == Participant {
 		r.resize(c, size)
 		r.joinedOnce.Do(func() { close(r.joined) })

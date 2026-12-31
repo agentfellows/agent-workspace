@@ -65,6 +65,8 @@ func serveCmd(ctx context.Context, args []string) error {
 	var o serviceFlags
 	o.register(fs)
 	pages := registerPages(fs)
+	var over sshFlags
+	over.register(fs)
 	endSessions := fs.Bool("end-sessions", false, "end the sessions a stopped aw serve left running, their files and records saved, and exit (RFC 0034)")
 	fs.Parse(args)
 	// Which signal stops the service matters, and ctx does not say.
@@ -87,7 +89,12 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, PublicURL: pub, EmbedOrigins: origins}, nil)
+	join, err := over.listen(home())
+	if err != nil {
+		return err
+	}
+	defer join.close()
+	srv, done, err := o.start(ctx, controlplane.Config{APIKey: apiKey, PublicURL: pub, EmbedOrigins: origins, SSH: join.address()}, nil)
 	if err != nil {
 		return err
 	}
@@ -103,8 +110,9 @@ func serveCmd(ctx context.Context, args []string) error {
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "aw: serving on %s  (API key: %s)\n", where, keyFrom)
 
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- hs.Serve(ln) }()
+	join.serve(srv.Handler(), errc)
 	select {
 	case err := <-errc:
 		return err

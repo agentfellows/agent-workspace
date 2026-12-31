@@ -214,3 +214,68 @@ func TestKeysLetTheSameBrowsersIn(t *testing.T) {
 		t.Error("half a fingerprint was taken")
 	}
 }
+
+func TestCodes(t *testing.T) {
+	r, now, evs := newTest(t)
+	link, _, _ := r.NewToken(Participant)
+	code, err := r.CodeFor(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if watch, _, _ := r.NewToken(Observer); func() error { _, err := r.CodeFor(watch); return err }() == nil {
+		t.Error("a code for an observer")
+	}
+	// The next aw serve knows the code, and what is kept is not the code.
+	if b, _ := json.Marshal(r.Keys()); strings.Contains(string(b), strings.ReplaceAll(code, "-", "")) {
+		t.Errorf("the code is kept: %s", b)
+	}
+	next, _, _ := newTest(t)
+	if err := next.Restore(Restored{Keys: r.Keys()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := next.RedeemCode(" "+strings.ToLower(strings.ReplaceAll(code, "-", ""))+" ", "SHA256:a"); err != nil {
+		t.Errorf("the code after a restart: %v", err)
+	}
+	last, _, _ := newTest(t)
+	_ = last.Restore(Restored{Keys: next.Keys()})
+	if !last.keyLeased("SHA256:a") || last.keyLeased("SHA256:b") || last.keyLeased("") {
+		t.Error("the key after a restart")
+	}
+	if last.leased(Participant, "ssh key SHA256:a") {
+		t.Error("a public key's fingerprint is a page's lease")
+	}
+
+	if err := r.RedeemCode(code, ""); err != nil {
+		t.Fatal(err)
+	}
+	if r.keyLeased("") {
+		t.Error("everyone without a key may come back")
+	}
+	if _, err := r.Redeem(Participant, link); err != ErrUsedToken {
+		t.Errorf("the link after its code: %v", err)
+	}
+	if err := r.RedeemCode("", ""); err != ErrUnknownToken {
+		t.Errorf("no code: %v", err)
+	}
+
+	link, _, _ = r.NewToken(Participant)
+	code, _ = r.CodeFor(link)
+	*now = now.Add(JoinTokenLife + time.Second)
+	if err := r.RedeemCode(code, ""); err != ErrExpiredToken {
+		t.Errorf("a late code: %v", err)
+	}
+	link, _, _ = r.NewToken(Participant)
+	code, _ = r.CodeFor(link)
+	for range maxWrongCodes + 3 {
+		_ = r.RedeemCode("0000000000", "")
+	}
+	if err := r.RedeemCode(code, ""); err != ErrUnknownToken {
+		t.Errorf("the code after %d wrong ones: %v", maxWrongCodes, err)
+	}
+	if e := (*evs)[len(*evs)-1]; e.data != (Rejected{Role: Participant, Reason: "wrong_codes"}) {
+		t.Errorf("the record: %v", e)
+	}
+	if _, err := r.Redeem(Participant, link); err != nil {
+		t.Errorf("the link after its code was guessed at: %v", err)
+	}
+}

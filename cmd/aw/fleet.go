@@ -131,6 +131,8 @@ func fleetStart(ctx context.Context, args []string) error {
 	queue := fs.Int("queue", 1000, "how many sessions may wait when every worker is full; more are refused, and 0 has none wait")
 	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL, for the upstream AW_UPSTREAM_API_KEY pays for")
 	pages := registerPages(fs)
+	var over sshFlags
+	over.register(fs)
 	upstreams := fs.String("upstreams", "", "upstream profiles file (default $AW_HOME/upstreams.toml; RFC 0010)")
 	fs.Parse(args)
 	url := cmp.Or(*database, os.Getenv("AW_DATABASE_URL"))
@@ -155,12 +157,17 @@ func fleetStart(ctx context.Context, args []string) error {
 	} else if err != nil {
 		return err
 	}
+	join, err := over.listen(home())
+	if err != nil {
+		return err
+	}
+	defer join.close()
 	st, err := fleet.OpenStore(ctx, url)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	srv, err := fleet.NewServer(ctx, fleet.Config{Store: st, APIKey: key, MaxQueued: *queue, Upstreams: ups, PublicURL: pub, EmbedOrigins: origins, Log: os.Stderr})
+	srv, err := fleet.NewServer(ctx, fleet.Config{Store: st, APIKey: key, MaxQueued: *queue, Upstreams: ups, PublicURL: pub, EmbedOrigins: origins, SSH: join.address(), Log: os.Stderr})
 	if err != nil {
 		return err
 	}
@@ -173,8 +180,9 @@ func fleetStart(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "aw: the fleet's server is on %s  (API key: %s)\n", where, keyFrom)
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- hs.Serve(ln) }()
+	join.serve(srv.Handler(), errc)
 	select {
 	case err := <-errc:
 		return err
