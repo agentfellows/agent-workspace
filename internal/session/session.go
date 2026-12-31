@@ -503,9 +503,10 @@ func git(ctx context.Context, log io.Writer, args ...string) error {
 const SessionTokenEnv = "AW_SESSION_TOKEN"
 
 // sessionEnv is the harness's environment: its session token in place of a
-// model key, and the harness settings from the manifest.
-func sessionEnv(token, gatewayURL, harness string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
-	env := harnessEnv(harness, a, tools...)
+// model key, and the harness settings from the manifest. kind is the
+// upstream's.
+func sessionEnv(token, gatewayURL, harness, kind string, a manifest.Agent, tools []manifest.ToolService) map[string]string {
+	env := harnessEnv(harness, kind, a, tools...)
 	if env == nil {
 		env = map[string]string{}
 	}

@@ -7,8 +7,8 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 )
 
-// openCode is OpenCode, through its own Anthropic provider.
-var openCode = harness{name: "opencode", needsModel: true, args: openCodeArgs, env: openCodeEnv}
+// openCode is OpenCode, through its own provider for Anthropic or for OpenAI.
+var openCode = harness{name: "opencode", needsModel: true, openAI: true, args: openCodeArgs, env: openCodeEnv("anthropic"), openAIEnv: openCodeEnv("openai")}
 
 func openCodeArgs(a manifest.Agent, headless bool, format string, _ []manifest.ToolService) (args []string, permsApplied bool) {
 	p := a.Permissions
@@ -27,8 +27,14 @@ func openCodeArgs(a manifest.Agent, headless bool, format string, _ []manifest.T
 	return args, len(p.Allow) == 0 && len(p.Deny) == 0
 }
 
-func openCodeEnv(a manifest.Agent, small string, tools []manifest.ToolService) map[string]string {
-	// OpenCode's built-in Anthropic provider, pointed at the gateway: its
+func openCodeEnv(provider string) func(manifest.Agent, string, []manifest.ToolService) map[string]string {
+	return func(a manifest.Agent, small string, tools []manifest.ToolService) map[string]string {
+		return openCodeSettings(provider, a, small, tools)
+	}
+}
+
+func openCodeSettings(provider string, a manifest.Agent, small string, tools []manifest.ToolService) map[string]string {
+	// OpenCode's built-in provider, pointed at the gateway: its
 	// SDK ships with OpenCode, so nothing is fetched. OpenCode fills in the
 	// address and the session token from the environment, so the
 	// configuration holds no secret.
@@ -36,9 +42,9 @@ func openCodeEnv(a manifest.Agent, small string, tools []manifest.ToolService) m
 		"$schema":     "https://opencode.ai/config.json",
 		"autoupdate":  false,
 		"share":       "disabled",
-		"model":       "anthropic/" + a.Model,
-		"small_model": "anthropic/" + small,
-		"provider": map[string]any{"anthropic": map[string]any{
+		"model":       provider + "/" + a.Model,
+		"small_model": provider + "/" + small,
+		"provider": map[string]any{provider: map[string]any{
 			"options": map[string]string{
 				"baseURL": "{env:ANTHROPIC_BASE_URL}/v1",
 				"apiKey":  "{env:ANTHROPIC_API_KEY}",

@@ -262,8 +262,8 @@ aw events <ID> | grep price_unknown         # any reply priced at the fallback r
 
 ## OpenAI's models
 
-An upstream of kind `openai` sends a session's calls to OpenAI, with your OpenAI API key. Codex is
-the agent for it, and speaks nothing else:
+An upstream of kind `openai` sends a session's calls to OpenAI, with your OpenAI API key. Two
+agents can use it: Codex, which speaks nothing else, and OpenCode:
 
 ```toml
 # ~/.agent-workspace/upstreams.toml
@@ -275,7 +275,7 @@ key_env = "OPENAI_API_KEY"
 ```yaml
 # in the session file
 agent:
-  harnesses: [codex]
+  harnesses: [codex]      # or opencode
   model: gpt-5.6-sol
 ```
 

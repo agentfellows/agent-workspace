@@ -28,7 +28,7 @@ func TestBuiltinsForClaudeCode(t *testing.T) {
 
 func TestBuiltinsForOpenCode(t *testing.T) {
 	permission := func(a manifest.Agent) map[string]any {
-		env := harnessEnv("opencode", a)
+		env := harnessEnv("opencode", "", a)
 		var cfg map[string]any
 		if err := json.Unmarshal([]byte(env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
 			t.Fatal(err)
@@ -56,18 +56,18 @@ func TestBuiltinsForOpenCode(t *testing.T) {
 	if checked["bash"] != "deny" || len(checked) != 1 {
 		t.Errorf("checked: %v", checked)
 	}
-	env := harnessEnv("opencode", manifest.Agent{Model: "m", Builtins: manifest.BuiltinsFiles})
+	env := harnessEnv("opencode", "", manifest.Agent{Model: "m", Builtins: manifest.BuiltinsFiles})
 	if env["OPENCODE_DISABLE_PROJECT_CONFIG"] != "1" {
 		t.Error("a level left the workspace's OpenCode settings on")
 	}
 }
 
 func TestBuiltinsForKodelet(t *testing.T) {
-	env := harnessEnv("kodelet", manifest.Agent{Model: "m", Builtins: manifest.BuiltinsFiles})
+	env := harnessEnv("kodelet", "", manifest.Agent{Model: "m", Builtins: manifest.BuiltinsFiles})
 	if env["AW_BUILTINS"] != manifest.BuiltinsFiles {
 		t.Errorf("env %v", env)
 	}
-	if env := harnessEnv("kodelet", manifest.Agent{Model: "m"}); slices.Contains(keys(env), "AW_BUILTINS") {
+	if env := harnessEnv("kodelet", "", manifest.Agent{Model: "m"}); slices.Contains(keys(env), "AW_BUILTINS") {
 		t.Errorf("no level set AW_BUILTINS: %v", env)
 	}
 }
@@ -106,7 +106,7 @@ func TestSubagentsForClaudeCode(t *testing.T) {
 func TestSubagentsForOpenCode(t *testing.T) {
 	permission := func(a manifest.Agent) map[string]any {
 		var cfg map[string]any
-		if err := json.Unmarshal([]byte(harnessEnv("opencode", a)["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
+		if err := json.Unmarshal([]byte(harnessEnv("opencode", "", a)["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
 			t.Fatal(err)
 		}
 		p, _ := cfg["permission"].(map[string]any)

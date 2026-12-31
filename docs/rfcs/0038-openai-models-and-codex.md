@@ -1,6 +1,6 @@
 # RFC 0038: OpenAI's models and Codex
 
-- **Status:** Accepted 2026-12-31. Steps 1 to 3 are built
+- **Status:** Accepted 2026-12-31. All four steps are built, and not yet tried with a real key
 - **Created:** 2026-12-31
 - **Component:** `internal/gateway`, `internal/upstream`, `internal/session`, `internal/manifest`, `images/codex`
 - **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0010](0010-upstream-credentials.md) (upstream profiles), [RFC 0024](0024-sandbox-images.md) (images), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md) (prices)
@@ -133,3 +133,5 @@ Step 1 was checked with tests against a stand-in, one for each thing above. The 
 Step 2 ran real sessions with Codex 0.180.0 in Docker against a stand-in, through the gateway: it made a file, was offered the one tool of a service that the session names, and tried to reach nothing else. For the models it knows from GPT-5.6 on, Codex gives its tools in the conversation (`additional_tools`), and has the model write small programs that call them. The programs run in the sandbox. A model it does not know, such as `gpt-5.4`, works too, with a warning. The effort levels a model takes are from the list in Codex.
 
 Step 3 ran real sessions at each level, and one in which the service refused the command. A project that turned the shell, hooks and subagents on again, and brought an MCP server of its own, ran nothing at any level below `shell`. That was tried with `gpt-5.6-sol`, `gpt-5.5` and `gpt-5.4`.
+
+Step 4 ran real sessions with OpenCode 1.19.6 against the stand-in, at each level and with checked commands. OpenCode gives GPT models `apply_patch` in place of `edit` and `write`. It sends the model's reasoning back encrypted, in the request, so it needs nothing kept in the owner's OpenAI account.

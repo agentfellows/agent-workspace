@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
 // Output formats a headless harness can be asked for.
@@ -34,6 +35,8 @@ type harness struct {
 	args func(a manifest.Agent, headless bool, format string, tools []manifest.ToolService) (args []string, permsApplied bool)
 	// env is its environment. small is the model for its background work.
 	env func(a manifest.Agent, small string, tools []manifest.ToolService) map[string]string
+	// openAIEnv is its environment for OpenAI's models, when that is another.
+	openAIEnv func(a manifest.Agent, small string, tools []manifest.ToolService) map[string]string
 }
 
 // harnesses are the ones that can run with no terminal. The others that a
@@ -104,14 +107,18 @@ func validFormat(f string) bool {
 // harnessEnv returns environment settings that tell the harness which models
 // to ask for and keep it from making calls of its own outside its model
 // requests. The gateway enforces the models whatever the harness does with
-// these.
-func harnessEnv(name string, a manifest.Agent, tools ...manifest.ToolService) map[string]string {
+// these. kind is the upstream's.
+func harnessEnv(name, kind string, a manifest.Agent, tools ...manifest.ToolService) map[string]string {
 	small := a.SmallModel
 	if small == "" {
 		small = a.Model
 	}
 	var env map[string]string
-	if h, _ := harnessNamed(name); h.env != nil {
+	h, _ := harnessNamed(name)
+	switch {
+	case kind == upstream.KindOpenAI && h.openAIEnv != nil:
+		env = h.openAIEnv(a, small, tools)
+	case h.env != nil:
 		env = h.env(a, small, tools)
 	}
 	if len(tools) > 0 {
