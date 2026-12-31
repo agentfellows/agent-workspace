@@ -426,8 +426,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			change(g.cfg.Models.Rename(body))
 			event["sent_as"] = info.model
 		}
-		// A body that is not a JSON object goes on as it is, and the
-		// provider answers it.
+		// A body that is not a JSON object is refused below.
 		if sorted, changed, err := stableTools(body); err == nil && changed {
 			change(sorted)
 			event["tools_sorted"] = true
@@ -445,6 +444,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
+		if reason := providerSide(body); reason != "" {
+			g.record(ledger.GatewayRejected, map[string]any{"call": info.call, "path": r.URL.Path, "reason": reason})
+			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+			return
+		}
 		// A stream's first event has the count, before any of the answer. A
 		// reply in one piece may have been written in full.
 		info.guess = guessUsage(int64(len(body)), 0)
@@ -454,13 +458,21 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, done := g.stayOn(r.Context(), info)
 		defer done()
 		r = r.WithContext(ctx)
-	} else if r.Method == http.MethodPost && len(g.cfg.Models) > 0 { // count_tokens
+	} else if r.Method == http.MethodPost { // count_tokens
 		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: read body: "+err.Error())
 			return
 		}
-		setBody(r, g.cfg.Models.Rename(body))
+		if reason := providerSide(body); reason != "" {
+			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+			return
+		}
+		if len(g.cfg.Models) > 0 {
+			body = g.cfg.Models.Rename(body)
+		}
+		setBody(r, body)
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
 }
