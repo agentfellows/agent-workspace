@@ -4,6 +4,8 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 
 ## Not released yet
 
+- **Security: the model provider no longer acts for the agent.** An agent could ask the provider to search the web, fetch a page, or call an MCP server at any address. Those requests did not pass the session's network rules, so data could leave a session that had no network, and their cost was not in the budget. The gateway now refuses them. Versions 0.1.0 and 0.2.0 have this gap.
+- **Claude Code's `WebSearch` does not work in a session any more,** since it is a search by the provider. To offer a search, connect a tool service that has one.
 - **`aw` says how far a download is.** Getting an agent's image the first time can take many minutes on a slow connection. `aw` now says every 15 seconds that it is still at it, and with Docker how many of the image's parts are here.
 
 ## 0.2.0, 2026-12-30

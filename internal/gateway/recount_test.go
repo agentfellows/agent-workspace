@@ -78,7 +78,7 @@ func TestACallCutByACrashIsCountedHigh(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		body := `{"model":"claude-sonnet-5","max_tokens":1000,"messages":"` + strings.Repeat("word ", 60) + `"}`
+		body := `{"model":"claude-sonnet-5","max_tokens":1000,"messages":[{"role":"user","content":"` + strings.Repeat("word ", 60) + `"}]}`
 		req, _ := http.NewRequest("POST", gw.URL+"/v1/messages", strings.NewReader(body))
 		req.Header.Set("x-api-key", "aw-session")
 		if resp, err := http.DefaultClient.Do(req); err == nil {
