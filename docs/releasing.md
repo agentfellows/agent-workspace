@@ -1,6 +1,6 @@
 # Making a release
 
-Status: living document · Last updated: 2026-12-29
+Status: living document · Last updated: 2026-12-31
 Related: [the release job](../.github/workflows/release.yml), [`CHANGELOG.md`](../CHANGELOG.md), [RFC 0036](rfcs/0036-several-applications.md)
 
 One version number covers `aw`, the Go SDK, the packages of the TypeScript and Python SDKs, and the sandbox images ([RFC 0024](rfcs/0024-sandbox-images.md)). Pushing a version tag starts the release. GitHub builds and tests everything, then waits for the maintainer to approve.
@@ -31,13 +31,13 @@ If one site fails, run the failed jobs again. A package that is already publishe
 
 ## The first time images are published
 
-This is done once, with 0.2.0. GitHub may keep a new image private until its owner says otherwise. After the run, open each of the six packages under the organisation's **Packages** (`edge`, `claude-code-base`, `opencode`, `pi`, `kodelet`, `goose`). If one is private, choose **Package settings → Change visibility → Public**. A public package cannot be made private again.
+With 0.2.0, all six packages were public at once, and nothing had to be changed. GitHub may keep the package of a new image private until its owner says otherwise. After the first release with a new image, open its package under the organisation's **Packages**. If it is private, choose **Package settings → Change visibility → Public**. A public package cannot be made private again.
 
 To check, sign out of the registry (`docker logout ghcr.io`), then `docker pull ghcr.io/agentfellows/agent-workspace/edge:0.2.0`.
 
 ## Before the first release
 
-This is done once. For 0.1.0 it was done on 2026-12-29, except npm's last step. No password or key is stored on GitHub: npm and PyPI each trust the release job itself.
+This is done once. For 0.1.0 it was done on 2026-12-29, and npm's last step on 2026-12-30. Since 0.2.0 the release job publishes to npm by itself. No password or key is stored on GitHub: npm and PyPI each trust the release job itself.
 
 **PyPI.** Sign in, open **Publishing** in your account, and add a pending publisher for GitHub:
 

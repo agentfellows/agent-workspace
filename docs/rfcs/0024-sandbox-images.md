@@ -1,6 +1,6 @@
 # RFC 0024: Sandbox images, ready-made or your own
 
-- **Status:** Draft · step 1 built 2026-12-29, first published with 0.2.0
+- **Status:** Draft · step 1 built 2026-12-29, first published with 0.2.0 on 2026-12-31
 - **Created:** 2026-12-05
 - **Component:** `images/`, `internal/sandbox`, `internal/manifest`, `.github/workflows`
 - **Related:** [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md) (limits outside the harness), [RFC 0012](0012-thin-harnesses.md) (pi's start script), [RFC 0014](0014-mcp-tool-services.md) (aw-tool), [RFC 0016](0016-apple-container-sandbox.md) (Apple's containers), [RFC 0021](0021-kodelet-harness.md) (Kodelet's start script)
@@ -150,4 +150,4 @@ A new guide, `docs/own-image.md`, holds this section, with a Dockerfile for each
 
 ## Implementation status
 
-Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, `internal/session/agents_test.go`, `.github/workflows/agents.yml`, and the `images` job in `.github/workflows/release.yml`. Nothing is published until version 0.2.0. Step 2 is not started.
+Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, `internal/session/agents_test.go`, `.github/workflows/agents.yml`, and the `images` job in `.github/workflows/release.yml`. The images were first published with version 0.2.0, on 2026-12-31. Step 2 is not started.
