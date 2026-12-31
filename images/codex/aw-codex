@@ -26,8 +26,27 @@ if [ "${AW_SKILLS:-}" = /skills ]; then
 fi
 
 # The project's own .codex/config.toml comes before the settings above, but not
-# before these. What it changes else is up to it: the gateway decides.
-set -- -c "model=$AW_MODEL" -c web_search=disabled
+# before these. A failure here ends the session: without them it would have
+# tools that its limits leave out.
+flags=$(aw-tool codex-flags)
+set --
+while IFS= read -r flag; do
+  set -- "$@" -c "$flag"
+done <<END
+$flags
+END
+
+if [ "${AW_BUILTINS:-}" = none ] && [ -z "${AW_COMMANDS_CHECK:-}" ]; then
+  codex debug models --bundled >"$CODEX_HOME/bundled.json" 2>/dev/null
+  aw-tool codex-models <"$CODEX_HOME/bundled.json" >"$CODEX_HOME/models.json"
+  set -- "$@" -c "model_catalog_json=$CODEX_HOME/models.json"
+fi
+# With limits the workspace is not trusted, and Codex does not read its
+# AGENTS.md. It reads one here.
+if grep -q '"untrusted"' "$CODEX_HOME/config.toml" && [ -f /workspace/AGENTS.md ]; then
+  ln -s /workspace/AGENTS.md "$CODEX_HOME/AGENTS.md"
+fi
+
 one="exec --skip-git-repo-check --ephemeral --strict-config"
 
 case "$format" in

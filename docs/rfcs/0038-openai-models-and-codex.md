@@ -1,6 +1,6 @@
 # RFC 0038: OpenAI's models and Codex
 
-- **Status:** Accepted 2026-12-31. Steps 1 and 2 are built
+- **Status:** Accepted 2026-12-31. Steps 1 to 3 are built
 - **Created:** 2026-12-31
 - **Component:** `internal/gateway`, `internal/upstream`, `internal/session`, `internal/manifest`, `images/codex`
 - **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0010](0010-upstream-credentials.md) (upstream profiles), [RFC 0024](0024-sandbox-images.md) (images), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md) (prices)
@@ -74,7 +74,7 @@ RFC 0003 has the reason. The gateway lets through only the fields, tools and con
 | `web_search = "disabled"`, no apps, plugins or analytics | They go to OpenAI by themselves, and would be refused |
 | No approval questions, and Codex's own sandbox off | Nobody is there to answer, and the session is already in a sandbox |
 | Each tool service as an MCP server | As for the other agents |
-| The workspace is trusted | Else Codex asks a person about the folder, and does not read `AGENTS.md` |
+| The workspace is trusted, in a session without limits | Else Codex asks a person about the folder, and does not read `AGENTS.md` |
 
 A trusted project can bring settings of its own, in `.codex/config.toml`. It cannot change where the calls go. The model and the web search setting are given on Codex's command line, which comes before the project's settings. Without that, a project that turns web search on would have every call refused.
 
@@ -82,7 +82,21 @@ At a terminal, `aw-codex` opens Codex's own screen, so a session with it can be 
 
 **Commands checked by a service** (`agent.commands.check`): Codex has hooks for this, but its guide says that a hook that fails or times out can let the tool run. So Codex's shell is turned off instead, and `aw-tool` offers a checked one, as for goose. A failure then takes the shell away, never the check.
 
-**Built-in tools by level** (RFC 0029): `shell_tool` and the other features are turned off by level. Turning a setting off is not enforcement outside the agent, as for the other agents.
+**Built-in tools by level** (RFC 0029):
+
+| Level | What Codex has |
+|---|---|
+| `none` | The session's tools. `apply_patch`, which writes files, has no setting that turns it off, so it is taken out of Codex's list of models |
+| `files` | `apply_patch`, `view_image`, and a `read` of `aw-tool`'s, since Codex reads files with its shell |
+| `shell` | All of its own |
+
+At `none` and `files`, and with checked commands:
+
+- **The settings are given on Codex's command line,** which comes after a project's own settings.
+- **The workspace is not trusted.** A trusted project may bring hooks and MCP servers, which run commands that nobody checks. Codex then does not read the project's `AGENTS.md` by itself, so `aw-codex` gives it to Codex as the user's own. A person who opens such a session at a terminal is asked once about the folder.
+- **There are no subagents,** since a project can define some with settings of their own.
+
+Turning a setting off is not enforcement outside the agent, as for the other agents. A model that Codex does not know gets no `apply_patch`, so at `files` it can read files and not write them.
 
 ### 5. OpenCode with OpenAI's models
 
@@ -117,3 +131,5 @@ On 2026-12-31 Codex 0.180.0 ran in a container against a small stand-in for Open
 Step 1 was checked with tests against a stand-in, one for each thing above. The fields and types come from OpenAI's published types for Python, read on 2026-12-31. No agent can use such an upstream yet: a session that names one is refused, and says why. `agent.effort` is not sent to OpenAI's models yet. That comes with step 2.
 
 Step 2 ran real sessions with Codex 0.180.0 in Docker against a stand-in, through the gateway: it made a file, was offered the one tool of a service that the session names, and tried to reach nothing else. For the models it knows from GPT-5.6 on, Codex gives its tools in the conversation (`additional_tools`), and has the model write small programs that call them. The programs run in the sandbox. A model it does not know, such as `gpt-5.4`, works too, with a warning. The effort levels a model takes are from the list in Codex.
+
+Step 3 ran real sessions at each level, and one in which the service refused the command. A project that turned the shell, hooks and subagents on again, and brought an MCP server of its own, ran nothing at any level below `shell`. That was tried with `gpt-5.6-sol`, `gpt-5.5` and `gpt-5.4`.

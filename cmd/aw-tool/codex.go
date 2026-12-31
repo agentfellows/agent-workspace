@@ -2,14 +2,20 @@ package main
 
 // Codex's settings (RFC 0038).
 //
-//	aw-tool codex-config    Codex's config.toml for this session
+//	aw-tool codex-config       Codex's config.toml for this session
+//	aw-tool codex-flags        settings for its command line, one a line
+//	aw-tool codex-models       its list of models, from stdin, for a session
+//	                           whose level allows no files
+//	aw-tool codex-extension s  a checked shell and read, as goose has them
 //
-// aw-codex writes them into an empty folder before it starts Codex.
+// aw-codex writes the first into an empty folder before it starts Codex.
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -32,6 +38,52 @@ var codexOff = []string{
 type codexSetup struct {
 	model, base, effort string
 	services            []string
+	// builtins is agent.builtins; empty keeps Codex's own tools.
+	builtins string
+	// check names the service that checks commands; empty checks none.
+	check string
+}
+
+// restricted is whether some of Codex's own tools are off.
+func (c codexSetup) restricted() bool {
+	return c.check != "" || c.builtins == "none" || c.builtins == "files"
+}
+
+// codexFlags are the settings that a project's own must not change. Codex
+// reads those of its command line last.
+func codexFlags(c codexSetup) []string {
+	flags := []string{"model=" + c.model, "web_search=disabled"}
+	if !c.restricted() {
+		return flags
+	}
+	// A project can define subagents with settings of their own, so there are
+	// none.
+	flags = append(flags, "features.shell_tool=false", "features.hooks=false", "features.multi_agent=false", "agents.enabled=false")
+	if c.builtins == "none" && c.check == "" {
+		flags = append(flags, "features.view_image=false", "features.goals=false")
+	}
+	return flags
+}
+
+// codexModels takes apply_patch, which writes files, from every model in
+// Codex's own list: it has no setting that turns it off.
+func codexModels(in io.Reader, out io.Writer) error {
+	var list struct {
+		Models []map[string]any `json:"models"`
+	}
+	if err := json.NewDecoder(in).Decode(&list); err != nil {
+		return err
+	}
+	if len(list.Models) == 0 {
+		return errors.New("codex listed no models")
+	}
+	for _, m := range list.Models {
+		if _, ok := m["apply_patch_tool_type"]; !ok {
+			return errors.New("codex's list of models does not say who has apply_patch")
+		}
+		m["apply_patch_tool_type"] = nil
+	}
+	return json.NewEncoder(out).Encode(list)
 }
 
 // codexConfig is Codex's config.toml for the session. It holds no secret:
@@ -40,6 +92,14 @@ func codexConfig(c codexSetup) map[string]any {
 	features := map[string]bool{}
 	for _, name := range codexOff {
 		features[name] = false
+	}
+	// Trusted, so that Codex reads the project's AGENTS.md and does not ask a
+	// person about the folder. That lets the project bring settings, hooks and
+	// MCP servers, which run commands that nobody checks, so not in a session
+	// with limits. There aw-codex gives Codex the AGENTS.md itself.
+	trust := "trusted"
+	if c.restricted() {
+		trust = "untrusted"
 	}
 	cfg := map[string]any{
 		"model":          c.model,
@@ -62,38 +122,71 @@ func codexConfig(c codexSetup) map[string]any {
 			// is one the gateway does not let through.
 			"capabilities": map[string]string{"remote_compaction": "unsupported"},
 		}},
-		// Trusted, so that Codex reads the project's AGENTS.md and does not ask a
-		// person about the folder. The project's own settings are read too.
-		"projects": map[string]any{workspaceDir: map[string]string{"trust_level": "trusted"}},
+		"projects": map[string]any{workspaceDir: map[string]string{"trust_level": trust}},
 	}
 	if c.effort != "" {
 		cfg["model_reasoning_effort"] = c.effort
 	}
+	servers := map[string]any{}
+	if c.check != "" || c.builtins == "files" {
+		args := []string{"codex-extension"}
+		if c.check != "" {
+			args = append(args, c.check)
+		}
+		servers[gooseExtensionName(c.services)] = map[string]any{
+			"command": "aw-tool",
+			"args":    args,
+			// Codex gives an MCP server only the variables named here.
+			"env_vars":                    []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "AW_TOOLS"},
+			"tool_timeout_sec":            codexToolTimeout,
+			"default_tools_approval_mode": "approve",
+		}
+	}
 	if len(c.services) > 0 {
-		servers := map[string]any{}
 		for _, s := range c.services {
 			servers[s] = map[string]any{
 				"url":                  c.base + "/tools/" + s + "/mcp",
 				"bearer_token_env_var": "AW_SESSION_TOKEN",
 				"tool_timeout_sec":     codexToolTimeout,
+				// Nobody is asked: the owner chose the service.
+				"default_tools_approval_mode": "approve",
 			}
 		}
+	}
+	if len(servers) > 0 {
 		cfg["mcp_servers"] = servers
 	}
 	return cfg
 }
 
-// writeCodexConfig prints the settings for this session, from the variables
-// the session sets.
-func writeCodexConfig(base string, services []string, out io.Writer) (int, error) {
+// codexSession is this session's setup, from the variables the session sets.
+func codexSession(base string, services []string) (codexSetup, error) {
 	model := os.Getenv("AW_MODEL")
 	if model == "" {
-		return 1, errors.New("AW_MODEL is not set; the manifest must set agent.model for codex")
+		return codexSetup{}, errors.New("AW_MODEL is not set; the manifest must set agent.model for codex")
 	}
 	if base == "" {
-		return 1, errors.New("ANTHROPIC_BASE_URL is not set; this is not an Agent Workspace session")
+		return codexSetup{}, errors.New("ANTHROPIC_BASE_URL is not set; this is not an Agent Workspace session")
 	}
-	if err := toml.NewEncoder(out).Encode(codexConfig(codexSetup{model: model, base: base, effort: os.Getenv("AW_EFFORT"), services: services})); err != nil {
+	return codexSetup{model: model, base: base, effort: os.Getenv("AW_EFFORT"), services: services,
+		builtins: os.Getenv("AW_BUILTINS"), check: os.Getenv("AW_COMMANDS_CHECK")}, nil
+}
+
+// codexCommand answers aw-codex.
+func codexCommand(what, base string, services []string, in io.Reader, out io.Writer) (int, error) {
+	c, err := codexSession(base, services)
+	if err != nil {
+		return 1, err
+	}
+	switch what {
+	case "codex-config":
+		err = toml.NewEncoder(out).Encode(codexConfig(c))
+	case "codex-flags":
+		_, err = io.WriteString(out, strings.Join(codexFlags(c), "\n")+"\n")
+	case "codex-models":
+		err = codexModels(in, out)
+	}
+	if err != nil {
 		return 1, err
 	}
 	return 0, nil

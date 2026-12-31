@@ -105,6 +105,12 @@ var levelTools = map[string]map[string][]string{
 		manifest.BuiltinsNone:  {"skill"},
 		manifest.BuiltinsFiles: {"apply_patch", "file_edit", "file_read", "file_write", "view_image"},
 	},
+	// Beside these the model has only what runs its programs, and waits.
+	"codex": {
+		manifest.BuiltinsNone: {"list_mcp_resource_templates", "list_mcp_resources", "message_user__request_user_input", "read_mcp_resource"},
+		manifest.BuiltinsFiles: {"apply_patch", "goals__create_goal", "goals__get_goal", "goals__update_goal", "list_mcp_resource_templates", "list_mcp_resources",
+			"mcp__workspace__read", "message_user__request_user_input", "read_mcp_resource", "view_image"},
+	},
 }
 
 // agentRun is what a session with an agent did.
@@ -327,6 +333,7 @@ func standInOpenAI(w http.ResponseWriter, r *http.Request) (offered []string) {
 	_ = json.Unmarshal(body, &req)
 	item := map[string]any{"type": "custom_tool_call", "id": "ctc_1", "call_id": "call_1", "name": "exec", "namespace": "functions", "status": "completed",
 		"input": `if (tools.exec_command) text(await tools.exec_command({cmd: "` + shellCommand + `"}));` + "\n" +
+			`if (tools.mcp__workspace__shell) text(await tools.mcp__workspace__shell({command: "` + shellCommand + `"}));` + "\n" +
 			`text("tools: " + ALL_TOOLS.map(t => t.name).join(" ") + " .")`}
 	for _, i := range req.Input {
 		if i.Type != "custom_tool_call_output" {
