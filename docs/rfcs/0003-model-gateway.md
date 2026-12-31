@@ -38,6 +38,31 @@ harness ──(x-api-key: pw-sess-…)──► gateway ──(x-api-key: sk-own
   `{"type":"error","error":{"type":"permission_error","message":"agent-workspace gateway: token budget exhausted (…)"}}`.
   We use 403 rather than 429 because 429 tells clients to retry.
 
+### What the provider would do by itself
+
+A model request can ask the provider to act: to search the web, to fetch a page or a picture,
+to run code on its machines, to call an MCP server at any address. That traffic does not pass
+the session's edge ([RFC 0006](0006-sandbox-network-policy.md)), so an agent with no network could
+still send data out in it. Most of it is also charged by the call, which the usage count does
+not show. Added on 2026-12-31, after a trial request with an MCP server of its own went
+through.
+
+The gateway refuses such a request with 403 and records `gateway.rejected`. It lets through
+only what it knows the sandbox does itself, so a new kind of tool is refused until it is added:
+
+| Part of a Messages request | Let through |
+|---|---|
+| `tools[].type` | none, `custom`, and the types the agent runs: `bash_*`, `text_editor_*`, `computer_*`, `memory_*`; and `tool_search_tool_*`, which looks only through the request's own tools |
+| `source.type` of a picture or document | `base64`, `text`, `content`. Not `url`, nor `file`, which is one the owner has stored |
+| `mcp_servers`, `container` | not at all |
+| `speed` | `standard` only: the others have a price of their own |
+
+A request that two JSON readers could understand differently, such as one with a name given
+twice, is refused too. The same holds for `count_tokens`.
+
+One thing people will notice: Claude Code's `WebSearch` is a search by the provider, so it does
+not work in a session. A tool service of the application can offer a search instead.
+
 ### Metering
 
 The meter passes bytes through unchanged (streaming is preserved with `FlushInterval: -1`) and:

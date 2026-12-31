@@ -316,8 +316,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			r.ContentLength = int64(len(body))
 			r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 		}
-		// A body that is not a JSON object goes on as it is, and the
-		// provider answers it.
+		// A body that is not a JSON object is refused below.
 		if sorted, changed, err := stableTools(body); err == nil && changed {
 			setBody(sorted)
 			event["tools_sorted"] = true
@@ -335,6 +334,25 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
+		if reason := providerSide(body); reason != "" {
+			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+			return
+		}
+	} else if r.Method == http.MethodPost { // count_tokens
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: read body: "+err.Error())
+			return
+		}
+		if reason := providerSide(body); reason != "" {
+			g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
+			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
 }
