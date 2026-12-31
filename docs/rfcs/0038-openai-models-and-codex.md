@@ -1,6 +1,6 @@
 # RFC 0038: OpenAI's models and Codex
 
-- **Status:** Accepted 2026-12-31. Step 1 is built
+- **Status:** Accepted 2026-12-31. Steps 1 and 2 are built
 - **Created:** 2026-12-31
 - **Component:** `internal/gateway`, `internal/upstream`, `internal/session`, `internal/manifest`, `images/codex`
 - **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0010](0010-upstream-credentials.md) (upstream profiles), [RFC 0024](0024-sandbox-images.md) (images), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md) (prices)
@@ -62,7 +62,7 @@ RFC 0003 has the reason. The gateway lets through only the fields, tools and con
 - `previous_response_id`, `conversation` and `prompt`, which read what is stored in the owner's account;
 - `background: true`, which goes on when the call is over.
 
-`store` is set to `false`, so a session leaves nothing in the owner's account. The headers `OpenAI-Organization` and `OpenAI-Project` are taken out, since they choose who is billed.
+`store` is set to `false`, so a session leaves nothing in the owner's account. Of the request's headers only a few go on, since some choose who is billed. Codex also describes itself and its machine in `client_metadata`, which the answer does not need, so that is taken out.
 
 ### 4. Codex
 
@@ -74,6 +74,11 @@ RFC 0003 has the reason. The gateway lets through only the fields, tools and con
 | `web_search = "disabled"`, no apps, plugins or analytics | They go to OpenAI by themselves, and would be refused |
 | No approval questions, and Codex's own sandbox off | Nobody is there to answer, and the session is already in a sandbox |
 | Each tool service as an MCP server | As for the other agents |
+| The workspace is trusted | Else Codex asks a person about the folder, and does not read `AGENTS.md` |
+
+A trusted project can bring settings of its own, in `.codex/config.toml`. It cannot change where the calls go. The model and the web search setting are given on Codex's command line, which comes before the project's settings. Without that, a project that turns web search on would have every call refused.
+
+At a terminal, `aw-codex` opens Codex's own screen, so a session with it can be shared.
 
 **Commands checked by a service** (`agent.commands.check`): Codex has hooks for this, but its guide says that a hook that fails or times out can let the tool run. So Codex's shell is turned off instead, and `aw-tool` offers a checked one, as for goose. A failure then takes the shell away, never the check.
 
@@ -110,3 +115,5 @@ Each is checked with a stand-in for OpenAI. One session with a real key, for a f
 On 2026-12-31 Codex 0.180.0 ran in a container against a small stand-in for OpenAI, with a provider of its own in its settings. It sent everything to `POST /v1/responses` over plain HTTP, ran a command, and finished. It offered no web search with the setting above. It warned that it did not know the model `gpt-5.4`; which models it knows, and what it does without that, is to be looked at in step 2.
 
 Step 1 was checked with tests against a stand-in, one for each thing above. The fields and types come from OpenAI's published types for Python, read on 2026-12-31. No agent can use such an upstream yet: a session that names one is refused, and says why. `agent.effort` is not sent to OpenAI's models yet. That comes with step 2.
+
+Step 2 ran real sessions with Codex 0.180.0 in Docker against a stand-in, through the gateway: it made a file, was offered the one tool of a service that the session names, and tried to reach nothing else. For the models it knows from GPT-5.6 on, Codex gives its tools in the conversation (`additional_tools`), and has the model write small programs that call them. The programs run in the sandbox. A model it does not know, such as `gpt-5.4`, works too, with a warning. The effort levels a model takes are from the list in Codex.

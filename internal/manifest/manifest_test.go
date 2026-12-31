@@ -207,7 +207,8 @@ func TestDefaultImageFollowsTheHarness(t *testing.T) {
 		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",
 		"kodelet":     "agent-workspace/kodelet:latest",
 		"goose":       "agent-workspace/goose:latest",
-		"claude-code": "agent-workspace/claude-code:latest", "codex": "",
+		"codex":       "agent-workspace/codex:latest",
+		"claude-code": "agent-workspace/claude-code:latest", "gemini-cli": "",
 	} {
 		m, err := Parse([]byte("version: 1\nname: m\nduration: 1m\nagent: {harnesses: [" + harness + "], model: m}\n"))
 		if err != nil {

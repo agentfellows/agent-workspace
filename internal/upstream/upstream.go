@@ -37,6 +37,17 @@ const AnthropicURL = "https://api.anthropic.com"
 // OpenAIURL is where an openai profile goes unless it says.
 const OpenAIURL = "https://api.openai.com"
 
+// KindOf is the kind of the provider at an address given without one.
+func KindOf(base string) string {
+	switch strings.TrimSuffix(base, "/") {
+	case AnthropicURL:
+		return KindAnthropic
+	case OpenAIURL:
+		return KindOpenAI
+	}
+	return KindCompatible
+}
+
 // SetKey puts the owner's key where a provider of that kind looks for it. No
 // key sets nothing.
 func SetKey(h http.Header, kind, key string) {

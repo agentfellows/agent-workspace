@@ -36,7 +36,7 @@ look() {
   local package
   file=$1/Dockerfile
   case $1 in
-  claude-code | opencode | pi)
+  claude-code | opencode | pi | codex)
     package=$(sed -n 's/^RUN npm install -g \(.*\)@[^@]*$/\1/p' "$file")
     ours=$(sed -n 's/^RUN npm install -g .*@\([^@]*\)$/\1/p' "$file")
     newest=$(npm_newest "$package")
@@ -65,7 +65,7 @@ put() {
 }
 
 if [ $# = 0 ]; then
-  for name in claude-code opencode pi kodelet goose; do
+  for name in claude-code opencode pi kodelet goose codex; do
     look $name
     echo "$name $ours $newest"
   done

@@ -21,6 +21,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
 // TestAgents runs a session with each real agent, in Docker, against a
@@ -32,7 +33,7 @@ import (
 func TestAgents(t *testing.T) {
 	names := strings.Fields(os.Getenv("AW_TEST_AGENTS"))
 	if len(names) == 0 {
-		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi kodelet goose" to run a session with each`)
+		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi kodelet goose codex" to run a session with each`)
 	}
 	for _, name := range names {
 		name, image, _ := strings.Cut(name, "=")
@@ -130,6 +131,16 @@ func runAgent(t *testing.T, name, image, more string, named ...string) agentRun 
 		defer mu.Unlock()
 		got.offered = append(got.offered, offered...)
 	})
+	mux.HandleFunc("/v1/responses", func(w http.ResponseWriter, r *http.Request) {
+		offered := standInOpenAI(w, r)
+		mu.Lock()
+		defer mu.Unlock()
+		got.offered = append(got.offered, offered...)
+	})
+	model, kind := "claude-haiku-4-5", upstream.KindCompatible
+	if name == "codex" {
+		model, kind = "gpt-5.6-sol", upstream.KindOpenAI
+	}
 	desk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return deskServer()
 	}, &mcp.StreamableHTTPOptions{Stateless: true})
@@ -156,10 +167,10 @@ func runAgent(t *testing.T, name, image, more string, named ...string) agentRun 
 	})
 	up := httptest.NewServer(mux)
 	defer up.Close()
-	upstream, _ := url.Parse(up.URL)
+	provider, _ := url.Parse(up.URL)
 
 	doc := "version: 1\nname: agent\nduration: 2m\nbudget: {cost_usd: 1}\n" +
-		"agent:\n  harnesses: [" + name + "]\n  model: claude-haiku-4-5\n  permissions: {mode: full}\n" + more
+		"agent:\n  harnesses: [" + name + "]\n  model: " + model + "\n  permissions: {mode: full}\n" + more
 	if len(named) > 0 {
 		doc += "tools: {services: [{name: desk, url: '" + up.URL + "/desk', tools: [" + strings.Join(named, ", ") + "]}]}\n"
 	} else if strings.Contains(more, "desk") {
@@ -178,7 +189,8 @@ func runAgent(t *testing.T, name, image, more string, named ...string) agentRun 
 		Home:         home,
 		Sandbox:      &sandbox.Docker{},
 		GatewayAddr:  "127.0.0.1:0",
-		Upstream:     upstream,
+		Upstream:     provider,
+		UpstreamKind: kind,
 		UpstreamKey:  "sk-owner",
 		Prompt:       "Make the file made.txt.",
 		OutputFormat: FormatStreamJSON,
@@ -294,6 +306,48 @@ func standInModel(w http.ResponseWriter, r *http.Request) (offered []string) {
 		{"type": "content_block_stop", "index": 0},
 		{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}, "usage": map[string]any{"output_tokens": 5}},
 		{"type": "message_stop"},
+	} {
+		b, _ := json.Marshal(e)
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)
+	}
+	return offered
+}
+
+// standInOpenAI is standInModel in OpenAI's format. Codex has its model write
+// small programs that call its tools, and tells the program which there are.
+func standInOpenAI(w http.ResponseWriter, r *http.Request) (offered []string) {
+	body, _ := io.ReadAll(r.Body)
+	var req struct {
+		Model string `json:"model"`
+		Input []struct {
+			Type   string          `json:"type"`
+			Output json.RawMessage `json:"output"`
+		} `json:"input"`
+	}
+	_ = json.Unmarshal(body, &req)
+	item := map[string]any{"type": "custom_tool_call", "id": "ctc_1", "call_id": "call_1", "name": "exec", "namespace": "functions", "status": "completed",
+		"input": `if (tools.exec_command) text(await tools.exec_command({cmd: "` + shellCommand + `"}));` + "\n" +
+			`text("tools: " + ALL_TOOLS.map(t => t.name).join(" ") + " .")`}
+	for _, i := range req.Input {
+		if i.Type != "custom_tool_call_output" {
+			continue
+		}
+		item = map[string]any{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
+			"content": []any{map[string]any{"type": "output_text", "text": "all done here", "annotations": []any{}}}}
+		_, names, _ := strings.Cut(string(i.Output), "tools: ")
+		names, _, _ = strings.Cut(names, " .")
+		offered = strings.Fields(names)
+	}
+	answer := map[string]any{"id": "resp_1", "object": "response", "model": req.Model, "status": "in_progress", "output": []any{}}
+	end := map[string]any{"id": "resp_1", "object": "response", "model": req.Model, "status": "completed", "output": []any{item},
+		"usage": map[string]any{"input_tokens": 10, "input_tokens_details": map[string]any{"cached_tokens": 0},
+			"output_tokens": 5, "output_tokens_details": map[string]any{"reasoning_tokens": 0}, "total_tokens": 15}}
+	w.Header().Set("Content-Type", "text/event-stream")
+	for _, e := range []map[string]any{
+		{"type": "response.created", "response": answer},
+		{"type": "response.output_item.added", "output_index": 0, "item": item},
+		{"type": "response.output_item.done", "output_index": 0, "item": item},
+		{"type": "response.completed", "response": end},
 	} {
 		b, _ := json.Marshal(e)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)

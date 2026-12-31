@@ -9,7 +9,7 @@
 set -euo pipefail
 registry=$1 tag=$2; shift 2
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- edge claude-code-base opencode pi kodelet goose
+[ $# -gt 0 ] || set -- edge claude-code-base opencode pi kodelet goose codex
 source=https://github.com/agentfellows/agent-workspace
 push() {
   local name=$1 from=agent-workspace/$1:latest

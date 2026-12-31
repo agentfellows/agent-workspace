@@ -48,7 +48,7 @@ func TestHarnessEnv(t *testing.T) {
 	if env["AW_MODEL"] != "qwen2.5:7b" || env["AW_SMALL_MODEL"] != "qwen2.5:7b" || env["PI_OFFLINE"] != "1" {
 		t.Errorf("pi env: %v", env)
 	}
-	if env := harnessEnv("codex", manifest.Agent{Model: "x"}); env != nil {
+	if env := harnessEnv("gemini-cli", manifest.Agent{Model: "x"}); env != nil {
 		t.Errorf("unknown harness got %v", env)
 	}
 	// The session's own token always wins over anything the harness settings hold.

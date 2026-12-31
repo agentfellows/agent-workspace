@@ -310,9 +310,11 @@ var mcpTool = regexp.MustCompile(`^[!-~]{1,200}$`)
 // KnownHarnesses maps harness names to the command that launches them.
 var KnownHarnesses = map[string]string{
 	"claude-code": "claude",
-	"codex":       "codex",
-	"opencode":    "opencode",
-	"gemini-cli":  "gemini",
+	// codex is started through aw-codex, in its image, which writes Codex's
+	// settings for the session into an empty folder (RFC 0038).
+	"codex":      "aw-codex",
+	"opencode":   "opencode",
+	"gemini-cli": "gemini",
 	// pi is started through aw-pi, in its image, which writes pi's model
 	// configuration for the session first (RFC 0012).
 	"pi": "aw-pi",
@@ -336,6 +338,7 @@ var DefaultImages = map[string]string{
 	"pi":          "agent-workspace/pi:latest",
 	"kodelet":     "agent-workspace/kodelet:latest",
 	"goose":       "agent-workspace/goose:latest",
+	"codex":       "agent-workspace/codex:latest",
 }
 
 // Load reads, parses, defaults and validates a manifest file.

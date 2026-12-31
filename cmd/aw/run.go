@@ -16,6 +16,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/manifest"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/session"
+	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
 func runCmd(ctx context.Context, args []string) error {
@@ -24,7 +25,7 @@ func runCmd(ctx context.Context, args []string) error {
 	sb := fs.String("sandbox", "docker", "sandbox provider: docker | apple (Apple containers, macOS 26) | none (no isolation, for local experiments)")
 	harness := fs.String("harness", "", "harness to launch (default: first in manifest)")
 	addr := fs.String("gateway-addr", "127.0.0.1:0", "gateway listen address on the host")
-	upstream := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
+	upstreamFlag := fs.String("upstream", gateway.DefaultUpstream, "model provider base URL")
 	keep := fs.Bool("keep", false, "keep the sandbox after the session ends")
 	prompt := fs.String("prompt", "", "run headless with this prompt instead of attaching a terminal")
 	promptFile := fs.String("prompt-file", "", "run headless with the prompt in this file")
@@ -63,7 +64,7 @@ func runCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	up, err := url.Parse(*upstream)
+	up, err := url.Parse(*upstreamFlag)
 	if err != nil {
 		return fmt.Errorf("upstream: %w", err)
 	}
@@ -96,6 +97,7 @@ func runCmd(ctx context.Context, args []string) error {
 		GatewayAddr:  *addr,
 		Upstream:     up,
 		UpstreamKey:  key,
+		UpstreamKind: upstream.KindOf(*upstreamFlag),
 		Keep:         *keep,
 		Prompt:       text,
 		OutputFormat: *format,

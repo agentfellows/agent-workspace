@@ -48,11 +48,7 @@ func loadUpstreams(path, flagURL string) (*upstream.Set, error) {
 		if err != nil || u.Host == "" {
 			return nil, fmt.Errorf("upstream: %q is not an address", flagURL)
 		}
-		kind := upstream.KindCompatible
-		if strings.TrimSuffix(flagURL, "/") == upstream.AnthropicURL {
-			kind = upstream.KindAnthropic
-		}
-		ups.Add(upstream.Profile{Name: "default", Kind: kind, URL: u, KeyEnv: "AW_UPSTREAM_API_KEY", Key: key})
+		ups.Add(upstream.Profile{Name: "default", Kind: upstream.KindOf(flagURL), URL: u, KeyEnv: "AW_UPSTREAM_API_KEY", Key: key})
 	}
 	if ups.Len() == 0 {
 		return ups, fmt.Errorf("%w: set AW_UPSTREAM_API_KEY (or ANTHROPIC_API_KEY) to the owner's API key, or write upstream profiles in %s", errNoUpstream, path)

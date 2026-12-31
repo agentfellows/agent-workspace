@@ -29,6 +29,10 @@ var effortModels = []struct {
 	{"claude-opus-4-6", []string{"low", "medium", "high", "max"}},
 	{"claude-sonnet-4-6", []string{"low", "medium", "high", "max"}},
 	{"claude-opus-4-5", []string{"low", "medium", "high"}},
+	// From the list of models in Codex 0.180.0 (RFC 0038).
+	{"gpt-6", EffortLevels},
+	{"gpt-5.6", EffortLevels},
+	{"gpt-5.5", []string{"low", "medium", "high", "xhigh"}},
 }
 
 // EffortFor is the effort to send a model when the session asks for want:
@@ -54,19 +58,27 @@ func EffortFor(model, want string) string {
 	return ""
 }
 
-// withEffort sets output_config.effort in a Messages request body, keeping
+// withEffort sets output_config.effort in a Messages request body, or
+// reasoning.effort in one for OpenAI, keeping
 // every other field as the harness sent it. A harness that set its own
 // effort is overruled: the session's setting is the one the owner chose.
-func withEffort(body []byte, effort string) ([]byte, error) {
+func withEffort(body []byte, openAI bool, effort string) ([]byte, error) {
 	var req map[string]json.RawMessage
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, err
 	}
+	field := "output_config"
+	if openAI {
+		field = "reasoning"
+	}
 	cfg := map[string]json.RawMessage{}
-	if raw, ok := req["output_config"]; ok {
+	if raw, ok := req[field]; ok {
 		if err := json.Unmarshal(raw, &cfg); err != nil {
 			return nil, err
 		}
+	}
+	if cfg == nil { // it was null
+		cfg = map[string]json.RawMessage{}
 	}
 	level, _ := json.Marshal(effort)
 	cfg["effort"] = level
@@ -74,6 +86,6 @@ func withEffort(body []byte, effort string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req["output_config"] = out
+	req[field] = out
 	return json.Marshal(req)
 }

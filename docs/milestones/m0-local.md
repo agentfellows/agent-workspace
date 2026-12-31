@@ -156,7 +156,7 @@ shows both: the requested model on `model.request` and the served model on `budg
 - Network egress was not restricted in M0. It is now, for the Docker sandbox: see
   [RFC 0006](../rfcs/0006-sandbox-network-policy.md). The dry-run results above predate that.
 - Model and MCP allow-lists are recorded, not enforced.
-- Only the Anthropic Messages API is metered. Codex/OpenCode against other providers won't work yet.
+- Only the Anthropic Messages API is metered. OpenAI's API came with [RFC 0038](../rfcs/0038-openai-models-and-codex.md).
 - Owner and participant share one machine and one terminal.
 - The owner's upstream credential must be an Anthropic **API key**. A Claude subscription
   login (OAuth) can't be used through the gateway yet (RFC 0003 open question).

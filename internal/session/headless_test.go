@@ -262,8 +262,11 @@ func TestHarnessCommand(t *testing.T) {
 			want: []string{"claude", "--settings", claudeFullSettings, "--dangerously-skip-permissions"}, applied: true},
 		{name: "allow and deny", harness: "claude-code", perms: narrow,
 			want: []string{"claude", "--settings", claudeSettings, "--allowedTools", "Read,Bash(git *)", "--disallowedTools", "Bash(curl *)"}, applied: true},
-		{name: "other harness, interactive", harness: "codex", perms: narrow, want: []string{"codex"}, applied: false},
-		{name: "other harness, headless", harness: "codex", headless: true, format: FormatText, perms: none, wantErr: "not supported"},
+		{name: "other harness, interactive", harness: "gemini-cli", perms: narrow, want: []string{"gemini"}, applied: false},
+		{name: "other harness, headless", harness: "gemini-cli", headless: true, format: FormatText, perms: none, wantErr: "not supported"},
+		{name: "codex headless", harness: "codex", headless: true, format: FormatJSON, perms: full, model: "m", want: []string{"aw-codex", "--format", "json"}, applied: true},
+		{name: "codex at a terminal", harness: "codex", perms: none, model: "m", want: []string{"aw-codex"}, applied: true},
+		{name: "codex needs a model", harness: "codex", headless: true, format: FormatText, perms: none, wantErr: "needs agent.model"},
 		{name: "unknown harness", harness: "nope", perms: none, wantErr: "unknown harness"},
 
 		{name: "opencode headless", harness: "opencode", headless: true, format: FormatStreamJSON, perms: full, model: "qwen2.5:7b",

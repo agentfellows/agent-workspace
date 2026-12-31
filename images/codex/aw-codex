@@ -1,0 +1,38 @@
+#!/bin/sh
+# Starts Codex for Agent Workspace (RFC 0038). It makes Codex's home a new,
+# empty folder, so no settings, sessions or logins from before are read, and
+# writes its settings there with aw-tool codex-config. They hold no secret:
+# Codex reads the session token from AW_SESSION_TOKEN.
+#
+#   aw-codex                               a person at a terminal
+#   aw-codex --format text|json|stream-json   one prompt, on stdin
+set -eu
+
+format=
+if [ "${1:-}" = "--format" ]; then
+  format="${2:-text}"
+  shift 2
+fi
+
+CODEX_HOME=$(mktemp -d "${HOME}/.codex-aw.XXXXXX")
+export CODEX_HOME
+aw-tool codex-config >"$CODEX_HOME/config.toml"
+
+# The session's skills (RFC 0023), read-only at /skills, are where Codex looks
+# for its user's skills. Only in a container, whose home is the sandbox's own.
+if [ "${AW_SKILLS:-}" = /skills ]; then
+  mkdir -p "$HOME/.agents"
+  ln -sfn /skills "$HOME/.agents/skills"
+fi
+
+# The project's own .codex/config.toml comes before the settings above, but not
+# before these. What it changes else is up to it: the gateway decides.
+set -- -c "model=$AW_MODEL" -c web_search=disabled
+one="exec --skip-git-repo-check --ephemeral --strict-config"
+
+case "$format" in
+  "") exec codex "$@" ;;
+  text) exec codex $one "$@" - ;;
+  json | stream-json) exec codex $one "$@" --json - ;;
+  *) echo "aw-codex: unknown format $format" >&2; exit 2 ;;
+esac

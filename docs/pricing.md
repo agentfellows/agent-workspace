@@ -248,8 +248,8 @@ at all. Both can be set. Whichever runs out first stops the session.
   side, and marks it `usage_estimated` ([RFC 0003](rfcs/0003-model-gateway.md)).
 - **A subscription has no per-token price.** Only API keys are supported as the upstream
   credential today.
-- **Only the Anthropic Messages API is metered.** Harnesses that speak another API cannot be
-  priced yet.
+- **Only two formats are metered:** Anthropic's Messages API and OpenAI's Responses API. Harnesses
+  that speak another cannot be priced yet.
 
 ## 8. See it yourself
 
@@ -259,3 +259,30 @@ aw prices <model-id>                        # the price one model id would get
 aw events <ID> | grep budget.consumed       # what each reply cost, and the running total
 aw events <ID> | grep price_unknown         # any reply priced at the fallback rates
 ```
+
+## OpenAI's models
+
+An upstream of kind `openai` sends a session's calls to OpenAI, with your OpenAI API key. Codex is
+the agent for it, and speaks nothing else:
+
+```toml
+# ~/.agent-workspace/upstreams.toml
+[upstream.openai]
+kind = "openai"
+key_env = "OPENAI_API_KEY"
+```
+
+```yaml
+# in the session file
+agent:
+  harnesses: [codex]
+  model: gpt-5.6-sol
+```
+
+With `aw run`, which does not read `upstreams.toml`, set `AW_UPSTREAM_API_KEY` to the OpenAI key and
+add `--upstream https://api.openai.com`.
+
+- **OpenAI does nothing by itself.** Web search, file search, OpenAI's own containers and MCP
+  servers that OpenAI calls are refused, since they would pass your network rules and budget by.
+- **Nothing is kept in your OpenAI account,** and every call has the ordinary speed and price.
+- **Only an API key works,** not a ChatGPT subscription.

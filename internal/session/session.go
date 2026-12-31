@@ -457,8 +457,12 @@ func check(o Options) (p plan, err error) {
 	if !validFormat(format) {
 		return p, fmt.Errorf("output format %q: want %s, %s or %s", format, FormatText, FormatJSON, FormatStreamJSON)
 	}
-	if h, _ := harnessNamed(p.harness); o.UpstreamKind == upstream.KindOpenAI && !h.openAI {
+	h, _ := harnessNamed(p.harness)
+	if o.UpstreamKind == upstream.KindOpenAI && !h.openAI {
 		return p, fmt.Errorf("harness %q cannot use OpenAI's models here: use an upstream that speaks Anthropic's Messages API", p.harness)
+	}
+	if o.UpstreamKind != upstream.KindOpenAI && h.onlyOpenAI {
+		return p, fmt.Errorf("harness %q speaks only OpenAI's format: use an upstream of kind %q", p.harness, upstream.KindOpenAI)
 	}
 	p.argv, p.permsApplied, err = harnessCommand(p.harness, p.headless, format, m.Agent, m.Tools.Services...)
 	return p, err

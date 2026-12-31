@@ -109,6 +109,7 @@ func TestPublishedImages(t *testing.T) {
 	for name, program := range map[string]string{
 		"claude-code": "claude --version", "opencode": "opencode --version", "pi": "pi --version && command -v aw-pi",
 		"kodelet": "kodelet version && command -v aw-kodelet", "goose": "goose --version && command -v aw-goose",
+		"codex": "codex --version && command -v aw-codex",
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

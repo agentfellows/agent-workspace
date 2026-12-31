@@ -222,13 +222,11 @@ func New(cfg Config) *Gateway {
 			// A model server on this machine may need no key (RFC 0010):
 			// none is sent, and the harness's own is never passed on.
 			r.Out.Header.Del("x-api-key")
-			upstream.SetKey(r.Out.Header, cfg.Kind, cfg.UpstreamKey)
 			if cfg.Kind == upstream.KindOpenAI {
-				// They choose who is billed, and that is not the agent's to say.
-				r.Out.Header.Del("OpenAI-Organization")
-				r.Out.Header.Del("OpenAI-Project")
+				keepOpenAIHeaders(r.Out.Header)
 				r.Out.URL.RawQuery = cfg.Upstream.RawQuery
 			}
+			upstream.SetKey(r.Out.Header, cfg.Kind, cfg.UpstreamKey)
 			// Let the transport negotiate and transparently decode gzip so the
 			// meter sees plain bytes.
 			r.Out.Header.Del("Accept-Encoding")
@@ -448,8 +446,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			change(sorted)
 			event["tools_sorted"] = true
 		}
-		if effort := EffortFor(info.model, g.cfg.Effort); effort != "" && !g.openAI() {
-			if changed, err := withEffort(body, effort); err == nil {
+		if effort := EffortFor(info.model, g.cfg.Effort); effort != "" {
+			if changed, err := withEffort(body, g.openAI(), effort); err == nil {
 				change(changed)
 				event["effort"] = effort
 			}

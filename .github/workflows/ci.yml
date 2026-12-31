@@ -58,7 +58,7 @@ jobs:
       - run: images/check.sh
       - name: A session with each agent, against a stand-in model
         env:
-          AW_TEST_AGENTS: claude-code opencode pi kodelet goose
+          AW_TEST_AGENTS: claude-code opencode pi kodelet goose codex
         run: go test ./internal/session -run 'TestAgents$' -v
       - name: goose's tools at each level
         env:

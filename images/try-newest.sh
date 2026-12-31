@@ -9,7 +9,7 @@
 # Needs Docker, Go, curl and jq.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- claude-code opencode pi kodelet goose
+[ $# -gt 0 ] || set -- claude-code opencode pi kodelet goose codex
 make aw-tool aw-shim edge-image >&2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

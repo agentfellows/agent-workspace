@@ -36,6 +36,7 @@ func ask(g *Gateway, method, path, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Authorization", "Bearer s")
 	r.Header.Set("OpenAI-Project", "another")
+	r.Header.Set("X-Codex-Turn-Metadata", "of the machine")
 	w := httptest.NewRecorder()
 	g.ServeHTTP(w, r)
 	return w
@@ -59,7 +60,7 @@ func TestOpenAIIsCounted(t *testing.T) {
 		"one piece":           {"application/json", whole},
 	} {
 		g, led, got, body := openAI(t, Config{}, c.kind, c.answer)
-		w := ask(g, "POST", "/v1/responses?project=another", `{"model":"gpt-5.6-sol","stream":true,"service_tier":"priority","store":true,"input":"a <b>"}`)
+		w := ask(g, "POST", "/v1/responses?project=another", `{"model":"gpt-5.6-sol","stream":true,"service_tier":"priority","store":true,"client_metadata":{"machine":"x"},"input":"a <b>"}`)
 		if w.Code != 200 || w.Body.String() != c.answer {
 			t.Fatalf("%s: %d %s", what, w.Code, w.Body)
 		}
@@ -68,7 +69,7 @@ func TestOpenAIIsCounted(t *testing.T) {
 		if u.Usage != want || u.UsageEstimated || u.PriceUnknown || u.Tokens != 450 {
 			t.Errorf("%s: %+v", what, u)
 		}
-		if h := got.Header; h.Get("Authorization") != "Bearer owner" || h.Get("x-api-key") != "" || h.Get("OpenAI-Project") != "" || got.URL.RawQuery != "" {
+		if h := got.Header; h.Get("Authorization") != "Bearer owner" || h.Get("x-api-key") != "" || h.Get("OpenAI-Project") != "" || h.Get("X-Codex-Turn-Metadata") != "" || got.URL.RawQuery != "" {
 			t.Errorf("%s: OpenAI was sent %v %v", what, got.URL, h)
 		}
 		if *body != `{"input":"a <b>","model":"gpt-5.6-sol","service_tier":"default","store":false,"stream":true}` {
@@ -229,6 +230,19 @@ func TestALongPromptCostsMore(t *testing.T) {
 	} {
 		if got, _ := p.Cost(c.model, c.u); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s: %v, want %v", c.model, got, c.want)
+		}
+	}
+}
+
+func TestOpenAIEffort(t *testing.T) {
+	g, _, _, body := openAI(t, Config{Effort: "max"}, "application/json", `{}`)
+	for _, c := range []struct{ request, want string }{
+		{`{"model":"gpt-5.6-sol","reasoning":{"effort":"low","summary":"auto"}}`, `"reasoning":{"effort":"max","summary":"auto"}`},
+		{`{"model":"gpt-5.5","reasoning":null}`, `"reasoning":{"effort":"xhigh"}`},
+		{`{"model":"gpt-4.1"}`, `{"model":"gpt-4.1","service_tier"`},
+	} {
+		if ask(g, "POST", "/v1/responses", c.request); !strings.Contains(*body, c.want) {
+			t.Errorf("%s: OpenAI was sent %s", c.request, *body)
 		}
 	}
 }
