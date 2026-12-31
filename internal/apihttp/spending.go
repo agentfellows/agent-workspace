@@ -50,12 +50,23 @@ func (c *Cap) SetAside(w http.ResponseWriter, r *http.Request, session string, b
 	// One at a time: two that fit one by one may not fit together.
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	fits := func(spent, reserved float64) bool {
+		return spent+reserved+budget <= app.CapUSD+1e-9 // sums of floating point numbers
+	}
 	spent, reserved, err := c.count(r.Context(), app.Name)
+	// A call made during a count is in it twice, and could refuse what fits.
+	// So it is counted again, until nothing moved, a few times at most.
+	for try := 0; err == nil && !fits(spent, reserved) && try < 5; try++ {
+		wasSpent, wasReserved := spent, reserved
+		if spent, reserved, err = c.count(r.Context(), app.Name); spent == wasSpent && reserved == wasReserved {
+			break
+		}
+	}
 	if err != nil {
 		WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
 		return nil, false
 	}
-	if spent+reserved+budget > app.CapUSD+1e-9 { // sums of floating point numbers
+	if !fits(spent, reserved) {
 		WriteError(w, http.StatusPaymentRequired, aw.CodeSpendCap, fmt.Sprintf(
 			"this application may spend %s a month: %s is spent, its running and waiting sessions may still spend %s, and this budget is %s",
 			dollars(app.CapUSD), dollars(spent), dollars(reserved), dollars(budget)))
