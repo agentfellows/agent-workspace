@@ -110,6 +110,8 @@ The server has the key and the profile, and a worker has only the profile's name
 
 The table's OpenAI prices are from 2026-09-05. `gpt-5.6-sol` has gone up since, cache writes now cost money, and the GPT-6 models are missing. An unknown model is charged the highest price of all, so a budget holds but is used up too soon. The table is shared with agent-top (ADR 0011), so it is changed there first.
 
+Done on 2026-12-31: agent-top 0.35.1 has the new prices, and so has this table.
+
 ## Steps
 
 1. The gateway: the upstream kind, counting, prices, and what is refused.
