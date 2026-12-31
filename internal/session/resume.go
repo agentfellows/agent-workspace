@@ -252,7 +252,7 @@ func PickUp(ctx context.Context, o Options, l *Left) (_ *PickedUp, err error) {
 	if err := s.share.Restore(l.relay()); err != nil {
 		return nil, err
 	}
-	s.env = sessionEnv(s.token, s.inst.GatewayURL(), p.harness, s.m.Agent, s.m.Tools.Services)
+	s.env = sessionEnv(s.token, s.inst.GatewayURL(), p.harness, o.UpstreamKind, s.m.Agent, s.m.Tools.Services)
 
 	// Nothing fails from here on.
 	s.emit(ledger.SessionResumed, Resumed{LastEvent: l.evs[len(l.evs)-1].Time, Guessed: s.counted.Guessed, Totals: s.counted.Used})

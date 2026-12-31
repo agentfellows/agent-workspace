@@ -36,6 +36,11 @@ func TestAgents(t *testing.T) {
 		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi kodelet goose codex" to run a session with each`)
 	}
 	for _, name := range names {
+		if rest, ok := strings.CutPrefix(name, "opencode"); ok {
+			names = append(names, "opencode"+withOpenAI+rest)
+		}
+	}
+	for _, name := range names {
 		name, image, _ := strings.Cut(name, "=")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -70,7 +75,7 @@ func TestAgents(t *testing.T) {
 				}
 			})
 		}
-		if !slices.Contains(manifest.CommandHarnesses, name) {
+		if !slices.Contains(manifest.CommandHarnesses, strings.TrimSuffix(name, withOpenAI)) {
 			continue
 		}
 		// The owner's service refuses the command (RFC 0027, RFC 0028).
@@ -83,6 +88,9 @@ func TestAgents(t *testing.T) {
 		})
 	}
 }
+
+// withOpenAI after an agent's name has it use OpenAI's models.
+const withOpenAI = "+openai"
 
 // shellCommand is what the stand-in model has each agent run.
 const shellCommand = "echo made > made.txt"
@@ -100,6 +108,11 @@ var levelTools = map[string]map[string][]string{
 	"opencode": {
 		manifest.BuiltinsNone:  {"skill", "todowrite"},
 		manifest.BuiltinsFiles: {"edit", "glob", "grep", "read", "skill", "task", "todowrite", "write"},
+	},
+	// OpenCode gives GPT models apply_patch in place of edit and write.
+	"opencode" + withOpenAI: {
+		manifest.BuiltinsNone:  {"skill", "todowrite"},
+		manifest.BuiltinsFiles: {"apply_patch", "glob", "grep", "read", "skill", "task", "todowrite"},
 	},
 	"kodelet": {
 		manifest.BuiltinsNone:  {"skill"},
@@ -144,7 +157,8 @@ func runAgent(t *testing.T, name, image, more string, named ...string) agentRun 
 		got.offered = append(got.offered, offered...)
 	})
 	model, kind := "claude-haiku-4-5", upstream.KindCompatible
-	if name == "codex" {
+	name, gpt := strings.CutSuffix(name, withOpenAI)
+	if gpt || name == "codex" {
 		model, kind = "gpt-5.6-sol", upstream.KindOpenAI
 	}
 	desk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
@@ -319,12 +333,16 @@ func standInModel(w http.ResponseWriter, r *http.Request) (offered []string) {
 	return offered
 }
 
-// standInOpenAI is standInModel in OpenAI's format. Codex has its model write
-// small programs that call its tools, and tells the program which there are.
+// standInOpenAI is standInModel in OpenAI's format. OpenCode offers its tools
+// as others do. Codex has its model write small programs that call its tools,
+// and tells the program which there are.
 func standInOpenAI(w http.ResponseWriter, r *http.Request) (offered []string) {
 	body, _ := io.ReadAll(r.Body)
 	var req struct {
 		Model string `json:"model"`
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
 		Input []struct {
 			Type   string          `json:"type"`
 			Output json.RawMessage `json:"output"`
@@ -335,24 +353,48 @@ func standInOpenAI(w http.ResponseWriter, r *http.Request) (offered []string) {
 		"input": `if (tools.exec_command) text(await tools.exec_command({cmd: "` + shellCommand + `"}));` + "\n" +
 			`if (tools.mcp__workspace__shell) text(await tools.mcp__workspace__shell({command: "` + shellCommand + `"}));` + "\n" +
 			`text("tools: " + ALL_TOOLS.map(t => t.name).join(" ") + " .")`}
-	for _, i := range req.Input {
-		if i.Type != "custom_tool_call_output" {
-			continue
+	answered, shell := len(req.Tools) > 0, ""
+	for _, tool := range req.Tools {
+		offered = append(offered, tool.Name)
+		if tool.Name == "bash" || tool.Name == "shell" {
+			shell = tool.Name
 		}
+	}
+	if shell != "" {
+		input, _ := json.Marshal(map[string]any{"command": shellCommand, "description": "Make the file"})
+		item = map[string]any{"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": shell, "arguments": string(input), "status": "completed"}
+		answered = false
+	}
+	for _, i := range req.Input {
+		switch i.Type {
+		case "function_call_output":
+			answered = true
+		case "custom_tool_call_output":
+			answered = true
+			_, names, _ := strings.Cut(string(i.Output), "tools: ")
+			names, _, _ = strings.Cut(names, " .")
+			offered = strings.Fields(names)
+		}
+	}
+	if answered {
 		item = map[string]any{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
 			"content": []any{map[string]any{"type": "output_text", "text": "all done here", "annotations": []any{}}}}
-		_, names, _ := strings.Cut(string(i.Output), "tools: ")
-		names, _, _ = strings.Cut(names, " .")
-		offered = strings.Fields(names)
 	}
 	answer := map[string]any{"id": "resp_1", "object": "response", "model": req.Model, "status": "in_progress", "output": []any{}}
 	end := map[string]any{"id": "resp_1", "object": "response", "model": req.Model, "status": "completed", "output": []any{item},
 		"usage": map[string]any{"input_tokens": 10, "input_tokens_details": map[string]any{"cached_tokens": 0},
 			"output_tokens": 5, "output_tokens_details": map[string]any{"reasoning_tokens": 0}, "total_tokens": 15}}
 	w.Header().Set("Content-Type", "text/event-stream")
+	delta := map[string]any{"type": "response.output_text.delta", "item_id": item["id"], "output_index": 0, "content_index": 0, "delta": "all done here", "logprobs": []any{}}
+	if item["type"] == "function_call" {
+		delta = map[string]any{"type": "response.function_call_arguments.delta", "item_id": item["id"], "output_index": 0, "delta": item["arguments"]}
+	} else if item["type"] == "custom_tool_call" {
+		delta = map[string]any{"type": "response.custom_tool_call_input.delta", "item_id": item["id"], "output_index": 0, "delta": item["input"]}
+	}
 	for _, e := range []map[string]any{
 		{"type": "response.created", "response": answer},
 		{"type": "response.output_item.added", "output_index": 0, "item": item},
+		delta,
 		{"type": "response.output_item.done", "output_index": 0, "item": item},
 		{"type": "response.completed", "response": end},
 	} {

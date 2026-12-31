@@ -472,7 +472,7 @@ func (s *running) setUp(ctx context.Context) error {
 	o, m := s.o, s.m
 	// What the harness is given, and the setup commands with it. The sandbox
 	// itself knows nothing of models (ADR 0010).
-	s.env = sessionEnv(s.token, s.inst.GatewayURL(), s.p.harness, m.Agent, m.Tools.Services)
+	s.env = sessionEnv(s.token, s.inst.GatewayURL(), s.p.harness, o.UpstreamKind, m.Agent, m.Tools.Services)
 	for _, c := range m.Workspace.Setup {
 		logf(o.Log, "setup: %s", c)
 		if err := s.inst.Run(ctx, c, s.env, o.Log); err != nil {
