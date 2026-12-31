@@ -27,6 +27,8 @@ type harness struct {
 	neverAsks bool
 	// openAI is for one that can use OpenAI's Responses API (RFC 0038).
 	openAI bool
+	// onlyOpenAI is for one that can use nothing else.
+	onlyOpenAI bool
 	// args follow its command. permsApplied is false when it has no settings
 	// for the manifest's permissions.
 	args func(a manifest.Agent, headless bool, format string, tools []manifest.ToolService) (args []string, permsApplied bool)
@@ -36,7 +38,7 @@ type harness struct {
 
 // harnesses are the ones that can run with no terminal. The others that a
 // manifest may name are started with their command alone.
-var harnesses = []harness{claudeCode, openCode, pi, kodelet, goose, talkHarness}
+var harnesses = []harness{claudeCode, openCode, pi, kodelet, goose, codex, talkHarness}
 
 // talkHarness has no command: the session itself holds the conversation.
 var talkHarness = harness{name: TalkHarness, needsModel: true}

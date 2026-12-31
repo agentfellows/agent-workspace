@@ -12,6 +12,7 @@
 //	aw-tool run-command <service>    a checked shell: run one command read as JSON
 //	aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
 //	aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
+//	aw-tool codex-config             Codex's settings for this session
 //	aw-tool goose-config             goose's configuration for this session
 //	aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 //
@@ -49,6 +50,7 @@ const usage = `aw-tool: call this session's tool services
   aw-tool run-command <service>    a checked shell: run one command read as JSON
   aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
   aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
+  aw-tool codex-config             Codex's settings for this session
   aw-tool goose-config             goose's configuration for this session
   aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 `
@@ -131,6 +133,10 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 	// Kodelet's allowed_tools for this session (RFC 0029), for aw-kodelet.
 	if len(args) == 1 && args[0] == "kodelet-tools" {
 		return kodeletTools(ctx, base, token, services, os.Getenv("AW_BUILTINS"), os.Getenv("AW_COMMANDS_CHECK"), out)
+	}
+	// Codex's settings (RFC 0038), for aw-codex.
+	if len(args) == 1 && args[0] == "codex-config" {
+		return writeCodexConfig(base, services, out)
 	}
 	// goose's configuration and extension (RFC 0030), for aw-goose.
 	if len(args) == 1 && args[0] == "goose-config" {

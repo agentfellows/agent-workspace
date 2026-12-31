@@ -175,6 +175,6 @@ from it; nothing keeps a second copy of state.
 | Observing | `aw watch` tails the ledger | Relay streams the PTY to observers (M1) |
 | Sandbox | Docker via CLI, with an internal network and an edge per session; on macOS 26, Apple's containers, a lightweight VM each ([RFC 0016](rfcs/0016-apple-container-sandbox.md)) | Firecracker microVM or a hosted sandbox provider |
 | Ledger | One SQLite database behind `ledger.Store` ([ADR 0012](decisions/0012-sqlite-store.md)) | A server database behind the same interface when multi-host |
-| Providers | Anthropic Messages API | OpenAI Responses API for Codex, others (M1) |
+| Providers | Anthropic Messages API, OpenAI Responses API | others |
 | Applications | Several on one service, each with its own keys, sessions, spending cap, usage and webhooks; SDKs for Go, Rust, TypeScript and Python; a [sample](building-an-application.md) ([RFC 0036](rfcs/0036-several-applications.md)) | |
 | Money | A budget for each session, and a monthly cap for each application | |

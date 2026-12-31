@@ -63,6 +63,14 @@ key_env = "ANTHROPIC_KEY"
 	}
 }
 
+func TestKindOf(t *testing.T) {
+	for u, want := range map[string]string{AnthropicURL: KindAnthropic, OpenAIURL + "/": KindOpenAI, "http://localhost:11434": KindCompatible} {
+		if got := KindOf(u); got != want {
+			t.Errorf("%s: %s, want %s", u, got, want)
+		}
+	}
+}
+
 func TestAnOpenAIProfile(t *testing.T) {
 	s, err := Load(write(t, "[upstream.openai]\nkind = \"openai\"\nkey_env = \"K\""), env(map[string]string{"K": "sk"}))
 	if err != nil {

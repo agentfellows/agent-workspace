@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 )
@@ -19,7 +20,7 @@ const responsesPath = "/v1/responses"
 // name, since a new one may cost money or reach the internet: background work,
 // conversations kept in the owner's account, moderation by another model.
 var openAIFields = []string{
-	"image", "include", "input", "instructions", "max_output_tokens", "max_tool_calls", "metadata", "model",
+	"client_metadata", "image", "include", "input", "instructions", "max_output_tokens", "max_tool_calls", "metadata", "model",
 	"parallel_tool_calls", "prompt_cache_key", "prompt_cache_options", "prompt_cache_retention", "reasoning",
 	"safety_identifier", "service_tier", "store", "stream", "stream_options", "temperature", "text", "tool_choice",
 	"tools", "top_logprobs", "top_p", "truncation", "user",
@@ -160,6 +161,8 @@ func dearCache(options map[string]json.RawMessage) string {
 
 // settled sets what the owner decides in a request that openAISide let
 // through: the ordinary speed and price, and nothing kept in their account.
+// Codex describes itself and its machine in client_metadata, which the answer
+// does not need.
 func settled(body []byte) ([]byte, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil {
@@ -167,7 +170,24 @@ func settled(body []byte) ([]byte, error) {
 	}
 	fields["service_tier"] = json.RawMessage(`"default"`)
 	fields["store"] = json.RawMessage("false")
+	delete(fields, "client_metadata")
 	return encode(fields)
+}
+
+// openAIHeaders are the headers of a request that go on to OpenAI. The others
+// are dropped: some choose who is billed, and new ones may do anything.
+var openAIHeaders = []string{
+	"Accept", "Content-Length", "Content-Type", "User-Agent", "Originator", "X-Client-Request-Id",
+	// Codex's, for a request that has its tools in the conversation.
+	"X-Openai-Internal-Codex-Responses-Lite",
+}
+
+func keepOpenAIHeaders(h http.Header) {
+	for name := range h {
+		if !slices.Contains(openAIHeaders, name) {
+			delete(h, name)
+		}
+	}
 }
 
 func unset(raw json.RawMessage) bool {

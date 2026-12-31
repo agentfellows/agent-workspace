@@ -17,6 +17,7 @@ image: edge-image aw-tool aw-shim
 	docker build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
 	docker build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 	docker build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
+	docker build -t agent-workspace/codex:latest -f images/codex/Dockerfile images
 
 # The edge is this same binary, built for the Docker server's platform.
 edge-image:
@@ -59,6 +60,7 @@ image-apple:
 	container build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
 	container build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 	container build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
+	container build -t agent-workspace/codex:latest -f images/codex/Dockerfile images
 
 # The price table is a copy of agent-top's. Refresh it from a checkout beside this one.
 AGENT_TOP ?= ../agent-top

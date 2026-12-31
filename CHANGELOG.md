@@ -2,6 +2,11 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
+## Not released yet
+
+- **OpenAI's models, with Codex.** Name an upstream of kind `openai` with your OpenAI API key, and use `agent.harnesses: [codex]`. The same budget, clock, network rules and record apply ([how](docs/pricing.md#openais-models)). It was checked with a stand-in for OpenAI, and not yet with a real key.
+- **Codex has an image of ours,** so it no longer needs `workspace.image`. An image of your own must now have `aw-codex` and `aw-tool`.
+
 ## 0.2.1, 2026-12-31
 
 **Please update: versions 0.1.0 and 0.2.0 have a security gap.**

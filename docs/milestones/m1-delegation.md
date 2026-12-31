@@ -14,7 +14,7 @@
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
       2026-10-04; see RFC 0006's implementation status for what is left)
 - [x] Model allow-list and MCP allow-list are enforced (models: [RFC 0011](../rfcs/0011-harness-settings.md); the tools of an MCP server: built 2026-12-30, [RFC 0013](../rfcs/0013-tool-services.md#naming-the-tools))
-- [ ] A second provider (OpenAI API, for Codex) is metered under the same budget
+- [x] A second provider (OpenAI API, for Codex) is metered under the same budget. Checked with a stand-in for OpenAI, not with a real key
 - [ ] No `policy.unenforced` events for a Docker session using the reference manifest
 
 ## Work items

@@ -22,7 +22,7 @@ const DefaultRegistry = "ghcr.io/agentfellows/agent-workspace"
 const localPrefix = "agent-workspace/"
 
 // published are the images of a release that are used as they are.
-var published = []string{"edge", "opencode", "pi", "kodelet", "goose"}
+var published = []string{"edge", "opencode", "pi", "kodelet", "goose", "codex"}
 
 // Images finds the images named agent-workspace/<name>, the project's own
 // (RFC 0024). A released aw uses those published with its version, and gets
