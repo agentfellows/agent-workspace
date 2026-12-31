@@ -20,5 +20,11 @@ func codexEnv(a manifest.Agent, _ string, _ []manifest.ToolService) map[string]s
 	if a.Effort != "" {
 		env["AW_EFFORT"] = a.Effort
 	}
+	if a.Commands.Check != "" {
+		env["AW_COMMANDS_CHECK"] = a.Commands.Check
+	}
+	if a.Builtins != "" {
+		env["AW_BUILTINS"] = a.Builtins
+	}
 	return env
 }

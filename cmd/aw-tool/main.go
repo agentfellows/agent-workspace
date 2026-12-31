@@ -13,6 +13,9 @@
 //	aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
 //	aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
 //	aw-tool codex-config             Codex's settings for this session
+//	aw-tool codex-flags              those a project must not change
+//	aw-tool codex-models             Codex's models, without apply_patch
+//	aw-tool codex-extension [s]      Codex's MCP server: read, and a checked shell
 //	aw-tool goose-config             goose's configuration for this session
 //	aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 //
@@ -51,6 +54,9 @@ const usage = `aw-tool: call this session's tool services
   aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
   aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
   aw-tool codex-config             Codex's settings for this session
+  aw-tool codex-flags              those a project must not change
+  aw-tool codex-models             Codex's models, without apply_patch
+  aw-tool codex-extension [s]      Codex's MCP server: read, and a checked shell
   aw-tool goose-config             goose's configuration for this session
   aw-tool goose-extension [s]      goose's extension: read, and a checked shell
 `
@@ -135,14 +141,14 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 		return kodeletTools(ctx, base, token, services, os.Getenv("AW_BUILTINS"), os.Getenv("AW_COMMANDS_CHECK"), out)
 	}
 	// Codex's settings (RFC 0038), for aw-codex.
-	if len(args) == 1 && args[0] == "codex-config" {
-		return writeCodexConfig(base, services, out)
+	if len(args) == 1 && (args[0] == "codex-config" || args[0] == "codex-flags" || args[0] == "codex-models") {
+		return codexCommand(args[0], base, services, stdin, out)
 	}
 	// goose's configuration and extension (RFC 0030), for aw-goose.
 	if len(args) == 1 && args[0] == "goose-config" {
 		return writeGooseConfig(base, services, out)
 	}
-	if len(args) >= 1 && len(args) <= 2 && args[0] == "goose-extension" {
+	if len(args) >= 1 && len(args) <= 2 && (args[0] == "goose-extension" || args[0] == "codex-extension") {
 		var shell *session
 		if len(args) == 2 && args[1] != "" {
 			s := checkedShell(args[1])

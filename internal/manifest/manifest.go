@@ -131,9 +131,9 @@ var SubagentHarnesses = []string{"claude-code", "opencode", "goose"}
 
 // CommandHarnesses are the harnesses that can have their shell's commands
 // checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode,
-// Kodelet and goose by a shell of agent-workspace's in place of their own
-// (RFC 0028, RFC 0030).
-var CommandHarnesses = []string{"claude-code", "opencode", "kodelet", "goose"}
+// Kodelet, goose and Codex by a shell of agent-workspace's in place of their
+// own (RFC 0028, RFC 0030, RFC 0038).
+var CommandHarnesses = []string{"claude-code", "opencode", "kodelet", "goose", "codex"}
 
 // Commands configures checking the harness's shell commands (RFC 0027).
 type Commands struct {
