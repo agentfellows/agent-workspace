@@ -94,18 +94,50 @@ func TestOpenAIWithoutACount(t *testing.T) {
 		kind, answer string
 		charged      bool
 	}{
-		"a stream that stops":              {"text/event-stream", events(openAIStart, openAIText), true},
-		"a stream that fails half way":     {"text/event-stream", events(openAIStart, openAIText, `{"type":"response.failed","response":{"usage":null}}`), true},
-		"a stream that fails at the start": {"text/event-stream", events(openAIStart, `{"type":"response.failed","response":{"usage":null}}`), false},
-		"an error at the start":            {"text/event-stream", events(`{"type":"error","message":"x"}`), false},
-		"one piece":                        {"application/json", `{"model":"gpt-5.6-sol"}`, true},
-		"no JSON":                          {"application/json", `hello`, true},
+		"a stream that stops":          {"text/event-stream", events(openAIStart, openAIText), true},
+		"a stream that fails half way": {"text/event-stream", events(openAIStart, openAIText, `{"type":"response.failed","response":{"usage":null}}`), true},
+		"one piece":                    {"application/json", `{"model":"gpt-5.6-sol"}`, true},
+		"no JSON":                      {"application/json", `hello`, true},
 	} {
 		g, led, _, _ := openAI(t, Config{}, c.kind, c.answer)
 		ask(g, "POST", "/v1/responses", `{"model":"gpt-5.6-sol","stream":true,"max_output_tokens":7000,"input":"x"}`)
 		u, ok := led.last(ledger.BudgetConsumed).(Consumed)
 		if !ok || u.UsageEstimated != c.charged || (u.Usage.OutputTokens == 7000) != c.charged || (u.CostUSD > 0) != c.charged {
 			t.Errorf("%s: %+v, want charged %v", what, u, c.charged)
+		}
+	}
+}
+
+// OpenAI answers 200 and then fails, as it does for an account without credits.
+// The owner has to find the reason in the record.
+func TestOpenAIFailsInsideAnAnswer(t *testing.T) {
+	const (
+		empty  = `{"type":"error","error":{"type":"insufficient_quota","message":"You have no credits remaining."}}`
+		failed = `{"type":"response.failed","response":{"usage":null,"error":{"message":"You have no credits remaining."}}}`
+		why    = "You have no credits remaining."
+		silent = "the provider ended its answer with an error"
+	)
+	for what, c := range map[string]struct {
+		kind, answer, why string
+		charged           bool
+	}{
+		"both events":       {"text/event-stream", events(openAIStart, empty, failed), why, false},
+		"only the last":     {"text/event-stream", events(openAIStart, failed), why, false},
+		"an error alone":    {"text/event-stream", events(`{"type":"error"}`), silent, false},
+		"without a reason":  {"text/event-stream", events(openAIStart, `{"type":"response.failed","response":{"usage":null}}`), silent, false},
+		"one piece":         {"application/json", `{"model":"gpt-5.6-sol","usage":null,"output":[],"error":{"message":"You have no credits remaining."}}`, why, false},
+		"half way":          {"text/event-stream", events(openAIStart, openAIText, failed), why, true},
+		"half way, counted": {"text/event-stream", events(openAIStart, openAIText, `{"type":"response.failed","response":{`+openAIUsed+`,"error":{"message":"You have no credits remaining."}}}`), why, true},
+	} {
+		g, led, _, _ := openAI(t, Config{}, c.kind, c.answer)
+		w := ask(g, "POST", "/v1/responses", `{"model":"gpt-5.6-sol","stream":true,"input":"x"}`)
+		if w.Code != 200 || w.Body.String() != c.answer {
+			t.Errorf("%s: the agent got %d %s", what, w.Code, w.Body)
+		}
+		f, isFailed := led.last(ledger.ModelFailed).(Failed)
+		u, isCharged := led.last(ledger.BudgetConsumed).(Consumed)
+		if isFailed == isCharged || isCharged != c.charged || f.Message+u.Failed != c.why || (g.Totals().CostUSD > 0) != c.charged {
+			t.Errorf("%s: failed %+v, charged %+v", what, f, u)
 		}
 	}
 }

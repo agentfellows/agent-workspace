@@ -150,6 +150,9 @@ func TestOpenCodeWithOpenAI(t *testing.T) {
 	if err := json.Unmarshal([]byte(content), &cfg); err != nil {
 		t.Fatal(err)
 	}
+	if strings.Count(content, `"temperature":false`) != 2 {
+		t.Error("OpenCode would send a temperature, which OpenAI's newer models refuse")
+	}
 	if cfg.Model != "openai/gpt-5.6-sol" || cfg.Small != "openai/gpt-5.5" || len(cfg.Provider) != 1 || cfg.Provider["openai"] == nil {
 		t.Errorf("opencode config: %s", content)
 	}

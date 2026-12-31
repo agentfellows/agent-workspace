@@ -231,7 +231,11 @@ func (t *trace) answered(ev ledger.Event) span {
 	if c.UsageEstimated {
 		attrs = append(attrs, flag("aw.usage_estimated"))
 	}
-	return t.chat(c.Call, c.Model, ev.Time, attrs...)
+	s := t.chat(c.Call, c.Model, ev.Time, attrs...)
+	if c.Failed != "" {
+		s.Status = &status{statusError} // not its words, which stay in the record
+	}
+	return s
 }
 
 func (t *trace) failed(ev ledger.Event) span {
