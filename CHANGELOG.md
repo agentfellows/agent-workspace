@@ -2,6 +2,10 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
+## Not released yet
+
+- **`aw` says how far a download is.** Getting an agent's image the first time can take many minutes on a slow connection. `aw` now says every 15 seconds that it is still at it, and with Docker how many of the image's parts are here.
+
 ## 0.2.0, 2026-12-30
 
 - **A session file must name its agent.** Before, a file that named none got Claude Code. If yours has no `agent.harnesses`, add `agent: {harnesses: [claude-code]}` to keep what you had. The agents have different terms, so `aw` no longer picks one for you.
