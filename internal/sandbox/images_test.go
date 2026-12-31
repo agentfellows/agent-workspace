@@ -67,6 +67,28 @@ func TestAReleaseGetsItsOwnImagesOnce(t *testing.T) {
 	}
 }
 
+func TestASlowDownloadSaysHowFarItIs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tool")
+	for _, c := range []struct{ prints, exit, want string }{
+		{"3f26bc2dec0b: Pulling fs layer\ncee42a41056b: Download complete\ncee42a41056b: Pull complete", "0", "aw: still getting it: 1 of 2 parts, 0s so far\n"},
+		{"", "0", "aw: still getting it: 0s so far\n"},
+		{"no such image", "1", "aw: still getting it: 0s so far\n"},
+	} {
+		script := "#!/bin/sh\n[ \"$2\" = inspect ] && exit 1\nprintf '%s\\n' '" + c.prints + "'\nsleep 0.4\nexit " + c.exit + "\n"
+		if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var log strings.Builder
+		err := Images{Release: "1", Log: &log, every: 150 * time.Millisecond}.pull(context.Background(), tool(path), "reg/pi:1")
+		if !strings.Contains(log.String(), c.want) {
+			t.Errorf("told %q, want %q in it", log.String(), c.want)
+		}
+		if failed := c.exit != "0"; (err != nil) != failed || failed && !strings.Contains(err.Error(), c.prints) {
+			t.Errorf("exit %s gave %v", c.exit, err)
+		}
+	}
+}
+
 func TestClaudeCodeIsAddedToThePublishedBase(t *testing.T) {
 	d := images.ClaudeCode("reg/base:1")
 	if !strings.HasPrefix(d, "FROM reg/base:1\n") || strings.Count(d, "FROM ") != 1 || strings.Contains(d, "\nCOPY") ||

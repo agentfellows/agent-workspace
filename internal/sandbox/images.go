@@ -1,14 +1,17 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/agentfellows/agent-workspace/images"
 )
@@ -30,8 +33,11 @@ type Images struct {
 	Release string
 	// Registry is used in place of DefaultRegistry, such as a company's copy.
 	Registry string
-	// Log is told when an image is fetched, which can take minutes.
+	// Log is told when an image is fetched, which can take minutes, and that
+	// it is still going on.
 	Log io.Writer
+	// every is how often it is told so; 0 is the ordinary time.
+	every time.Duration
 }
 
 // getting lets one session fetch what several wait for.
@@ -81,7 +87,7 @@ func (i Images) pull(ctx context.Context, cli tool, name string) error {
 		return nil
 	}
 	i.logf("getting the image %s, once for this version of aw", name)
-	if _, err := cli.run(ctx, nil, "image", "pull", name); err != nil {
+	if err := i.run(ctx, cli, "getting it", "image", "pull", name); err != nil {
 		return fmt.Errorf("getting the image %s: %w", name, err)
 	}
 	return nil
@@ -98,10 +104,85 @@ func (i Images) build(ctx context.Context, cli tool, name, dockerfile string) er
 	if err := os.WriteFile(file, []byte(dockerfile), 0o600); err != nil {
 		return err
 	}
-	if _, err := cli.run(ctx, nil, "build", "-t", name, "-f", file, dir); err != nil {
+	if err := i.run(ctx, cli, "installing", "build", "-t", name, "-f", file, dir); err != nil {
 		return fmt.Errorf("making the image %s: %w", name, err)
 	}
 	return nil
+}
+
+// run runs cli, and says now and then that it is still at it: on a slow
+// connection it can take many minutes, and would look stuck.
+func (i Images) run(ctx context.Context, cli tool, doing string, args ...string) error {
+	every := i.every
+	if every == 0 {
+		every = 15 * time.Second
+	}
+	var out printed
+	cmd := command(ctx, nil, string(cli), args...)
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	began, finished, told := time.Now(), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(told)
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-finished:
+				return
+			case <-tick.C:
+				i.logf("still %s: %s%s so far", doing, out.parts(), time.Since(began).Round(time.Second))
+			}
+		}
+	}()
+	err := cmd.Run()
+	close(finished)
+	<-told
+	if err != nil {
+		return fmt.Errorf("%s %s: %w: %s", cli, args[0], err, out.text())
+	}
+	return nil
+}
+
+// printed keeps what a command prints, to be read while it runs.
+type printed struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (p *printed) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.buf.Write(b)
+}
+
+func (p *printed) text() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return strings.TrimSpace(p.buf.String())
+}
+
+// layer is a line of `docker image pull` about one part of an image.
+var layer = regexp.MustCompile(`(?m)^([0-9a-f]{12}): (.+)$`)
+
+// parts says how many of an image's parts are here, such as "3 of 14 parts, ".
+// It is empty for a container tool that does not say.
+func (p *printed) parts() string {
+	here := map[string]bool{}
+	for _, m := range layer.FindAllStringSubmatch(p.text(), -1) {
+		state := strings.TrimSpace(m[2])
+		here[m[1]] = here[m[1]] || state == "Download complete" || state == "Pull complete" || state == "Already exists"
+	}
+	if len(here) == 0 {
+		return ""
+	}
+	n := 0
+	for _, done := range here {
+		if done {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %d parts, ", n, len(here))
 }
 
 func (i Images) logf(format string, args ...any) {
