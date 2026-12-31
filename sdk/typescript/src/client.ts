@@ -180,6 +180,14 @@ export class Client {
     return (await this.#json<WorkspaceList>("GET", "/v1/workspaces", o)).workspaces;
   }
 
+  /**
+   * Deletes a named workspace and its files for good. One that a session holds,
+   * an idle warm one included, is refused as a conflict: end the session first.
+   */
+  deleteWorkspace(name: string, o?: CallOptions): Promise<void> {
+    return this.#nothing("DELETE", path`/v1/workspaces/${name}`, o);
+  }
+
   /** The upstream profiles that a session may name. */
   async upstreams(o?: CallOptions): Promise<Upstream[]> {
     return (await this.#json<UpstreamList>("GET", "/v1/upstreams", o)).upstreams;

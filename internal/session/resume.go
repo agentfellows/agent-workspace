@@ -85,6 +85,12 @@ func hasNote(home, id string) bool {
 	return err == nil
 }
 
+// IsAway says whether a session under home is to carry on when aw serve starts
+// again, as workspace.Store's Delete asks.
+func IsAway(home string) func(id string) bool {
+	return func(id string) bool { return hasNote(home, id) }
+}
+
 // FindLeft returns the sessions under home that have not ended and that no aw
 // runs. held is how many another aw does run.
 //
@@ -372,7 +378,7 @@ func (l *Left) End(ctx context.Context, o Options, why error) (Outcome, error) {
 		return "", failed
 	}
 	for _, d := range sessionFolders(o.Home, l.ID) {
-		_ = removeReadOnlyTree(d)
+		_ = workspace.RemoveTree(d)
 	}
 	if name := l.created.Workspace; name != "" {
 		if lease, err := o.Workspaces.Acquire(ctx, again(l.App, name, l.ID)); err == nil && lease.Release() == nil {

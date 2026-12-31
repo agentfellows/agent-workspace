@@ -41,6 +41,7 @@ func (s *Server) sessionRoutes(api *apihttp.Guard) {
 	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/turns", s.createTurn)
 	api.Add(apihttp.AnyApp, "GET /v1/usage", s.cap.GetUsage)
 	api.Add(apihttp.AnyApp, "GET /v1/workspaces", s.listWorkspaces)
+	api.Add(apihttp.AnyApp, "DELETE /v1/workspaces/{name}", s.deleteWorkspace)
 	api.Add(apihttp.AnyApp, "GET /v1/upstreams", s.listUpstreams)
 	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
 	api.Add(apihttp.OwnerOnly, "PUT /v1/capacity", s.setCapacity)

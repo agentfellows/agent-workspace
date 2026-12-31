@@ -263,6 +263,9 @@ pub struct Workspace {
     pub last_used_at: Option<String>,
     #[serde(default)]
     pub repository: String,
+    /// What its files took on disk when a session last ended with it.
+    #[serde(default)]
+    pub size_bytes: i64,
     /// The application it belongs to, empty for the owner's own (RFC 0036).
     #[serde(default)]
     pub app: String,

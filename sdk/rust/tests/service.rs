@@ -545,3 +545,41 @@ async fn sharing_is_refused_without_a_sandbox_or_the_setting() {
     assert_eq!(ended.outcome, outcome::REVOKED);
     assert!(s.client.recording(&session.id).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_workspace_is_kept_until_it_is_deleted() {
+    const NAMED: &str = "version: 1\nname: notes\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nworkspace: {name: notes}\n";
+    let svc = service().await;
+    let c = &svc.client;
+    let request = |warm: &str| CreateSessionRequest {
+        manifest: format!("{NAMED}{warm}"),
+        prompt: "hello".into(),
+        ..Default::default()
+    };
+    let s = c
+        .create_session(&request("warm: {quiet: 5m}\n"))
+        .await
+        .unwrap();
+    c.wait_turn(&s.id, 1).await.unwrap();
+    let err = c
+        .delete_workspace("notes")
+        .await
+        .expect_err("deleting what an idle session holds");
+    assert_eq!(err.code(), Some(code::CONFLICT), "{err}");
+
+    // The next session that needs it has the idle one give way, and is not
+    // its first.
+    let next = c.create_session(&request("")).await.unwrap();
+    c.wait(&next.id).await.unwrap();
+    let kept = c.workspaces().await.unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!((kept[0].sessions, kept[0].in_use), (2, false));
+
+    c.delete_workspace("notes").await.unwrap();
+    assert!(c.workspaces().await.unwrap().is_empty());
+    let err = c
+        .delete_workspace("notes")
+        .await
+        .expect_err("deleted twice");
+    assert_eq!(err.code(), Some(code::NOT_FOUND), "{err}");
+}

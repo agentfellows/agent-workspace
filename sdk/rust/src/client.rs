@@ -164,6 +164,15 @@ impl Client {
         Ok(list.workspaces)
     }
 
+    /// Deletes a named workspace and its files for good. One that a session
+    /// holds, an idle warm one included, is refused with
+    /// [`code::CONFLICT`](crate::code::CONFLICT): end the session first.
+    pub async fn delete_workspace(&self, name: &str) -> Result<(), Error> {
+        let path = format!("/v1/workspaces/{}", escape(name));
+        send(self.request(Method::DELETE, &path)).await?;
+        Ok(())
+    }
+
     /// The upstream profiles a session may name, and whether each has its
     /// key (RFC 0010).
     pub async fn upstreams(&self) -> Result<Vec<Upstream>, Error> {

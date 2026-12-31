@@ -625,6 +625,46 @@
         }
       }
     },
+    "/v1/workspaces/{name}": {
+      "delete": {
+        "operationId": "deleteWorkspace",
+        "summary": "Deletes a named workspace and its files for good. One that a session holds, an idle warm one included, is refused with conflict.",
+        "x-called-by": "the owner and every application",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "description": "With the owner's key: the application whose workspace it is. Without it, the owner's own",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was refused, or it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/upstreams": {
       "get": {
         "operationId": "listUpstreams",
@@ -1498,7 +1538,8 @@
           "name",
           "in_use",
           "sessions",
-          "created_at"
+          "created_at",
+          "size_bytes"
         ],
         "properties": {
           "name": {
@@ -1523,6 +1564,10 @@
           },
           "repository": {
             "type": "string"
+          },
+          "size_bytes": {
+            "description": "`size_bytes` is what its files took on disk when a session last ended with it.",
+            "type": "integer"
           },
           "app": {
             "description": "`app` is the application it belongs to, empty for the owner's own (RFC 0036). Two applications may each have one with the same name.",

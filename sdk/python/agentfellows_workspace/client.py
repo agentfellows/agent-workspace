@@ -174,6 +174,11 @@ class Client:
         """The named workspaces."""
         return self._json("GET", "/v1/workspaces")["workspaces"]
 
+    def delete_workspace(self, name: str) -> None:
+        """Deletes a named workspace and its files for good. One that a session holds, an
+        idle warm one included, is refused as a conflict: end the session first."""
+        self._nothing("DELETE", _path("/v1/workspaces/{}", name))
+
     def upstreams(self) -> list[Upstream]:
         """The upstream profiles that a session may name."""
         return self._json("GET", "/v1/upstreams")["upstreams"]

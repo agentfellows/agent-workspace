@@ -200,6 +200,9 @@ type Workspace struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
 	Repository  string     `json:"repository,omitempty"`
+	// SizeBytes is what its files took on disk when a session last ended with
+	// it.
+	SizeBytes int64 `json:"size_bytes"`
 	// App is the application it belongs to, empty for the owner's own
 	// (RFC 0036). Two applications may each have one with the same name.
 	App string `json:"app,omitempty"`

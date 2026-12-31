@@ -4,6 +4,7 @@ package apihttp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
@@ -36,6 +37,20 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 	var body aw.ErrorBody
 	body.Error.Code, body.Error.Message = code, msg
 	WriteJSON(w, status, body)
+}
+
+// NoWorkspace answers for a workspace that is not the caller's, or not there.
+func NoWorkspace(w http.ResponseWriter, name string) {
+	WriteError(w, http.StatusNotFound, aw.CodeNotFound, fmt.Sprintf("no workspace %q", name))
+}
+
+// WorkspaceApp is whose workspace a request is about: an application's own,
+// whatever it asks for, and for the owner the application in ?app=, or none.
+func WorkspaceApp(r *http.Request) string {
+	if app := Caller(r.Context()).Name; app != "" {
+		return app
+	}
+	return r.URL.Query().Get("app")
 }
 
 // NoSession answers for a session that is not there. One that the caller may
