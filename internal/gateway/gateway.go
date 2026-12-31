@@ -34,7 +34,10 @@ const DefaultUpstream = "https://api.anthropic.com"
 
 // Config configures a Gateway.
 type Config struct {
-	Upstream    *url.URL
+	Upstream *url.URL
+	// Kind is the upstream's, which says what format it speaks and how it
+	// takes its key. Empty is upstream.KindCompatible.
+	Kind        string
 	UpstreamKey string // owner's API key; never sent to the participant; empty sends none
 	// Transport makes the calls to Upstream; nil is the ordinary one.
 	Transport    http.RoundTripper
@@ -218,10 +221,13 @@ func New(cfg Config) *Gateway {
 			r.Out.Header.Del(EdgeSecretHeader)
 			// A model server on this machine may need no key (RFC 0010):
 			// none is sent, and the harness's own is never passed on.
-			if cfg.UpstreamKey != "" {
-				r.Out.Header.Set("x-api-key", cfg.UpstreamKey)
-			} else {
-				r.Out.Header.Del("x-api-key")
+			r.Out.Header.Del("x-api-key")
+			upstream.SetKey(r.Out.Header, cfg.Kind, cfg.UpstreamKey)
+			if cfg.Kind == upstream.KindOpenAI {
+				// They choose who is billed, and that is not the agent's to say.
+				r.Out.Header.Del("OpenAI-Organization")
+				r.Out.Header.Del("OpenAI-Project")
+				r.Out.URL.RawQuery = cfg.Upstream.RawQuery
 			}
 			// Let the transport negotiate and transparently decode gzip so the
 			// meter sees plain bytes.
@@ -379,8 +385,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveTool(w, r, name, "/"+rest)
 		return
 	}
-	if !modelPath(r) {
+	if !modelPath(r, g.openAI()) {
 		reason := "only /v1/messages, /v1/messages/count_tokens and /v1/models are forwarded"
+		if g.openAI() {
+			reason = "this session's model provider is OpenAI: only /v1/responses and /v1/models are forwarded"
+		}
 		g.record(ledger.GatewayRejected, map[string]string{"path": r.URL.Path, "reason": reason})
 		writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 		return
@@ -391,7 +400,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info := &reqInfo{counted: make(chan struct{}), metered: r.Method == http.MethodPost && r.URL.Path == "/v1/messages"}
+	info := &reqInfo{counted: make(chan struct{}), metered: r.Method == http.MethodPost && (r.URL.Path == "/v1/messages" || r.URL.Path == responsesPath)}
 	if info.metered {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 		if err != nil {
@@ -411,9 +420,17 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &fields)
 		_ = json.Unmarshal(fields["model"], &req.Model)
 		_ = json.Unmarshal(fields["stream"], &req.Stream)
-		_ = json.Unmarshal(fields["max_tokens"], &req.MaxTokens)
+		limit := "max_tokens"
+		if g.openAI() {
+			limit = "max_output_tokens"
+		}
+		_ = json.Unmarshal(fields[limit], &req.MaxTokens)
 		info.model, info.call = g.cfg.Models.For(req.Model), g.cfg.Calls.Add(1)
-		g.tools.answered(fields["messages"])
+		if g.openAI() {
+			g.tools.answeredItems(fields["input"])
+		} else {
+			g.tools.answered(fields["messages"])
+		}
 		event := map[string]any{"call": info.call, "model": req.Model, "stream": req.Stream, "bytes": len(body)}
 		if req.MaxTokens > 0 {
 			event["max_tokens"] = req.MaxTokens
@@ -431,7 +448,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			change(sorted)
 			event["tools_sorted"] = true
 		}
-		if effort := EffortFor(info.model, g.cfg.Effort); effort != "" {
+		if effort := EffortFor(info.model, g.cfg.Effort); effort != "" && !g.openAI() {
 			if changed, err := withEffort(body, effort); err == nil {
 				change(changed)
 				event["effort"] = effort
@@ -444,15 +461,27 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
-		if reason := providerSide(body); reason != "" {
+		check := providerSide
+		if g.openAI() {
+			check = openAISide
+		}
+		if reason := check(body); reason != "" {
 			g.record(ledger.GatewayRejected, map[string]any{"call": info.call, "path": r.URL.Path, "reason": reason})
 			writeError(w, http.StatusForbidden, "permission_error", "agent-workspace gateway: "+reason)
 			return
 		}
+		if g.openAI() {
+			if body, err = settled(body); err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_request_error", "agent-workspace gateway: "+err.Error())
+				return
+			}
+			setBody(r, body)
+		}
 		// A stream's first event has the count, before any of the answer. A
-		// reply in one piece may have been written in full.
+		// reply in one piece may have been written in full, and OpenAI counts
+		// only at the end of a stream.
 		info.guess = guessUsage(int64(len(body)), 0)
-		if !req.Stream {
+		if !req.Stream || g.openAI() {
 			info.guess = guessUsage(int64(len(body)), longestAnswer(req.MaxTokens))
 		}
 		ctx, done := g.stayOn(r.Context(), info)
@@ -477,6 +506,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, info)))
 }
 
+// openAI is whether the provider speaks OpenAI's format.
+func (g *Gateway) openAI() bool { return g.cfg.Kind == upstream.KindOpenAI }
+
 func setBody(r *http.Request, body []byte) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
@@ -486,10 +518,12 @@ func setBody(r *http.Request, body []byte) {
 // modelPath reports whether a request is one a session may make of the model
 // service. Any other path would be answered with the owner's key, unmetered
 // and for any model.
-func modelPath(r *http.Request) bool {
+func modelPath(r *http.Request, openAI bool) bool {
 	switch r.URL.Path {
+	case responsesPath:
+		return openAI && r.Method == http.MethodPost
 	case "/v1/messages", "/v1/messages/count_tokens":
-		return r.Method == http.MethodPost
+		return !openAI && r.Method == http.MethodPost
 	case "/v1/models":
 		return r.Method == http.MethodGet
 	}
@@ -577,6 +611,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		}
 		g.consume(info.call, model, u, estimated)
 	})
+	m.openAI = g.openAI()
 	if g.cfg.Telemetry != nil {
 		m.gotTools = func(uses []toolUse) { g.tools.asked(uses, g.cfg.Now()) }
 	}

@@ -5,6 +5,7 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -207,12 +208,13 @@ func (s *Server) stop(ctx context.Context, why error) error {
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	app := apihttp.Caller(r.Context())
 	var req aw.CreateSessionRequest
+	var kind string // of the fleet server's upstream
 	if s.cfg.Worker {
 		var asked apihttp.WorkerRequest
 		if !apihttp.Decode(w, r, &asked) {
 			return
 		}
-		req, app.Name = asked.CreateSessionRequest, asked.App
+		req, app.Name, kind = asked.CreateSessionRequest, asked.App, asked.UpstreamKind
 	} else if !apihttp.Decode(w, r, &req) {
 		return
 	}
@@ -256,6 +258,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		Upstream:          up.URL,
 		UpstreamKey:       up.Key,
 		UpstreamName:      up.Name,
+		UpstreamKind:      cmp.Or(up.Kind, kind),
 		UpstreamTransport: up.For(id),
 		UpstreamModels:    up.Models,
 		Labels:            req.Labels,

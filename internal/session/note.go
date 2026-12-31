@@ -39,7 +39,8 @@ type note struct {
 	Harness  string `json:"harness"`
 	Sandbox  string `json:"sandbox"`            // the provider's name
 	Upstream string `json:"upstream,omitempty"` // the profile's name
-	Gateway  string `json:"gateway"`            // the address and port the edge calls
+	Kind     string `json:"upstream_kind,omitempty"`
+	Gateway  string `json:"gateway"` // the address and port the edge calls
 	// Token and EdgeSecret are the session's two passwords.
 	Token      string `json:"token"`
 	EdgeSecret string `json:"edge_secret"`
@@ -203,7 +204,7 @@ func (s *running) beginNote(joinBy time.Time) {
 	}
 	s.atEnd(s.notes.end)
 	s.notes.begin(note{
-		Manifest: string(m), Harness: s.p.harness, Sandbox: s.o.Sandbox.Name(), Upstream: s.o.UpstreamName,
+		Manifest: string(m), Harness: s.p.harness, Sandbox: s.o.Sandbox.Name(), Upstream: s.o.UpstreamName, Kind: s.o.UpstreamKind,
 		Gateway: s.ln.Addr().String(), Token: s.token, EdgeSecret: s.edgeSecret, JoinBy: joinBy,
 	})
 }

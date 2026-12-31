@@ -151,6 +151,7 @@ one place.
 |---|---|---|---|
 | `anthropic` | None | `x-api-key` | SSE, as today |
 | `compatible` | None | `x-api-key` | SSE, as today. Usage fields may be missing; see below |
+| `openai` | OpenAI's Responses API, for agents that speak it ([RFC 0038](0038-openai-models-and-codex.md)) | `Authorization: Bearer` | SSE; the count comes with the last event |
 | `vertex` | Model moves from the body to the URL (`…/publishers/anthropic/models/<model>:streamRawPredict`); body gains `"anthropic_version": "vertex-2023-10-16"` | A Google access token from the owner's credentials, refreshed by the gateway | SSE in the Messages format, so the existing meter works |
 | `bedrock` | Model moves to the URL (`/model/<model>/invoke-with-response-stream`); body gains Bedrock's `anthropic_version` | AWS Signature V4 from the owner's AWS credentials, or a Bedrock API key | AWS event stream (`application/vnd.amazon.eventstream`), each chunk holding one Messages event. The gateway decodes it, meters it, and re-sends it to the harness as SSE |
 | `foundry` | To be read from Microsoft's documentation | Azure credentials | To be read |

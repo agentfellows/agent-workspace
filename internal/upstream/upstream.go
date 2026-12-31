@@ -22,16 +22,32 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// The kinds built so far: Anthropic's API, and any endpoint that speaks
-// the same Messages API (DeepSeek, Ollama, a local model server). The
-// cloud kinds of RFC 0010 D3 come later.
+// The kinds built so far: Anthropic's API, any endpoint that speaks the same
+// Messages API (DeepSeek, Ollama, a local model server), and OpenAI's
+// Responses API (RFC 0038). The cloud kinds of RFC 0010 D3 come later.
 const (
 	KindAnthropic  = "anthropic"
 	KindCompatible = "compatible"
+	KindOpenAI     = "openai"
 )
 
 // AnthropicURL is where an anthropic profile goes unless it says.
 const AnthropicURL = "https://api.anthropic.com"
+
+// OpenAIURL is where an openai profile goes unless it says.
+const OpenAIURL = "https://api.openai.com"
+
+// SetKey puts the owner's key where a provider of that kind looks for it. No
+// key sets nothing.
+func SetKey(h http.Header, kind, key string) {
+	switch {
+	case key == "":
+	case kind == KindOpenAI:
+		h.Set("Authorization", "Bearer "+key)
+	default:
+		h.Set("x-api-key", key)
+	}
+}
 
 // Profile is one upstream. Key is the credential read from KeyEnv; it is
 // never written anywhere.
@@ -125,12 +141,16 @@ func Load(path string, getenv func(string) string) (*Set, error) {
 			if base == "" {
 				base = AnthropicURL
 			}
+		case KindOpenAI:
+			if base == "" {
+				base = OpenAIURL
+			}
 		case KindCompatible:
 			if base == "" {
 				return nil, fmt.Errorf("upstreams %s: %s is compatible, so it needs base_url", path, name)
 			}
 		default:
-			return nil, fmt.Errorf("upstreams %s: %s has kind %q: the kinds are %s and %s", path, name, kind, KindAnthropic, KindCompatible)
+			return nil, fmt.Errorf("upstreams %s: %s has kind %q: the kinds are %s, %s and %s", path, name, kind, KindAnthropic, KindCompatible, KindOpenAI)
 		}
 		parsed, err := url.Parse(base)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {

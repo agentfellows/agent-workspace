@@ -101,7 +101,7 @@ func (s *Server) pickUp(l *session.Left) error {
 	}
 	opts := s.leftOptions(logFile)
 	opts.Upstream, opts.UpstreamKey, opts.UpstreamTransport = up.URL, up.Key, up.For(l.ID)
-	opts.UpstreamModels = up.Models
+	opts.UpstreamModels, opts.UpstreamKind = up.Models, up.Kind // PickUp knows one that is empty
 	opts.App = l.App
 	share := newShared()
 	opts.Share = share.set

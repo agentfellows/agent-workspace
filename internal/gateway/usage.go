@@ -55,6 +55,9 @@ type meter struct {
 	gotCount func() // called when the provider's count is in, maybe many times
 	done     func(model string, u Usage, estimated bool)
 
+	openAI    bool // the answer is in OpenAI's format
+	answering bool // OpenAI's stream: some of the answer has come
+
 	counted bool // SSE: the input's count is in. JSON: the whole reply is
 
 	pending   []byte       // SSE: bytes of an incomplete line
@@ -78,7 +81,8 @@ func (m *meter) Read(p []byte) (int, error) {
 		m.observe(p[:n])
 	}
 	if err == io.EOF {
-		m.counted = true
+		// A stream of OpenAI's that ends without its last event has no count.
+		m.counted = m.counted || !m.openAI || !m.sse
 		m.finish()
 	}
 	if m.counted {
@@ -140,6 +144,10 @@ func (m *meter) sseLine(line []byte) {
 	if !ok {
 		return
 	}
+	if m.openAI {
+		m.openAILine(bytes.TrimSpace(data))
+		return
+	}
 	var ev sseEvent
 	if json.Unmarshal(bytes.TrimSpace(data), &ev) != nil {
 		return
@@ -199,11 +207,11 @@ func (m *meter) finish() {
 	m.once.Do(func() {
 		defer m.tellTools()
 		uncounted := m.uncounted
-		if !m.counted {
+		if !m.counted || m.openAI && !m.sse && !m.openAIBody() {
 			m.done(m.model, m.guess, true)
 			return
 		}
-		if !m.sse {
+		if !m.sse && !m.openAI {
 			var msg struct {
 				Model   string    `json:"model"`
 				Usage   Usage     `json:"usage"`

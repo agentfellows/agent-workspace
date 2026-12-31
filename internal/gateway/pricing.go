@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -194,6 +195,10 @@ func (p *Prices) Cost(model string, u Usage) (usd float64, known bool) {
 	if u.CacheCreation != nil {
 		write5m, write1h = u.CacheCreation.Ephemeral5m, u.CacheCreation.Ephemeral1h
 	}
+	if u.InputTokens+u.CacheCreationInputTokens+u.CacheReadInputTokens > longPrompt && longCostsMore(model) {
+		r.Input, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h = 2*r.Input, 2*r.CacheRead, 2*r.CacheWrite5m, 2*r.CacheWrite1h
+		r.Output *= 1.5
+	}
 	const m = 1_000_000
 	usd = float64(u.InputTokens)*r.Input/m +
 		float64(u.OutputTokens)*r.Output/m +
@@ -201,4 +206,19 @@ func (p *Prices) Cost(model string, u Usage) (usd float64, known bool) {
 		float64(write5m)*r.CacheWrite5m/m +
 		float64(write1h)*r.CacheWrite1h/m
 	return usd, known
+}
+
+// longPrompt is the longest prompt, in tokens, at the ordinary price. Above it
+// OpenAI charges the whole request twice the input prices and 1.5 times the
+// output price. That is the same for every model that has a second price
+// (checked 2026-12-31), so it is here and not in the table.
+const longPrompt = 272_000
+
+// onePrice are OpenAI's models, by prefix, that have no second price.
+var onePrice = []string{"gpt-3", "gpt-4", "gpt-5-", "gpt-5.1", "gpt-5.2", "gpt-5.4-mini", "gpt-5.4-nano"}
+
+func longCostsMore(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	return strings.HasPrefix(m, "gpt-") && m != "gpt-5" &&
+		!slices.ContainsFunc(onePrice, func(p string) bool { return strings.HasPrefix(m, p) })
 }
