@@ -3,11 +3,13 @@ package fleet
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -259,4 +261,34 @@ func TestTheServersOwnPage(t *testing.T) {
 		t.Error("the page's scripts were given the lease")
 	}
 	b.sees("ready ")
+}
+
+// A line can break while a terminal is asked for on it. The page then waits for
+// the next one, as it does when there is none.
+func TestATerminalOnALineThatBreaks(t *testing.T) {
+	f := newFleet(t)
+	var all sync.WaitGroup
+	for i := range 5 {
+		name := fmt.Sprint("machine-", i)
+		m := f.machine(name, nil, 0)
+		all.Go(func() {
+			ctx, cancel := context.WithTimeout(t.Context(), terminalWait)
+			defer cancel()
+			asked := make(chan error)
+			go func() {
+				conn, err := f.srv.terminalLine(ctx, m.id.Worker)
+				if err == nil {
+					conn.Close()
+				}
+				asked <- err
+			}()
+			time.Sleep(time.Duration(i) * 100 * time.Microsecond)
+			m.net.stop()
+			m.net.start(t)
+			if err := <-asked; err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		})
+	}
+	all.Wait()
 }
