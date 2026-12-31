@@ -56,6 +56,9 @@ type Config struct {
 	// PublicURL is where browsers reach the service, when that is not the
 	// address the application calls. Nil uses the caller's (RFC 0005).
 	PublicURL *url.URL
+	// SSH is where people reach it over SSH, or nil when they cannot. With no
+	// host it is the one of the links.
+	SSH *relay.SSHAddress
 	// EmbedOrigins are the sites whose pages may hold a session's terminal,
 	// each as a browser sends it, such as https://app.example.com.
 	EmbedOrigins []string

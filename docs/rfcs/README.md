@@ -8,7 +8,7 @@ Designs for components and interfaces. Template: [0000-template.md](0000-templat
 | [0002](0002-event-ledger.md) | Event ledger | `internal/ledger` | Accepted · implemented for M0 |
 | [0003](0003-model-gateway.md) | Model gateway | `internal/gateway` | Accepted · partially implemented (M0) |
 | [0004](0004-platform-api-and-sdks.md) | Platform API, tenants and SDKs | `internal/controlplane`, `sdk/` | Draft · slice 1 implemented |
-| [0005](0005-relay-and-joining.md) | Relay and joining: optional sharing of a session, off by default, from a browser first | `internal/relay`, `internal/shim`, `cmd/aw-shim`, `sdk/embed` | Accepted · built, but for SSH and the owner taking control |
+| [0005](0005-relay-and-joining.md) | Relay and joining: optional sharing of a session, off by default, from a browser or over SSH | `internal/relay`, `internal/sshjoin`, `internal/shim`, `cmd/aw-shim`, `sdk/embed` | Accepted · built, but for the owner taking control |
 | [0006](0006-sandbox-network-policy.md) | Sandbox network policy | `internal/sandbox`, `internal/edge` | Accepted · partially implemented |
 | [0007](0007-telemetry.md) | Telemetry: the record keeps what is true for every agent, and everything else is sent through an outbox to any OpenTelemetry collector; an application's own labels on a session; no prompts, commands or results | `internal/ledger`, `internal/telemetry`, `internal/gateway`, `internal/session`, `internal/controlplane` | Accepted · implemented |
 | [0008](0008-headless-sessions.md) | Headless sessions | `internal/session`, `internal/manifest`, `cmd/aw` | Accepted · implemented for the local core |

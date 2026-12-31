@@ -42,6 +42,7 @@ type Config struct {
 	// relay.Handler.
 	PublicURL    *url.URL
 	EmbedOrigins []string
+	SSH          *relay.SSHAddress // as in controlplane.Config
 	Log          io.Writer
 }
 
@@ -51,6 +52,7 @@ type Server struct {
 	log     io.Writer
 	ups     *upstream.Set
 	pages   relay.Handler
+	ssh     *relay.SSHAddress
 	handler http.Handler
 	// statusEvery is how often a worker is asked about itself.
 	statusEvery time.Duration
@@ -97,7 +99,7 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.Upstreams == nil {
 		cfg.Upstreams = &upstream.Set{}
 	}
-	s := &Server{store: cfg.Store, log: cfg.Log, ups: cfg.Upstreams,
+	s := &Server{store: cfg.Store, log: cfg.Log, ups: cfg.Upstreams, ssh: cfg.SSH,
 		pages:    relay.Handler{Find: func(string) *relay.Relay { return nil }, PublicURL: cfg.PublicURL, EmbedOrigins: cfg.EmbedOrigins},
 		expected: map[string]*terminal{}, terminals: map[string]int{},
 		statusEvery: 10 * time.Second, lostAfter: 5 * time.Minute, maxQueued: cfg.MaxQueued,

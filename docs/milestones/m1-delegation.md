@@ -6,9 +6,9 @@
 
 ## Exit criteria
 
-- [ ] The owner creates a session and gets a join code; a participant joins from another machine
-      (from a browser first, SSH later) and keeps working through a dropped connection or a relay restart
-      (from a browser, through a dropped connection: built 2026-12-25; through a restart of `aw serve`, with Docker and Apple's containers: built 2026-12-27, [RFC 0034](../rfcs/0034-shared-sessions-survive-a-restart.md))
+- [x] The owner creates a session and gets a join code; a participant joins from another machine
+      (from a browser or over SSH) and keeps working through a dropped connection or a relay restart
+      (from a browser, through a dropped connection: built 2026-12-25; through a restart of `aw serve`, with Docker and Apple's containers: built 2026-12-27, [RFC 0034](../rfcs/0034-shared-sessions-survive-a-restart.md); over SSH: built 2026-12-31)
 - [x] The owner watches the participant's terminal live, read-only (built 2026-12-25)
 - [x] Sessions can be revoked; join tokens are short-lived and single-use (built 2026-12-25)
 - [x] Sandbox egress is denied except via the gateway and the manifest allow-list (built
@@ -26,7 +26,7 @@
 | In-sandbox shim that owns the PTY (`aw-shim`) | `cmd/aw-shim`, `internal/shim` | [RFC 0005](../rfcs/0005-relay-and-joining.md) ✅ |
 | Relay: attach protocol, one controller + observers, snapshots, reconnect via resume lease | `internal/relay` | [RFC 0005](../rfcs/0005-relay-and-joining.md) ✅ |
 | Embed SDK (`<aw-terminal>`) and hosted join page | `sdk/embed`, `internal/relay` | RFC 0005 ✅ |
-| Later, after joining from a browser: SSH join with Charm Wish (`ssh join.<host>` + one-time code), terminal + status line | `internal/relay` | RFC 0005; supersedes ADR 0007 for remote sessions |
+| Joining over SSH: `ssh <session>@<host>` and a one-time code | `internal/sshjoin`, `internal/relay` | RFC 0005 ✅; supersedes ADR 0007 for remote sessions |
 | Output filtering (OSC 52 etc.) and asciicast recording | `internal/relay` | RFC 0005 ✅ |
 | Per-session internal network and edge (model forwarder, allow-list proxy, DNS) | `internal/sandbox`, `internal/edge` | [RFC 0006](../rfcs/0006-sandbox-network-policy.md) |
 | Allow-list syntax and validation (`network.allow`, `max_egress_mb`) | `internal/manifest` | RFC 0006 |
@@ -35,5 +35,5 @@
 | What every sandbox on another machine needs: files in and out, a password on the edge's proxy, commands through `aw-shim` | `internal/archive`, `internal/remote`, `internal/sandbox`, `internal/edge` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 4 ✅ |
 | Sandboxes as AWS Lambda MicroVMs, `aw serve --sandbox lambda` | `internal/sandbox`, `deploy/aws` | [RFC 0033](../rfcs/0033-running-in-the-cloud.md), step 5: built, and checked on AWS on 2026-12-28 |
 | Gateway model/MCP policy | `internal/gateway` | [RFC 0011](../rfcs/0011-harness-settings.md), [RFC 0013](../rfcs/0013-tool-services.md#naming-the-tools) ✅ |
-| OpenAI metering adapter | `internal/gateway` | [RFC 0038](../rfcs/0038-openai-models-and-codex.md) |
+| OpenAI metering adapter | `internal/gateway` | [RFC 0038](../rfcs/0038-openai-models-and-codex.md) ✅, not yet with a real key |
 | TLS for the gateway and relay | — | — |

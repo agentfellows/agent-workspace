@@ -46,19 +46,22 @@ type welcome struct {
 type hello struct {
 	Token string `json:"token"`
 	Lease string `json:"lease"`
+	// Code is what a person typed over SSH, and nothing from a page.
+	Code string `json:"code,omitempty"`
 	Size
 }
 
 // client is one connected page.
 type client struct {
-	id   int64
-	role Role
-	out  chan message
-	end  chan string // why the relay closes it; holds one
+	id        int64
+	role      Role
+	transport string
+	out       chan message
+	end       chan string // why the relay closes it; holds one
 }
 
 func newClient(role Role) *client {
-	return &client{role: role, out: make(chan message, queueLimit), end: make(chan string, 1)}
+	return &client{role: role, transport: "websocket", out: make(chan message, queueLimit), end: make(chan string, 1)}
 }
 
 func (c *client) queue(m message) bool {
@@ -246,8 +249,15 @@ func (h *Handler) attach(path string, role Role) http.HandlerFunc {
 			}
 		}
 		err = ErrUnknownToken
+		key, ssh := h.overSSH(r)
 		switch {
 		case rl == nil:
+		case ssh && first.Code != "":
+			err = rl.RedeemCode(first.Code, key)
+		case ssh:
+			if rl.keyLeased(key) {
+				err = nil
+			}
 		case first.Token != "":
 			if lease, err = rl.Redeem(role, first.Token); err == nil {
 				give = lease
@@ -256,6 +266,9 @@ func (h *Handler) attach(path string, role Role) http.HandlerFunc {
 			err = nil
 		}
 		c := newClient(role)
+		if ssh {
+			c.transport = "ssh"
+		}
 		if err == nil {
 			err = rl.connect(c, first.Size, give)
 		}

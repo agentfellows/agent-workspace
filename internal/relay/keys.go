@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -38,6 +39,10 @@ type token struct {
 	expires time.Time
 	used    bool
 	told    bool // its refusal has been recorded
+	// code is a short form of the token, to type over SSH; zero is none.
+	// wrong is how many codes were tried that were not it.
+	code  hash
+	wrong int
 }
 
 func newSecret(prefix string) (secret string, h hash) {
@@ -48,7 +53,8 @@ func newSecret(prefix string) (secret string, h hash) {
 }
 
 // Keys are a relay's links and leases as fingerprints, from which neither can
-// be made again. A new relay given them lets the same browsers in (RFC 0034).
+// be made again. A code is short, so from its fingerprint a patient reader
+// could: it works for minutes, and once. A new relay given them lets the same browsers in (RFC 0034).
 type Keys struct {
 	Links  []LinkKey  `json:"links,omitempty"`
 	Leases []LeaseKey `json:"leases,omitempty"`
@@ -60,6 +66,7 @@ type LinkKey struct {
 	Fingerprint string    `json:"fingerprint"`
 	Expires     time.Time `json:"expires"`
 	Used        bool      `json:"used,omitempty"`
+	Code        string    `json:"code,omitempty"`
 }
 
 // LeaseKey is what a link was exchanged for.
@@ -74,7 +81,11 @@ func (r *Relay) Keys() Keys {
 	defer r.mu.Unlock()
 	var k Keys
 	for h, t := range r.tokens {
-		k.Links = append(k.Links, LinkKey{Role: t.role, Fingerprint: hex.EncodeToString(h[:]), Expires: t.expires, Used: t.used})
+		l := LinkKey{Role: t.role, Fingerprint: hex.EncodeToString(h[:]), Expires: t.expires, Used: t.used}
+		if t.code != (hash{}) {
+			l.Code = hex.EncodeToString(t.code[:])
+		}
+		k.Links = append(k.Links, l)
 	}
 	for h, role := range r.leases {
 		k.Leases = append(k.Leases, LeaseKey{Role: role, Fingerprint: hex.EncodeToString(h[:])})
@@ -90,7 +101,13 @@ func (r *Relay) setKeys(k Keys) error {
 		if err != nil {
 			return err
 		}
-		tokens[h] = &token{role: l.Role, expires: l.Expires, used: l.Used}
+		t := &token{role: l.Role, expires: l.Expires, used: l.Used}
+		if l.Code != "" {
+			if t.code, err = parseHash(l.Code); err != nil {
+				return err
+			}
+		}
+		tokens[h] = t
 	}
 	for _, l := range k.Leases {
 		h, err := parseHash(l.Fingerprint)
@@ -145,6 +162,8 @@ func (r *Relay) NewToken(role Role) (secret string, expires time.Time, err error
 	return secret, expires, nil
 }
 
+const leasePrefix = "aw-lease-"
+
 // Redeem exchanges a token for a lease, which connects, and connects again
 // after a dropped connection, until the session ends.
 //
@@ -152,7 +171,18 @@ func (r *Relay) NewToken(role Role) (secret string, expires time.Time, err error
 // last link opened can type.
 func (r *Relay) Redeem(role Role, secret string) (lease string, err error) {
 	r.mu.Lock()
-	t, ok := r.tokens[sha256.Sum256([]byte(secret))]
+	t := r.tokens[sha256.Sum256([]byte(secret))]
+	lease, h := newSecret(leasePrefix)
+	if err := r.take(role, t, h); err != nil {
+		return "", err
+	}
+	return lease, nil
+}
+
+// take uses t up for a lease with the fingerprint h. It is called with the
+// lock held, and releases it.
+func (r *Relay) take(role Role, t *token, h hash) (err error) {
+	ok := t != nil
 	switch {
 	case r.ended:
 		err = ErrEnded
@@ -172,7 +202,7 @@ func (r *Relay) Redeem(role Role, secret string) (lease string, err error) {
 		}
 		r.mu.Unlock()
 		if !tell {
-			return "", err
+			return err
 		}
 		switch err {
 		case ErrUsedToken:
@@ -180,10 +210,9 @@ func (r *Relay) Redeem(role Role, secret string) (lease string, err error) {
 		case ErrExpiredToken:
 			r.cfg.Emit(JoinRejected, Rejected{Role: role, Reason: "expired"})
 		}
-		return "", err
+		return err
 	}
 	t.used = true
-	lease, h := newSecret("aw-lease-")
 	var old *client
 	if role == Participant {
 		for k, l := range r.leases {
@@ -203,12 +232,12 @@ func (r *Relay) Redeem(role Role, secret string) (lease string, err error) {
 		old.bye("moved")
 		r.left(old, "moved")
 	}
-	return lease, nil
+	return nil
 }
 
 // leased reports whether secret is a lease for role.
 func (r *Relay) leased(role Role, secret string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return !r.ended && secret != "" && r.leases[sha256.Sum256([]byte(secret))] == role
+	return !r.ended && strings.HasPrefix(secret, leasePrefix) && r.leases[sha256.Sum256([]byte(secret))] == role
 }

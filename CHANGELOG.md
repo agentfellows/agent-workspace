@@ -7,6 +7,8 @@ What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs h
 - **OpenAI's models, with Codex or OpenCode.** Name an upstream of kind `openai` with your OpenAI API key, and use `agent.harnesses: [codex]` or `[opencode]`. The same budget, clock, network rules and record apply ([how](docs/pricing.md#openais-models)). It was checked with a stand-in for OpenAI, and not yet with a real key. `agent.commands.check` and `agent.builtins` work with Codex too.
 - **Codex has an image of ours,** so it no longer needs `workspace.image`. An image of your own must now have `aw-codex` and `aw-tool`.
 
+- **Joining over SSH.** Start `aw serve` or `aw fleet start` with `--ssh-addr :2222`, and a participant can use their own terminal in place of a browser. A join token then has `ssh`, with the command to run, a code to type once, and the server's fingerprint ([how](docs/sharing-a-session.md#from-a-terminal-over-ssh)).
+
 ## 0.2.1, 2026-12-31
 
 **Please update: versions 0.1.0 and 0.2.0 have a security gap.**

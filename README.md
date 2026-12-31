@@ -17,7 +17,7 @@ It starts on your laptop with one command. The same session files then run on a 
 | You want to | It gives you |
 |---|---|
 | Let an agent work on a task alone | `aw run --prompt`: a prompt in, a result and an exit code out, in a sandbox that reaches only what the task needs |
-| Give someone an agent without your API key: a teammate, a student, a contractor | A [link to a session](docs/sharing-a-session.md) with your budget, deadline and rules. They use it in a browser, and you can watch |
+| Give someone an agent without your API key: a teammate, a student, a contractor | A [link to a session](docs/sharing-a-session.md) with your budget, deadline and rules. They use it in a browser or a terminal, and you can watch |
 | Run agents from your own application | [`aw serve`](docs/service-api.md), an HTTP API, with SDKs for Go, Rust, TypeScript and Python, and a terminal for your own page |
 | Give the agent your application's tools | [Tool services](docs/aw-tool.md) over MCP, a standard way to offer tools. Their credentials stay out of the sandbox |
 | Know what an agent did and what it cost | A record of every session, to read back or watch live, and [telemetry](docs/rfcs/0007-telemetry.md) for any OpenTelemetry collector |
@@ -245,7 +245,7 @@ To reach it from another machine it needs HTTPS: see [serving over TLS](docs/ser
 
 ## Let someone else use a session
 
-A session can be shared: you send a link, and someone uses the agent from their browser under your budget and rules, while you watch their terminal live. It is off unless the session file has `sharing: {join: true}`. [Sharing a session](docs/sharing-a-session.md) shows how, and how to put the terminal in your own page.
+A session can be shared: you send a link, and someone uses the agent from their browser, or over SSH, under your budget and rules, while you watch their terminal live. It is off unless the session file has `sharing: {join: true}`. [Sharing a session](docs/sharing-a-session.md) shows how, and how to put the terminal in your own page.
 
 ## Where it runs
 

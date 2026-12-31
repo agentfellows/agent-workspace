@@ -1,8 +1,8 @@
 # RFC 0005: Relay and joining
 
-- **Status:** Accepted · steps 1 to 4 built on 2026-12-25; what was built differently is under [Implementation status](#implementation-status)
+- **Status:** Accepted · steps 1 to 4 built on 2026-12-25, joining over SSH on 2026-12-31; what was built differently is under [Implementation status](#implementation-status)
 - **Created:** 2026-09-28
-- **Component:** `internal/relay`, `internal/shim`, `cmd/aw-shim`, `sdk/embed`, `internal/session`, `internal/controlplane`
+- **Component:** `internal/relay`, `internal/shim`, `internal/sshjoin`, `cmd/aw-shim`, `sdk/embed`, `internal/session`, `internal/controlplane`
 - **Related:** [ADR 0003](../decisions/0003-charm-bubble-tea-for-the-tui.md), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md), [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md), [ADR 0009](../decisions/0009-participants-and-joining.md), [RFC 0002](0002-event-ledger.md), [RFC 0004](0004-platform-api-and-sdks.md)
 
 ## Summary
@@ -28,7 +28,7 @@ this table says which parts come first.
 | 2. Joining from a browser (§5) | A single-use link; one participant types, and can reconnect |
 | 3. Watching (§3) | The owner sees the same terminal live, read-only |
 | 4. The embedded terminal (§5) | The same terminal inside an application's own page |
-| Next, decided 2026-12-31 | Joining over SSH (§5), after [RFC 0038](0038-openai-models-and-codex.md) |
+| 5. Joining over SSH (§5) | The participant uses their own terminal |
 | Later, if needed | The owner taking control of the keyboard for a while |
 
 Not planned: several people sharing or passing the keyboard, and an agent for each person
@@ -322,9 +322,6 @@ only as a salted hash, for abuse investigation.
 
 ## Open questions
 
-- **Terminal emulator library**, for SSH only: the browser did not need one (see
-  Implementation status). `charmbracelet/x/vt` fits our Charm stack but is young;
-  `hinshun/vt10x` is older and simpler.
 - **Owner taking control:** when it is built, does the participant get the keyboard back by
   themselves after a time, or only when the owner gives it back?
 - Idle detection: should a session with no input for a long time pause or end early to
@@ -333,8 +330,8 @@ only as a salted hash, for abuse investigation.
 ## Implementation status
 
 Steps 1 to 4 were built on 2026-12-25: the shim, joining from a browser, watching, and the
-embedded terminal. [Sharing a session](../sharing-a-session.md) says how to use them. SSH and
-the owner taking control are not built. [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md)
+embedded terminal. Joining over SSH followed on 2026-12-31.
+[Sharing a session](../sharing-a-session.md) says how to use them. The owner taking control is not built. [ADR 0007](../decisions/0007-harness-owns-the-terminal-in-m0.md)
 still describes `aw run`, which is unchanged.
 
 Where the code differs from the design above, the code is right:
@@ -346,12 +343,26 @@ Where the code differs from the design above, the code is right:
 | §2 | An agent survives a relay restart | It survives a lost attach, which the relay makes again. It does not survive `aw serve` stopping: the session's gateway, budget and links live in that process. Surviving that needs sessions `aw serve` can pick up again, which is separate work |
 | §4, §5 | `/j/<token>`, then a redirect | `/join/<session>#<token>`. A browser never sends what follows `#`, so the token is in no request line and no proxy's log. The page exchanges it for the cookie |
 | §4 | The lease rotates every 5 minutes | It lasts until the session ends or a newer link is opened |
-| §4 | Attempts are rate-limited | Not for these tokens: 32 random bytes cannot be guessed. The short SSH codes will need it |
+| §4 | Attempts are rate-limited | Not for these tokens: 32 random bytes cannot be guessed. An SSH code stops working after 5 wrong ones, whoever tried them, and its link still works. So there is nothing to count for each address |
+| §5 | `ssh join.<host>`, then the code | `ssh <session>@<host>`, then the code. The session's name says which code is meant, so a guess is only ever at one session, and a fleet's server knows which machine to ask |
+| §5 | The link and the code are two credentials | One invitation in two forms: once either is used, neither works |
+| §5, §8 | Charm Wish, a Bubble Tea program, and a terminal emulator, with a status bar under the agent's screen | Go's own SSH library. The agent's output goes to the person's terminal as it is, with its colours, mouse and scrollback, and the time and budget are in the window's title. Drawing the screen again would need an emulator as good as their terminal |
+| §3 | Observers can use SSH | A browser only, so far |
 | §6 | Provisioning starts when the participant attaches | It starts when the session is created, which is then `waiting`; the clock starts at the join. `join_by` bounds the wait, and its outcome is `not_joined` |
 | §8 | A terminal emulator makes a snapshot | Whoever connects is replayed up to the last 4 MB of output, with the terminal modes set before it. No emulator is needed, and scrollback comes with it |
 | §9 | `status` carries warnings | The page marks the budget from 80% and the time from 2 minutes left |
 | §10 | Links pass to the participant; titles are shortened | Neither passes to anyone. Of the sequences that carry a string, only those for colours do |
 | §12 | `participant.moved`, `terminal.resized` | `participant.left` with reason `moved`; sizes are in the recording |
+
+**How the SSH side works.** It is a page to the rest of the service: it opens the WebSocket a browser opens, on a connection inside the process. So the relay decides who may type, and a fleet's server passes it on to the worker as it does a page. Three things are its own:
+
+- **Coming back.** The relay keeps the fingerprint of the SSH key that used the code. Whoever proves to hold that key connects again without a code, also after `aw serve` was restarted. Someone without a key can join, and needs a new code to come back.
+- **Old questions.** An agent asks a terminal things, such as where the cursor is, and the terminal answers as if someone typed. A replay holds the old questions. So the service asks one of its own after a replay, and drops what comes before the answer to it.
+- **Leaving the terminal as it was.** When the session ends, the mouse, the second screen and the title are put back.
+
+It has a terminal and nothing else: no commands, no files, no forwarding.
+
+It was tried with OpenSSH, OpenCode and Docker: joining, a dropped connection, a restart of `aw serve`, and the end.
 
 **Claude Code's first run.** Started for a person for the first time, Claude Code checks that it
 can reach `api.anthropic.com` itself, and exits when it cannot, as in a sandbox. The session

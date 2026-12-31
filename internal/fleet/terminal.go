@@ -74,6 +74,10 @@ func (s *Server) toOwnAddress(p *httputil.ProxyRequest) {
 		scheme, p.Out.Host = pub.Scheme, pub.Host
 	}
 	p.Out.Header.Set("X-Forwarded-Proto", scheme)
+	p.Out.Header.Del(relay.SSHAddressHeader)
+	if s.ssh != nil {
+		p.Out.Header.Set(relay.SSHAddressHeader, s.ssh.Header())
+	}
 }
 
 // sharedPages serves them. None needs the API key: a page has a token.
@@ -112,6 +116,7 @@ func (s *Server) pageOf(unknown http.Handler, attach bool) http.Handler {
 			Rewrite: func(p *httputil.ProxyRequest) {
 				s.toOwnAddress(p)
 				p.Out.Header.Set(relay.OwnPageHeader, fmt.Sprint(own))
+				relay.TellSSH(p.In.Context(), p.Out.Header)
 			},
 			Transport: toWorker{s: s, worker: row.worker, wait: true},
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {

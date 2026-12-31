@@ -25,7 +25,7 @@ Source of truth: [docs/milestones/](docs/milestones/). In short:
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 Local | manifest → sandbox → gateway → ledger → `aw watch` on one machine | Done |
-| M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser built |
+| M1 Delegation | control plane service, relay (embedded terminal, hosted link, SSH), join tokens, revoke, egress and model/MCP enforcement, OpenAI metering | In progress: sharing from a browser and over SSH built |
 | M2 Evidence | telemetry to any OpenTelemetry collector, labels, tamper-evident ledger | In progress: telemetry and labels built |
 | M3 Public API and SDKs | several applications on one service: keys, spending caps, usage, webhooks, SDKs in TypeScript and Python ([RFC 0036](docs/rfcs/0036-several-applications.md)) | Done: checked on one machine, not on a cloud ([guide](docs/building-an-application.md)) |
 | M4 Fleet | one server, many workers that connect out to it, record in Postgres ([RFC 0035](docs/rfcs/0035-a-fleet-of-workers.md), accepted) | Done: checked on rented machines and on EKS ([guide](docs/fleet.md)) |

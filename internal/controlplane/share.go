@@ -89,7 +89,24 @@ func (s *Server) shareToken(role relay.Role) http.HandlerFunc {
 				base.Scheme = "https"
 			}
 		}
-		apihttp.WriteJSON(w, http.StatusCreated, aw.ShareToken{Token: token, URL: relay.Link(base, id, role, token), ExpiresAt: expires.UTC()})
+		link := aw.ShareToken{Token: token, URL: relay.Link(base, id, role, token), ExpiresAt: expires.UTC()}
+		at := s.cfg.SSH
+		if s.cfg.Worker {
+			at = relay.ReadSSHAddress(r.Header.Get(relay.SSHAddressHeader))
+		}
+		if at != nil && role == relay.Participant {
+			code, err := rn.share.relay.CodeFor(token)
+			if err != nil {
+				apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, err.Error())
+				return
+			}
+			here := *at
+			if here.Host == "" {
+				here.Host = base.Hostname()
+			}
+			link.SSH = &aw.SSHJoin{Command: here.Command(id), Code: code, HostKey: here.HostKey}
+		}
+		apihttp.WriteJSON(w, http.StatusCreated, link)
 	}
 }
 

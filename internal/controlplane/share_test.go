@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/controlplane"
+	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/sandbox"
 	"github.com/agentfellows/agent-workspace/internal/sandbox/sandboxtest"
 	"github.com/agentfellows/agent-workspace/internal/session"
@@ -34,6 +35,8 @@ done
 `
 
 const sharedManifest = "version: 1\nname: shared\nduration: 1m\nagent: {harnesses: [claude-code]}\nbudget: {cost_usd: 1}\nsharing: {join: true}\n"
+
+var sshPublic = relay.SSHAddress{Port: "2222", HostKey: "SHA256:test"}
 
 func TestMain(m *testing.M) { sandboxtest.Main(m) }
 
@@ -62,7 +65,7 @@ func serveShared(t *testing.T, home string, sb sandbox.Provider) *fixture {
 	ups.Add(upstream.Profile{Name: "default", Kind: upstream.KindAnthropic, URL: upURL, KeyEnv: "K", Key: "sk-owner"})
 	srv := controlplane.New(controlplane.Config{Home: home, APIKey: "test-key", Store: st, Apps: st, Sandbox: sb,
 		GatewayAddr: "127.0.0.1:0", Upstreams: ups, PollEvery: 20 * time.Millisecond,
-		EmbedOrigins: []string{"https://app.example"}})
+		EmbedOrigins: []string{"https://app.example"}, SSH: &sshPublic})
 	hs := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

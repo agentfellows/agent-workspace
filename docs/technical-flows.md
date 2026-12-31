@@ -34,8 +34,7 @@ marked **Built** or **Planned**, with its milestone.
 |---|---|
 | Manifest, ledger, gateway, Docker sandbox, `aw watch` TUI | **Built (M0)**, single machine |
 | Network enforcement, model enforcement, and `aw serve` for headless sessions, with Go and Rust SDKs | **Built (M1)** |
-| Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser |
-| SSH joining, MCP allow-list | Planned (M1) |
+| Relay, join and observer links, `<aw-terminal>` ([Sharing a session](sharing-a-session.md)) | **Built (M1)**, from a browser and over SSH |
 | Telemetry to an OpenTelemetry collector: sessions, turns, model calls, tool calls, blocked connections, a count of changed files, and an application's labels | **Built (M2)**, RFC 0007 |
 | Several applications on one service: a key for each, a spending cap, usage and webhooks | **Built (M3)**, RFC 0036 |
 | SDKs for servers in Go, Rust, TypeScript and Python, and an OpenAPI file | **Built (M3)**, RFC 0036 |
@@ -85,7 +84,7 @@ application server ──► POST /v1/sessions { template, participant: "user_48
 ### 3.3 Join and provision
 
 ```text
-participant ──► embedded terminal (client SDK) │ hosted join link │ ssh join@… + code
+participant ──► embedded terminal (client SDK) │ hosted join link │ ssh <session>@… + code
                     │ relay checks the join token (single use, short-lived)
                     ▼
 control plane:
@@ -102,7 +101,7 @@ control plane:
 - **Built (M1):** the sandbox has no route out except its edge ([How the edge works](edge.md)).
 - **Built (M1):** joining from a browser. The sandbox is prepared when the session is created, and the
   clock starts when the participant joins ([Sharing a session](sharing-a-session.md)).
-- **Planned:** joining over SSH.
+- **Built (M1):** joining over SSH, with a code in place of the link.
 
 ### 3.4 Every model call (the hot path)
 
@@ -190,5 +189,5 @@ None of these change §3. They add policy and lifecycle options around it.
 |---|---|---|
 | Sandbox | Docker now; Firecracker for hosted | A hosted sandbox provider (E2B, Daytona or similar) behind `sandbox.Provider`; evaluate in RFC 0006 |
 | Gateway | Build: it's where the guarantees live | An existing LLM gateway as a fallback, losing session-level control |
-| Relay | Build on Charm Wish (SSH) and xterm.js (browser) | — |
+| Relay | Build on Go's SSH library and xterm.js (browser) | — |
 | Ledger | SQLite now ([ADR 0012](decisions/0012-sqlite-store.md)); a server database behind the same store interface later | — |

@@ -210,6 +210,23 @@ class ShareToken(TypedDict):
     # holds the token: treat it as the secret it is.
     url: str
     expires_at: str
+    # SSH joins from a terminal in place of the `url`. A service without SSH does not have
+    # it, nor does a link to watch.
+    ssh: NotRequired[SSHJoin]
+
+
+class SSHJoin(TypedDict):
+    """SSHJoin is what a person needs to join a shared session from their own terminal
+    (RFC 0005). It is the same invitation as the link beside it: once one is used,
+    neither works.
+    """
+
+    # `command` is what they run.
+    command: str
+    # `code` is what they are asked for. Like the link, it is a secret.
+    code: str
+    # `host_key` is the fingerprint their terminal shows the first time.
+    host_key: str
 
 
 class ValidateRequest(TypedDict):
