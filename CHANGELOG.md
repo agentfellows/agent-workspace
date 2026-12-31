@@ -2,7 +2,9 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
-## Not released yet
+## 0.2.1, 2026-12-31
+
+**Please update: versions 0.1.0 and 0.2.0 have a security gap.**
 
 - **Security: the model provider no longer acts for the agent.** An agent could ask the provider to search the web, fetch a page, or call an MCP server at any address. Those requests did not pass the session's network rules, so data could leave a session that had no network, and their cost was not in the budget. The gateway now refuses them. Versions 0.1.0 and 0.2.0 have this gap.
 - **Claude Code's `WebSearch` does not work in a session any more,** since it is a search by the provider. To offer a search, connect a tool service that has one.

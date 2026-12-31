@@ -1,6 +1,6 @@
 [project]
 name = "agentfellows-workspace"
-version = "0.2.0"
+version = "0.2.1"
 description = "Client for Agent Workspace's service API"
 requires-python = ">=3.11"
 license = "Apache-2.0"
