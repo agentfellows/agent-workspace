@@ -41,6 +41,17 @@ func (m *memLedger) last(typ string) any {
 	return nil
 }
 
+// soon reports whether an event of this type is recorded, now or in a moment:
+// the gateway records some once it has sent the answer.
+func (m *memLedger) soon(typ string) bool {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if contains(m.types(), typ) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *memLedger) types() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -349,7 +360,7 @@ func TestToolServices(t *testing.T) {
 	if len(*upstream) != 1 {
 		t.Errorf("the tool call reached the model provider")
 	}
-	if !contains(led.types(), ledger.ToolRequest) {
+	if !led.soon(ledger.ToolRequest) {
 		t.Errorf("no tool.request recorded: %v", led.types())
 	}
 
