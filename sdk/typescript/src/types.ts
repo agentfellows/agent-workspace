@@ -249,6 +249,8 @@ export interface Workspace {
   created_at: string;
   last_used_at?: string;
   repository?: string;
+  /** `size_bytes` is what its files took on disk when a session last ended with it. */
+  size_bytes: number;
   /**
    * `app` is the application it belongs to, empty for the owner's own (RFC 0036). Two
    * applications may each have one with the same name.

@@ -169,6 +169,7 @@ func New(cfg Config) *Server {
 	api.Add(apihttp.SessionsApp, "POST /v1/sessions/{id}/observer-tokens", s.shareToken(relay.Observer))
 	api.Add(apihttp.SessionsApp, "GET /v1/sessions/{id}/recording", s.recording)
 	api.Add(apihttp.AnyApp, "GET /v1/workspaces", s.listWorkspaces)
+	api.Add(apihttp.AnyApp, "DELETE /v1/workspaces/{name}", s.deleteWorkspace)
 	api.Add(apihttp.AnyApp, "GET /v1/upstreams", s.listUpstreams)
 	api.Add(apihttp.AnyApp, "GET /v1/capacity", s.getCapacity)
 	api.Add(apihttp.OwnerOnly, "PUT /v1/capacity", s.setCapacity)
@@ -712,7 +713,7 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		item := aw.Workspace{Name: ws.Name, App: ws.App, InUse: ws.InUse, Sessions: ws.Sessions, LastSession: ws.LastSession,
-			CreatedAt: ws.CreatedAt, Repository: ws.Repository}
+			CreatedAt: ws.CreatedAt, Repository: ws.Repository, SizeBytes: ws.SizeBytes}
 		if !ws.LastUsedAt.IsZero() {
 			t := ws.LastUsedAt
 			item.LastUsedAt = &t
@@ -720,6 +721,20 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 		out.Workspaces = append(out.Workspaces, item)
 	}
 	apihttp.WriteJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	name, app := r.PathValue("name"), apihttp.WorkspaceApp(r)
+	switch err := s.cfg.Workspaces.Delete(app, name, session.IsAway(s.cfg.Home)); {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case workspace.ValidName(name) != nil, errors.Is(err, workspace.ErrNotFound):
+		apihttp.NoWorkspace(w, name)
+	case errors.Is(err, workspace.ErrBusy):
+		apihttp.WriteError(w, http.StatusConflict, aw.CodeConflict, fmt.Sprintf("workspace %q is in use by a session", name))
+	default:
+		apihttp.WriteError(w, http.StatusInternalServerError, aw.CodeInternal, err.Error())
+	}
 }
 
 // keyStartGrace is how long after a key is reserved its session may still be

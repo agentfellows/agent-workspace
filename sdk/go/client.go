@@ -218,6 +218,18 @@ func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return l.Workspaces, c.do(ctx, http.MethodGet, "/v1/workspaces", nil, &l)
 }
 
+// DeleteWorkspace deletes a named workspace and its files for good. One that a
+// session holds, an idle warm one included, is refused with CodeConflict: end
+// the session first. app is for the owner, to delete an application's; leave
+// it empty for the caller's own.
+func (c *Client) DeleteWorkspace(ctx context.Context, name, app string) error {
+	path := "/v1/workspaces/" + url.PathEscape(name)
+	if app != "" {
+		path += "?app=" + url.QueryEscape(app)
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
 // Upstreams lists the upstream profiles a session may name, and whether
 // each has its key (RFC 0010).
 func (c *Client) Upstreams(ctx context.Context) ([]Upstream, error) {

@@ -60,6 +60,8 @@ var operations = []operation{
 	{method: "POST", path: "/v1/sessions/{id}/join-tokens", who: its, id: "createJoinToken", about: "Makes a link that lets one person type in a shared session. It works once, within 15 minutes.", status: 201, answer: "ShareToken"},
 	{method: "POST", path: "/v1/sessions/{id}/observer-tokens", who: its, id: "createObserverToken", about: "Makes a link to watch a shared session, which works for an hour.", status: 201, answer: "ShareToken"},
 	{method: "GET", path: "/v1/workspaces", who: any_, id: "listWorkspaces", about: "Lists the named workspaces.", status: 200, answer: "WorkspaceList"},
+	{method: "DELETE", path: "/v1/workspaces/{name}", who: any_, id: "deleteWorkspace", about: "Deletes a named workspace and its files for good. One that a session holds, an idle warm one included, is refused with conflict.", status: 204, params: []param{
+		{"app", "string", "With the owner's key: the application whose workspace it is. Without it, the owner's own"}}},
 	{method: "GET", path: "/v1/upstreams", who: any_, id: "listUpstreams", about: "Lists the upstream profiles that a session may name.", status: 200, answer: "UpstreamList"},
 	{method: "GET", path: "/v1/usage", who: any_, id: "getUsage", about: "Adds up what sessions used: an application's own, or with the owner's key everyone's.", status: 200, answer: "UsageReport", params: []param{
 		{"from", "string", "The first day, in UTC, such as 2026-12-01. Without it, the first of this month"}, {"to", "string", "The day after the last"},

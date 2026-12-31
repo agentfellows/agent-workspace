@@ -29,6 +29,7 @@ var forEveryApp = []string{
 	"POST /v1/sessions",
 	"GET /v1/sessions",
 	"GET /v1/workspaces",
+	"DELETE /v1/workspaces/{name}",
 	"GET /v1/upstreams",
 	"GET /v1/capacity",
 	"GET /v1/usage", // in Spending
@@ -145,6 +146,23 @@ func Applications(t *testing.T, s Service) {
 		if !slices.Equal(got, c.want) || !slices.Equal(gotWorkspaces, c.want) {
 			t.Errorf("sessions of %q and workspaces of %q, want %q", got, gotWorkspaces, c.want)
 		}
+	}
+	// An application deletes its own only, whichever it names, and the owner
+	// says whose.
+	if err := site.DeleteWorkspace(ctx, "notes", "desk"); err != nil {
+		t.Error(err)
+	}
+	if err := site.DeleteWorkspace(ctx, "notes", "desk"); code(err) != aw.CodeNotFound {
+		t.Errorf("an application deleted another's: %v", err)
+	}
+	if err := s.Owner.DeleteWorkspace(ctx, "notes", ""); err != nil {
+		t.Error(err)
+	}
+	if left, err := s.Owner.Workspaces(ctx); err != nil || len(left) != 1 || left[0].App != "desk" {
+		t.Errorf("left: %+v, %v", left, err)
+	}
+	if err := s.Owner.DeleteWorkspace(ctx, "notes", "desk"); err != nil {
+		t.Error(err)
 	}
 	if ups, err := site.Upstreams(ctx); err != nil || len(ups) != 1 || ups[0].Name != "default" || !ups[0].Default {
 		t.Errorf("its upstreams: %+v, %v", ups, err)

@@ -54,19 +54,3 @@ func readOnlyTree(dir string) error {
 		return os.Chmod(path, 0o555)
 	})
 }
-
-// removeReadOnlyTree removes a folder of the session's (inputs, skills or
-// the commands settings), each folder inside made writable first so what
-// is inside can be removed.
-func removeReadOnlyTree(dir string) error {
-	if _, err := os.Stat(dir); err != nil {
-		return nil
-	}
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			_ = os.Chmod(path, 0o700)
-		}
-		return nil
-	})
-	return os.RemoveAll(dir)
-}

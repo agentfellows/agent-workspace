@@ -333,7 +333,7 @@ func (s *running) prepareFiles(ctx context.Context) error {
 func (s *running) removeAtEnd(dir string) {
 	s.atEnd(func() {
 		if !s.o.Keep {
-			_ = removeReadOnlyTree(dir)
+			_ = workspace.RemoveTree(dir)
 		}
 	})
 }

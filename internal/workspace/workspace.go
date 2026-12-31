@@ -9,6 +9,7 @@ package workspace
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,9 @@ import (
 
 // ErrBusy is returned by Acquire when another session holds the workspace.
 var ErrBusy = errors.New("workspace is in use")
+
+// ErrNotFound is returned by Delete when there is no such workspace.
+var ErrNotFound = errors.New("no such workspace")
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
@@ -50,7 +54,10 @@ type Info struct {
 	Sessions    int       `json:"sessions"` // sessions that have finished using it
 	LastSession string    `json:"last_session,omitempty"`
 	LastUsedAt  time.Time `json:"last_used_at,omitzero"`
-	InUse       bool      `json:"-"` // held by a session right now
+	// SizeBytes is what the files took on disk when a session last gave the
+	// workspace back. 0 for one from before this was kept.
+	SizeBytes int64 `json:"size_bytes,omitempty"`
+	InUse     bool  `json:"-"` // held by a session right now
 }
 
 // Request asks for a workspace on behalf of a session.
@@ -91,6 +98,10 @@ type Lease interface {
 type Store interface {
 	Acquire(ctx context.Context, req Request) (Lease, error)
 	List() ([]Info, error)
+	// Delete removes a workspace and its files for good: ErrNotFound when
+	// there is none, and ErrBusy when a session holds it or, as in
+	// Request.Away, is to carry on with it later.
+	Delete(app, name string, away func(sessionID string) bool) error
 }
 
 // Local stores each workspace as a directory under Root:
@@ -109,38 +120,39 @@ func (s Local) dir(app, name string) string {
 	return filepath.Join(s.Root, appsDir, app, name)
 }
 
-const appsDir = ".apps"
+const (
+	appsDir = ".apps"
+	// deletedDir holds what is being deleted, which no name can be either.
+	deletedDir = ".deleted"
+)
+
+// check reports whether an application's workspace can have this name.
+func check(app, name string) error {
+	if err := ValidName(name); err != nil {
+		return err
+	}
+	if app != "" {
+		return apps.ValidName(app)
+	}
+	return nil
+}
 
 // Acquire locks the named workspace, creating it with req.Init on first use.
 func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
-	if err := ValidName(req.Name); err != nil {
+	if err := check(req.App, req.Name); err != nil {
 		return nil, err
-	}
-	if req.App != "" {
-		if err := apps.ValidName(req.App); err != nil {
-			return nil, err
-		}
 	}
 	base := s.dir(req.App, req.Name)
-	if err := os.MkdirAll(base, 0o700); err != nil {
-		return nil, err
-	}
-	lock, err := os.OpenFile(filepath.Join(base, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	// An advisory lock is dropped by the kernel if this process dies, so a
-	// crashed session never leaves a workspace stuck.
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		holder, _ := os.ReadFile(lock.Name())
-		lock.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			if h := strings.TrimSpace(string(holder)); h != "" {
-				return nil, fmt.Errorf("%w: %q is held by session %s", ErrBusy, req.Name, h)
-			}
-			return nil, fmt.Errorf("%w: %q", ErrBusy, req.Name)
+	var lock *os.File
+	for lock == nil {
+		if err := os.MkdirAll(base, 0o700); err != nil {
+			return nil, err
 		}
-		return nil, fmt.Errorf("lock workspace %q: %w", req.Name, err)
+		var err error
+		lock, err = lockFile(base, req.Name, os.O_CREATE)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		} // else it was deleted since the line above: make it again
 	}
 	unlock := func() {
 		_ = lock.Truncate(0)
@@ -196,6 +208,112 @@ func (s Local) Acquire(_ context.Context, req Request) (Lease, error) {
 		l.info = info
 	}
 	return l, nil
+}
+
+// lockFile takes the lock of the workspace kept in base: ErrBusy when a session
+// holds it, and ErrNotFound when it is gone. An advisory lock is dropped by the
+// kernel if this process dies, so a crashed session never leaves a workspace
+// stuck.
+func lockFile(base, name string, flag int) (*os.File, error) {
+	path := filepath.Join(base, "lock")
+	lock, err := os.OpenFile(path, os.O_RDWR|flag, 0o600)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		holder, _ := os.ReadFile(path)
+		lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			if h := strings.TrimSpace(string(holder)); h != "" {
+				return nil, fmt.Errorf("%w: %q is held by session %s", ErrBusy, name, h)
+			}
+			return nil, fmt.Errorf("%w: %q", ErrBusy, name)
+		}
+		return nil, fmt.Errorf("lock workspace %q: %w", name, err)
+	}
+	// Delete moves the folder away, lock and all. Between the two lines above
+	// that leaves a lock on a workspace which is no longer there.
+	have, err := lock.Stat()
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	if now, err := os.Stat(path); err != nil || !os.SameFile(have, now) {
+		lock.Close()
+		return nil, ErrNotFound
+	}
+	return lock, nil
+}
+
+// Delete moves the workspace out of the way first, so its name is free at once
+// and no session ever gets half of one, and then removes the files.
+func (s Local) Delete(app, name string, away func(string) bool) error {
+	if err := check(app, name); err != nil {
+		return err
+	}
+	base := s.dir(app, name)
+	lock, err := lockFile(base, name, 0)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	last, _ := os.ReadFile(lock.Name())
+	if h := strings.TrimSpace(string(last)); h != "" && away != nil && away(h) {
+		return fmt.Errorf("%w: %q is held by session %s, which waits for aw serve to start again", ErrBusy, name, h)
+	}
+	trash := filepath.Join(s.Root, deletedDir)
+	if err := os.MkdirAll(trash, 0o700); err != nil {
+		return err
+	}
+	gone := filepath.Join(trash, rand.Text())
+	if err := os.Rename(base, gone); err != nil {
+		return err
+	}
+	// What an earlier one could not remove, or was stopped at, is tried again.
+	if old, err := os.ReadDir(trash); err == nil {
+		for _, e := range old {
+			_ = RemoveTree(filepath.Join(trash, e.Name()))
+		}
+	}
+	if err := RemoveTree(gone); err != nil {
+		return fmt.Errorf("workspace %q is deleted, but some of its files are left in %s: %w", name, trash, err)
+	}
+	return nil
+}
+
+// RemoveTree removes a folder, each folder inside made writable first so what
+// is inside can be removed.
+func RemoveTree(dir string) error {
+	if _, err := os.Stat(dir); err != nil {
+		return nil
+	}
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(path, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(dir)
+}
+
+// size is what a folder's files take on disk. What cannot be read is left out.
+func size(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok {
+				n += st.Blocks * 512
+			}
+		}
+		return nil
+	})
+	return n
 }
 
 // List returns every workspace in the store, by name: the owner's, then each
@@ -306,6 +424,7 @@ func (l *localLease) Release() error {
 		info := l.info
 		info.Sessions++
 		info.LastSession, info.LastUsedAt = l.sessionID, time.Now().UTC()
+		info.SizeBytes = size(l.dir)
 		l.err = l.store.writeInfo(info)
 		l.unlock()
 	})

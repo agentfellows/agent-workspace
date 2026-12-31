@@ -373,6 +373,39 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	apihttp.WriteJSON(w, http.StatusOK, list)
 }
 
+// deleteWorkspace deletes it at every connected worker that has it. One on a
+// worker that is not connected is not found, and stays there.
+func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	name, app := r.PathValue("name"), apihttp.WorkspaceApp(r)
+	deleted, answered := false, false
+	for _, a := range each(r.Context(), s, func(ctx context.Context, c *aw.Client) ([]error, error) {
+		return []error{c.DeleteWorkspace(ctx, name, app)}, nil
+	}) {
+		for _, err := range a {
+			var no *aw.APIError
+			switch {
+			case err == nil:
+				deleted = true
+			case errors.As(err, &no) && no.Code == aw.CodeNotFound:
+			case answered:
+			case errors.As(err, &no):
+				answered = true
+				apihttp.WriteError(w, no.Status, no.Code, no.Message)
+			default:
+				answered = true
+				apihttp.WriteError(w, http.StatusBadGateway, aw.CodeInternal, "a worker did not say whether it deleted it; ask again")
+			}
+		}
+	}
+	switch {
+	case answered:
+	case deleted:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		apihttp.NoWorkspace(w, name)
+	}
+}
+
 // listUpstreams answers with the server's own or, when it has none, those that
 // at least one worker has.
 func (s *Server) listUpstreams(w http.ResponseWriter, r *http.Request) {

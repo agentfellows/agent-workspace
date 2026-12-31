@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -165,4 +167,98 @@ func TestAWorkspaceWaitsForASessionThatIsAway(t *testing.T) {
 		t.Fatalf("after a release: %v", err)
 	}
 	l.Release()
+}
+
+func TestDeletingAWorkspace(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	l := acquire(t, s, "w", "S1", nil)
+	// Tools keep folders that are read-only, such as Go's module cache.
+	inner := filepath.Join(l.Dir(), "cache")
+	if err := errors.Join(os.Mkdir(inner, 0o755), os.WriteFile(filepath.Join(inner, "big"), make([]byte, 100_000), 0o444), os.Chmod(inner, 0o555)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("", "w", nil); !errors.Is(err, ErrBusy) {
+		t.Errorf("deleted while a session holds it: %v", err)
+	}
+	l.Release()
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].SizeBytes < 100_000 || list[0].SizeBytes > 1_000_000 {
+		t.Errorf("its size: %+v, %v", list, err)
+	}
+	// Another application's, and one with the same name, are not touched.
+	other, err := s.Acquire(context.Background(), Request{Name: "w", App: "desk", SessionID: "S2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Release()
+	if err := s.Delete("", "w", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("", "w", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted twice: %v", err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].App != "desk" {
+		t.Errorf("left: %+v, %v", list, err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(s.Root, deletedDir)); len(left) != 0 {
+		t.Errorf("files left behind: %v", left)
+	}
+	again := acquire(t, s, "w", "S3", nil)
+	defer again.Release()
+	if files, _ := os.ReadDir(again.Dir()); !again.Created() || len(files) != 0 {
+		t.Errorf("the next session got the old files: %v", files)
+	}
+	for _, name := range []string{"..", ".apps", ".deleted", "a/b", ""} {
+		if err := s.Delete("", name, nil); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("name %q: %v", name, err)
+		}
+	}
+}
+
+func TestAWorkspaceOfASessionThatIsAwayIsNotDeleted(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	acquire(t, s, "w", "S1", nil).LetGo()
+	if err := s.Delete("", "w", func(id string) bool { return id == "S1" }); !errors.Is(err, ErrBusy) {
+		t.Errorf("deleted: %v", err)
+	}
+	if err := s.Delete("", "w", func(string) bool { return false }); err != nil {
+		t.Error(err)
+	}
+}
+
+// Two never hold one workspace, however deleting and asking fall together.
+func TestDeletingWhileOthersAsk(t *testing.T) {
+	s := Local{Root: t.TempDir()}
+	var held atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 200 {
+				l, err := s.Acquire(context.Background(), Request{Name: "w", SessionID: "S"})
+				if err != nil {
+					if !errors.Is(err, ErrBusy) {
+						t.Error(err)
+					}
+					continue
+				}
+				if held.Add(1) != 1 {
+					t.Error("two sessions hold it")
+				}
+				if _, err := os.Stat(l.Dir()); err != nil {
+					t.Error(err)
+				}
+				held.Add(-1)
+				if err := l.Release(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+		wg.Go(func() {
+			for range 200 {
+				if err := s.Delete("", "w", nil); err != nil && !errors.Is(err, ErrBusy) && !errors.Is(err, ErrNotFound) {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

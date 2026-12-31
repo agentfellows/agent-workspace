@@ -55,6 +55,7 @@ All access goes through one interface:
 type Store interface {
     Acquire(ctx context.Context, req Request) (Lease, error)
     List() ([]Info, error)
+    Delete(app, name string, away func(sessionID string) bool) error
 }
 
 type Lease interface {
@@ -77,6 +78,23 @@ $AW_HOME/workspaces/<name>/
 
 The lock is an advisory file lock. The kernel drops it if the process dies, so a crashed
 session never leaves a workspace stuck.
+
+### Deleting, and the size
+
+`DELETE /v1/workspaces/{name}` deletes a workspace and its files for good. One that a
+session holds is refused with `conflict`, an idle warm session (RFC 0032) included: the
+application ends that session first, so no session loses its files without being told. An
+application can delete its own only; the owner names an application with `?app=`.
+
+The folder is moved out of the way before its files are removed, so the name is free at
+once and a session never gets half of the old files.
+
+`GET /v1/workspaces` says what each takes on disk, `size_bytes`, as it was when a session
+last gave the workspace back. There is no limit in `aw`: the application decides what is
+too much, and deletes it.
+
+On a fleet, both reach the workers that are connected. A workspace on one that is not is
+neither listed nor deleted.
 
 ### Ledger
 
@@ -148,6 +166,8 @@ Built in the local core: `workspace.name`, the local store, locking, the ledger 
 `aw workspaces`, with unit and end-to-end tests. Checked with real Claude Code in Docker on
 2026-10-04: a second session read a note the first had written, a session naming a different
 workspace saw an empty directory, and a session naming a workspace in use was refused.
+
+Added on 2026-12-31: deleting a workspace through the API, and its size in the list.
 
 Deferred: deleting a workspace from the CLI, a size limit, a remote store, read-only
 mounts of a second workspace, and per-owner scoping (with tenants, RFC 0004).

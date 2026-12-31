@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"github.com/agentfellows/agent-workspace/internal/workspace"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ func TestCommandSettingsAreManagedAndReadOnly(t *testing.T) {
 	if err := writeCommandSettings(manifest.Commands{Check: "desk"}, dir); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = removeReadOnlyTree(dir) })
+	t.Cleanup(func() { _ = workspace.RemoveTree(dir) })
 	raw, err := os.ReadFile(filepath.Join(dir, "managed-settings.json"))
 	if err != nil {
 		t.Fatal(err)

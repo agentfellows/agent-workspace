@@ -111,6 +111,7 @@ It is enough for an application to hand an agent a job and get back a result and
 | `GET /v1/sessions/{id}/output` | What the harness printed, marked as agent output. `?follow=1` streams it live ([RFC 0011](0011-harness-settings.md)) |
 | `POST /v1/sessions/{id}/revoke` | Stops a session this service runs; it ends as `revoked` |
 | `GET /v1/workspaces` | The named workspaces |
+| `DELETE /v1/workspaces/{name}` | Delete one and its files (RFC 0009) |
 | `GET /v1/capacity` | `{slots, used, free, draining}` ([RFC 0035](0035-a-fleet-of-workers.md)) |
 | `PUT /v1/capacity` | `{draining}`: take no new sessions, or take them again |
 | `POST /v1/fleet/join-codes` | On a fleet's server only: `{code, expires_at}`, for one machine to join with |

@@ -252,6 +252,8 @@ class Workspace(TypedDict):
     created_at: str
     last_used_at: NotRequired[str]
     repository: NotRequired[str]
+    # `size_bytes` is what its files took on disk when a session last ended with it.
+    size_bytes: int
     # `app` is the application it belongs to, empty for the owner's own (RFC 0036). Two
     # applications may each have one with the same name.
     app: NotRequired[str]
