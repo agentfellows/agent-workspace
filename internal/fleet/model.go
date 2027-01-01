@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/agentfellows/agent-workspace/internal/passbody"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
@@ -138,5 +139,6 @@ func (s *Server) callModel(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusBadGateway, "api_error", "the model provider: "+err.Error())
 		},
 	}
+	passbody.Keep(r)
 	proxy.ServeHTTP(w, r)
 }

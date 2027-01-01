@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/agentfellows/agent-workspace/internal/passbody"
 )
 
 // Ports the edge listens on inside the session's network.
@@ -62,6 +64,7 @@ func modelForwarder(gateway *url.URL, secret string) http.Handler {
 			http.Error(w, "agent-workspace edge: only /v1/ (the model) and /tools/ (tool services) are forwarded to the gateway\n", http.StatusNotFound)
 			return
 		}
+		passbody.Keep(r)
 		rp.ServeHTTP(w, r)
 	})
 }

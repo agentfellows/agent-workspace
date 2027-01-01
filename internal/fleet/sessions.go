@@ -17,6 +17,7 @@ import (
 	"github.com/agentfellows/agent-workspace/internal/apps"
 	"github.com/agentfellows/agent-workspace/internal/ledger"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/passbody"
 	"github.com/agentfellows/agent-workspace/internal/record"
 	"github.com/agentfellows/agent-workspace/internal/replay"
 	"github.com/agentfellows/agent-workspace/internal/session"
@@ -476,6 +477,7 @@ func (s *Server) passOn(w http.ResponseWriter, r *http.Request) {
 			apihttp.WriteError(w, http.StatusServiceUnavailable, aw.CodeUnavailable, "the worker that has session "+id+" is not connected")
 		},
 	}
+	passbody.Keep(r)
 	proxy.ServeHTTP(w, r)
 }
 
