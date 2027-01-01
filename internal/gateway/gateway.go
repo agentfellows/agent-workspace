@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/agentfellows/agent-workspace/internal/ledger"
+	"github.com/agentfellows/agent-workspace/internal/passbody"
 	"github.com/agentfellows/agent-workspace/internal/upstream"
 )
 
@@ -721,6 +722,7 @@ func (g *Gateway) serveTool(w http.ResponseWriter, r *http.Request, name, rest s
 			return
 		}
 	}
+	passbody.Keep(r)
 	in := &countingReader{r: r.Body}
 	r.Body = in
 	status := 0

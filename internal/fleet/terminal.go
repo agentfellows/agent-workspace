@@ -20,6 +20,7 @@ import (
 
 	"github.com/agentfellows/agent-workspace/internal/apihttp"
 	"github.com/agentfellows/agent-workspace/internal/manifest"
+	"github.com/agentfellows/agent-workspace/internal/passbody"
 	"github.com/agentfellows/agent-workspace/internal/relay"
 	"github.com/agentfellows/agent-workspace/internal/session"
 	aw "github.com/agentfellows/agent-workspace/sdk/go"
@@ -112,6 +113,7 @@ func (s *Server) pageOf(unknown http.Handler, attach bool) http.Handler {
 			unknown.ServeHTTP(w, r)
 			return
 		}
+		passbody.Keep(r)
 		proxy := httputil.ReverseProxy{
 			Rewrite: func(p *httputil.ProxyRequest) {
 				s.toOwnAddress(p)
