@@ -2,7 +2,7 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
-## Unreleased
+## 0.5.0, 2027-01-01
 
 - **The supported agents are Claude Code, OpenCode, pi, goose and Codex.** A session file that names any other for a headless session is refused. If yours does, change `agent.harnesses` to one of these.
 - **An agent no longer waits for an answer that was lost.** On a busy machine, the start of an answer from a tool service or a model could reach the agent without the rest. OpenCode then waited, for minutes, and did nothing. On GitHub's machines this was about 1 in 100 OpenCode sessions with a tool service. Earlier versions have this too.
