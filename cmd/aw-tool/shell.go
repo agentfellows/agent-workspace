@@ -3,10 +3,9 @@ package main
 // A shell that checks each command before it runs it (RFC 0028), for the
 // harnesses whose own shell is turned off when commands are checked:
 //
-//	aw-tool run-command <service>       one command, as JSON on stdin
-//	aw-tool kodelet-extension <service> Kodelet's extension (kodelet.go)
+//	aw-tool run-command <service>   one command, as JSON on stdin
 //
-// OpenCode's plugin runs the first for each call of its shell tool.
+// OpenCode's plugin runs it for each call of its shell tool.
 
 import (
 	"context"

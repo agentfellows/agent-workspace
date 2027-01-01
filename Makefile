@@ -15,7 +15,6 @@ image: edge-image aw-tool aw-shim
 	docker build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
 	docker build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
 	docker build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
-	docker build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 	docker build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
 	docker build -t agent-workspace/codex:latest -f images/codex/Dockerfile images
 
@@ -58,7 +57,6 @@ image-apple:
 	container build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
 	container build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
 	container build -t agent-workspace/pi:latest -f images/pi/Dockerfile images
-	container build -t agent-workspace/kodelet:latest -f images/kodelet/Dockerfile images
 	container build -t agent-workspace/goose:latest -f images/goose/Dockerfile images
 	container build -t agent-workspace/codex:latest -f images/codex/Dockerfile images
 

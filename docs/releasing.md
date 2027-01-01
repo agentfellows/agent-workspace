@@ -31,7 +31,7 @@ If one site fails, run the failed jobs again. A package that is already publishe
 
 ## The first time images are published
 
-With 0.2.0, all six packages were public at once, and nothing had to be changed. GitHub may keep the package of a new image private until its owner says otherwise. After the first release with a new image, open its package under the organisation's **Packages**. If it is private, choose **Package settings → Change visibility → Public**. A public package cannot be made private again.
+With 0.2.0, all packages were public at once, and nothing had to be changed. GitHub may keep the package of a new image private until its owner says otherwise. After the first release with a new image, open its package under the organisation's **Packages**. If it is private, choose **Package settings → Change visibility → Public**. A public package cannot be made private again.
 
 To check, sign out of the registry (`docker logout ghcr.io`), then `docker pull ghcr.io/agentfellows/agent-workspace/edge:0.2.0`.
 

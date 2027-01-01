@@ -1,6 +1,6 @@
 # Agent Workspace
 
-Agent Workspace runs an AI coding agent, such as OpenCode, Claude Code, Codex, pi, Kodelet or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
+Agent Workspace runs an AI coding agent, such as OpenCode, Claude Code, Codex, pi or goose, in a sandbox of its own. You set how long the agent may run, what it may spend, which hosts it may reach and which model it may use. Your model key never enters the sandbox: a gateway outside it adds the key to each call and stops the session when the budget or the time runs out. Every step is recorded, so you can read back what the agent did and what it cost.
 
 It starts on your laptop with one command. The same session files then run on a server, or on many machines at once.
 
@@ -67,7 +67,7 @@ make build    # bin/aw
 make image    # the sandbox images, for Docker
 ```
 
-`make image` builds an image for each agent: Claude Code, OpenCode, pi, Kodelet, goose and Codex. For Apple's containers, run `make image-apple` instead.
+`make image` builds an image for each agent: Claude Code, OpenCode, pi, goose and Codex. For Apple's containers, run `make image-apple` instead.
 
 You can also skip all of this and install the newest release with `go install github.com/agentfellows/agent-workspace/cmd/aw@latest`. A released `aw` downloads its images the first time a session needs them ([how](docs/rfcs/0024-sandbox-images.md)).
 
@@ -199,7 +199,6 @@ network:
 | `opencode` | [OpenCode](https://opencode.ai) |
 | `claude-code` | [Claude Code](https://www.anthropic.com/claude-code) |
 | `pi` | [pi](https://github.com/earendil-works/pi) |
-| `kodelet` | [Kodelet](https://github.com/jingkaihe/kodelet) |
 | `goose` | [goose](https://github.com/aaif-goose/goose). Needs a prompt: it cannot open in your terminal |
 | `codex` | [Codex](https://github.com/openai/codex), with OpenAI's models only ([how](docs/pricing.md#openais-models)) |
 | `talk` | No agent program and no sandbox: `aw` holds the conversation itself, for an agent that only talks and calls tools. Through `aw serve` only |

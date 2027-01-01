@@ -33,7 +33,7 @@ import (
 func TestAgents(t *testing.T) {
 	names := strings.Fields(os.Getenv("AW_TEST_AGENTS"))
 	if len(names) == 0 {
-		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi kodelet goose codex" to run a session with each`)
+		t.Skip(`set AW_TEST_AGENTS="claude-code opencode pi goose codex" to run a session with each`)
 	}
 	for _, name := range names {
 		if rest, ok := strings.CutPrefix(name, "opencode"); ok {
@@ -61,9 +61,9 @@ func TestAgents(t *testing.T) {
 		}
 		// The session names one of the service's tools (RFC 0013). The agent
 		// is offered that one, and minds neither that the other is gone nor
-		// that the gateway refuses the service's prompts and resources. pi and
-		// Kodelet reach services with aw-tool, and offer none to the model.
-		if name != "pi" && name != "kodelet" {
+		// that the gateway refuses the service's prompts and resources. pi
+		// reaches services with aw-tool, and offers none to the model.
+		if name != "pi" {
 			t.Run(name+"/named", func(t *testing.T) {
 				t.Parallel()
 				got := runAgent(t, name, image, "", "read_note")
@@ -113,10 +113,6 @@ var levelTools = map[string]map[string][]string{
 	"opencode" + withOpenAI: {
 		manifest.BuiltinsNone:  {"skill", "todowrite"},
 		manifest.BuiltinsFiles: {"apply_patch", "glob", "grep", "read", "skill", "task", "todowrite"},
-	},
-	"kodelet": {
-		manifest.BuiltinsNone:  {"skill"},
-		manifest.BuiltinsFiles: {"apply_patch", "file_edit", "file_read", "file_write", "view_image"},
 	},
 	// Beside these the model has only what runs its programs, and waits.
 	"codex": {

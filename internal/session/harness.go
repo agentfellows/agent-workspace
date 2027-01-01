@@ -41,7 +41,7 @@ type harness struct {
 
 // harnesses are the ones that can run with no terminal. The others that a
 // manifest may name are started with their command alone.
-var harnesses = []harness{claudeCode, openCode, pi, kodelet, goose, codex, talkHarness}
+var harnesses = []harness{claudeCode, openCode, pi, goose, codex, talkHarness}
 
 // talkHarness has no command: the session itself holds the conversation.
 var talkHarness = harness{name: TalkHarness, needsModel: true}

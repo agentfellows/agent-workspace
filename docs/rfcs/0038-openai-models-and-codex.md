@@ -3,7 +3,7 @@
 - **Status:** Accepted 2026-12-31. All four steps are built, and not yet tried with a real key
 - **Created:** 2026-12-31
 - **Component:** `internal/gateway`, `internal/upstream`, `internal/session`, `internal/manifest`, `images/codex`
-- **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0010](0010-upstream-credentials.md) (upstream profiles), [RFC 0024](0024-sandbox-images.md) (images), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md) (prices)
+- **Related:** [RFC 0003](0003-model-gateway.md) (the gateway), [RFC 0010](0010-upstream-credentials.md) (upstream profiles), [RFC 0024](0024-sandbox-images.md) (images), [RFC 0028](0028-a-checked-shell-for-opencode.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0011](../decisions/0011-price-table-shared-with-agent-top.md) (prices)
 
 ## Summary
 
@@ -100,7 +100,7 @@ Turning a setting off is not enforcement outside the agent, as for the other age
 
 ### 5. OpenCode with OpenAI's models
 
-OpenCode has a provider for the Responses API. Its settings name that one when the session's upstream is of kind `openai`. goose, pi and Kodelet can follow the same way when someone needs them.
+OpenCode has a provider for the Responses API. Its settings name that one when the session's upstream is of kind `openai`. goose and pi can follow the same way when someone needs them.
 
 ### On a fleet
 

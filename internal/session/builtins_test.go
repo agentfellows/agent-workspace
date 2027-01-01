@@ -62,24 +62,6 @@ func TestBuiltinsForOpenCode(t *testing.T) {
 	}
 }
 
-func TestBuiltinsForKodelet(t *testing.T) {
-	env := harnessEnv("kodelet", "", manifest.Agent{Model: "m", Builtins: manifest.BuiltinsFiles})
-	if env["AW_BUILTINS"] != manifest.BuiltinsFiles {
-		t.Errorf("env %v", env)
-	}
-	if env := harnessEnv("kodelet", "", manifest.Agent{Model: "m"}); slices.Contains(keys(env), "AW_BUILTINS") {
-		t.Errorf("no level set AW_BUILTINS: %v", env)
-	}
-}
-
-func keys(m map[string]string) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
-}
-
 // agent.subagents (RFC 0031): off takes Claude Code's subagent tools away
 // at every level, harness gives Agent at the levels that list their tools.
 func TestSubagentsForClaudeCode(t *testing.T) {

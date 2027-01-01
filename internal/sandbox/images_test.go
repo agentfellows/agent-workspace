@@ -108,7 +108,7 @@ func TestPublishedImages(t *testing.T) {
 	p := Docker{Images: Images{Release: release, Registry: registry, Log: os.Stderr}}
 	for name, program := range map[string]string{
 		"claude-code": "claude --version", "opencode": "opencode --version", "pi": "pi --version && command -v aw-pi",
-		"kodelet": "kodelet version && command -v aw-kodelet", "goose": "goose --version && command -v aw-goose",
+		"goose": "goose --version && command -v aw-goose",
 		"codex": "codex --version && command -v aw-codex",
 	} {
 		t.Run(name, func(t *testing.T) {

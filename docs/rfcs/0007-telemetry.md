@@ -144,7 +144,7 @@ session                                                        0s ────�
 The gateway already reads each answer from the model as it passes, to count tokens. It will note the tool calls in it too: only the name, and the ID that ties a call to its result. In the next request it looks for that result, and whether it says that the call failed.
 
 - **Its time is an estimate:** from the end of the model's answer to the request that brings the result. Calls made side by side all seem to end together.
-- **`aw.tool.worked` is `yes`, `no` or `unknown`,** and silence is never a success. Five agents were tested ([`bench/timeline-traffic`](../../bench/timeline-traffic/README.md)): Claude Code, pi and Kodelet report a failure in a field of its own, goose only in the text, and OpenCode not at all.
+- **`aw.tool.worked` is `yes`, `no` or `unknown`,** and silence is never a success. Four agents were tested ([`bench/timeline-traffic`](../../bench/timeline-traffic/README.md)): Claude Code and pi report a failure in a field of its own, goose only in the text, and OpenCode not at all.
 - **The result comes from the sandbox, which could lie.** That the model asked for a call is certain, since it comes from the provider. That it ran, and how it went, is only what the sandbox said. That is good enough to study agents and not to prove anything, which is one more reason to keep it out of the record.
 - **Arguments and results are not kept,** not even for a moment longer than it takes to read past them.
 - **A tool's name** is cut at 100 characters.
@@ -214,7 +214,7 @@ Each step is a pull request that is useful by itself.
 All four steps are built. Step 1 is the outbox in `internal/ledger/outbox.go`, the publisher and the spans in `internal/telemetry`. Step 2 is labels, in the API, both SDKs and `aw run --label`. Step 3 is tool calls, in `internal/gateway/toolcalls.go`. Step 4 is the count of changed files, in `internal/session/files.go`.
 
 - **Checked with real agents** in Docker and a stand-in model: Claude Code to OpenTelemetry's own collector (0.167.0), OpenCode to agent-top, and goose to a collector that was away, whose session went out with the next `aw`. The prompt was in none of what arrived.
-- **Tool calls checked** with all five agents in Docker: each one's calls arrived, and `aw.tool.worked` was what `bench/timeline-traffic` had found for that agent. A call whose result never comes is sent as `unknown` when the turn ends. Tools that the provider runs itself, such as its web search, are not noted.
+- **Tool calls checked** with each agent in Docker: each one's calls arrived, and `aw.tool.worked` was what `bench/timeline-traffic` had found for that agent. A call whose result never comes is sent as `unknown` when the turn ends. Tools that the provider runs itself, such as its web search, are not noted.
 - **Changed files** are a `files.changed` span in each turn, with `aw.files.added`, `aw.files.changed` and `aw.files.removed`. A file has changed when its size or its time has. Git's own folder is left out. There is no count for a workspace of more than 50,000 files, for one that did not come back whole, or for a shared session that another `aw` picked up.
 - **`gen_ai.provider.name` is always `anthropic`,** the format the gateway speaks, also when `--upstream` names another provider that speaks it.
 - **A collector that answers 401, 403 or 404** is tried again too: a wrong key or address is the owner's to put right, and the data is good.

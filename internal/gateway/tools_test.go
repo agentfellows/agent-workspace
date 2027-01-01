@@ -14,7 +14,7 @@ import (
 )
 
 // Two requests a harness sent with the same tool, its schema's keys written
-// in a different order each time, as Kodelet 0.8.32-beta does.
+// in a different order each time.
 const (
 	toolsFirst  = `{"model":"deepseek-v4-pro","max_tokens":8192,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"apply_patch","description":"Edit <files> & more","input_schema":{"properties":{"input":{"type":"string"}},"required":["input"],"type":"object","$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"$id":"apply-patch-input"}},{"name":"bash","input_schema":{"type":"object","properties":{"timeout":{"type":"integer","default":120,"maximum":1e3}}}}],"stream":true}`
 	toolsSecond = `{"model":"deepseek-v4-pro","max_tokens":8192,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"apply_patch","description":"Edit <files> & more","input_schema":{"properties":{"input":{"type":"string"}},"required":["input"],"type":"object","$id":"apply-patch-input","$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false}},{"name":"bash","input_schema":{"properties":{"timeout":{"maximum":1e3,"default":120,"type":"integer"}},"type":"object"}}],"stream":true}`

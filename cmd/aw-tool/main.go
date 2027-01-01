@@ -10,8 +10,6 @@
 //	aw-tool check-command <service>  a hook: ask the service if a command may run
 //	aw-tool command-ran <service>    a hook: tell the service what it printed
 //	aw-tool run-command <service>    a checked shell: run one command read as JSON
-//	aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
-//	aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
 //	aw-tool codex-config             Codex's settings for this session
 //	aw-tool codex-flags              those a project must not change
 //	aw-tool codex-models             Codex's models, without apply_patch
@@ -51,8 +49,6 @@ const usage = `aw-tool: call this session's tool services
   aw-tool check-command <service>  a hook: ask the service if a command may run
   aw-tool command-ran <service>    a hook: tell the service what it printed
   aw-tool run-command <service>    a checked shell: run one command read as JSON
-  aw-tool kodelet-extension [s]    Kodelet's extension: the tools, and a checked shell
-  aw-tool kodelet-tools            Kodelet's allowed_tools for this session, as JSON
   aw-tool codex-config             Codex's settings for this session
   aw-tool codex-flags              those a project must not change
   aw-tool codex-models             Codex's models, without apply_patch
@@ -104,11 +100,9 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 		}
 		return commandRan(base, token, args[1], stdin)
 	}
-	// The checked shell of OpenCode and Kodelet (RFC 0028). Outside a
-	// session, or with a service the session lacks, it refuses every
-	// command rather than failing, so the harness says why. Kodelet's
-	// extension serves the session's tools too (RFC 0029), and the shell
-	// only when it is given a service that checks commands.
+	// The checked shell (RFC 0028). Outside a session, or with a service the
+	// session lacks, it refuses every command rather than failing, so the
+	// harness says why.
 	checkedShell := func(service string) session {
 		s := session{base: base, token: token, service: service, ok: true}
 		switch {
@@ -124,21 +118,6 @@ func run(args []string, stdin io.Reader, out io.Writer) (int, error) {
 	defer stop()
 	if len(args) == 2 && args[0] == "run-command" {
 		return runCommand(ctx, checkedShell(args[1]), stdin, out)
-	}
-	if len(args) >= 1 && len(args) <= 2 && args[0] == "kodelet-extension" {
-		k := &kodeletSetup{base: base, token: token, services: services}
-		if base == "" || token == "" {
-			k.services = nil
-		}
-		if len(args) == 2 && args[1] != "" {
-			s := checkedShell(args[1])
-			k.shell = &s
-		}
-		return 0, kodeletShell(ctx, k, stdin, out)
-	}
-	// Kodelet's allowed_tools for this session (RFC 0029), for aw-kodelet.
-	if len(args) == 1 && args[0] == "kodelet-tools" {
-		return kodeletTools(ctx, base, token, services, os.Getenv("AW_BUILTINS"), os.Getenv("AW_COMMANDS_CHECK"), out)
 	}
 	// Codex's settings (RFC 0038), for aw-codex.
 	if len(args) == 1 && (args[0] == "codex-config" || args[0] == "codex-flags" || args[0] == "codex-models") {

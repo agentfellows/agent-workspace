@@ -6,8 +6,9 @@ package main
 //	aw-tool check-command <service>   before a command: may it run?
 //	aw-tool command-ran <service>     after it: what it printed
 //
-// Each reads the hook's input as JSON on stdin. OpenCode and Kodelet are
-// given a shell that checks each command itself (RFC 0028, shell.go).
+// Each reads the hook's input as JSON on stdin. The other
+// harnesses are given a shell that checks each command itself (RFC 0028,
+// shell.go).
 
 import (
 	"bufio"

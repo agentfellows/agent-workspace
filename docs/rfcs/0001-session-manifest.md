@@ -34,7 +34,7 @@ workspace:
   setup: ["npm ci"]               # run in /workspace before the clock starts
 
 agent:
-  harnesses: [opencode]           # required; opencode, claude-code, pi, kodelet, goose, talk, codex, gemini-cli
+  harnesses: [opencode]           # required; opencode, claude-code, pi, goose, talk, codex, gemini-cli
   model: claude-sonnet-5          # optional pin, told to the harness and enforced (RFC 0011)
   small_model: claude-haiku-4-5   # optional background model; defaults to model
   effort: medium                  # optional: low, medium, high, xhigh or max (RFC 0020)

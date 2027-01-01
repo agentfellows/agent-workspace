@@ -2,8 +2,8 @@
 
 - **Status:** Accepted · built
 - **Created:** 2026-12-14
-- **Component:** `internal/manifest`, `internal/session`, `cmd/aw-tool`, `images/kodelet`
-- **Related:** [RFC 0027](0027-commands-checked-by-a-tool-service.md) (commands checked by a tool service), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell for OpenCode and Kodelet), [RFC 0013](0013-tool-services.md) (tool services), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
+- **Component:** `internal/manifest`, `internal/session`, `cmd/aw-tool`
+- **Related:** [RFC 0027](0027-commands-checked-by-a-tool-service.md) (commands checked by a tool service), [RFC 0028](0028-a-checked-shell-for-opencode.md) (a checked shell for OpenCode), [RFC 0013](0013-tool-services.md) (tool services), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
 
 ## Summary
 
@@ -49,19 +49,7 @@ The session's configuration denies, for every agent:
 
 With a check, `bash` is denied as in RFC 0028. Any level sets `OPENCODE_DISABLE_PROJECT_CONFIG`, so no `opencode.json` or `.opencode` folder in the workspace adds a tool, plugin or MCP server. The configuration is written whole, so its only MCP servers are the session's.
 
-### 4. Kodelet
-
-Kodelet has no MCP client set up in a session, so its tools came through `aw-tool` from its shell. With a level or a check, agent-workspace's extension (RFC 0028) now serves the session's tools as Kodelet's own, each as `<service>_<tool>` with the tool's schema, called through the gateway as `aw-tool` calls them; the checked shell is added only when commands are checked.
-
-`aw-kodelet` writes `allowed_tools` from `aw-tool kodelet-tools`: the level's own tools, the session's tools by name, and `shell` in place of `bash` and `code_execute` with a check.
-
-- `none`: `skill`
-- `files`: `file_read`, `file_write`, `file_edit`, `apply_patch`, `grep_tool`, `glob_tool`, `view_image`, `skill`
-- `shell`: those, and `bash`, `code_execute`, `web_fetch`
-
-A session whose tools cannot be listed does not start Kodelet: the list would leave them out. Its configuration is already isolated (`KODELET_CONFIG_FILE_MODE=isolated`).
-
-### 5. pi
+### 4. pi
 
 pi takes only `shell`, the level it has.
 
@@ -75,11 +63,10 @@ On 2026-12-14 in Docker, with a stand-in model that logs the tools it is offered
 |---|---|---|---|---|
 | Claude Code 2.1.346 | `Skill` | `Read`, `Write`, `Edit`, `Glob`, `Grep`, `NotebookEdit`, `Skill` | its defaults, `Bash` among them | its defaults, `Bash` checked by hooks |
 | OpenCode 1.18.34 | `desk_greet`, `skill`, `todowrite` | also `read`, `write`, `edit`, `glob`, `grep`, `task` | also `bash`, `webfetch` | `shell` in place of `bash` |
-| Kodelet 0.8.33-beta | `desk_greet`, `skill` | `desk_greet`, `file_read`, `file_write`, `file_edit`, `apply_patch`, `view_image` | also `bash`, `web_fetch` | `shell` in place of `bash` |
 
 Claude Code's MCP tools did not reach the model in that run, at any level or with none set: it expands `${ANTHROPIC_API_KEY}` in an MCP header to nothing. That is fixed apart from this RFC, by giving the header the token as `AW_SESSION_TOKEN`; with it, `mcp__desk__greet` is offered at `none`.
 
 ## Not in this RFC
 
-- Mapping `agent.permissions` patterns for OpenCode and Kodelet.
+- Mapping `agent.permissions` patterns for OpenCode.
 - A harness's own memory feature.
