@@ -2,7 +2,7 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
-## Unreleased
+## 0.4.0, 2027-01-01
 
 - **Delete a named workspace.** `DELETE /v1/workspaces/{name}`, and `deleteWorkspace` or `delete_workspace` in the SDKs, removes it and its files for good. One that a session holds is refused.
 - **The list of workspaces has `size_bytes`:** what each one's files took on disk when a session last ended with it.
