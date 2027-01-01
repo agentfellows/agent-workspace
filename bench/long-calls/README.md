@@ -5,7 +5,7 @@ The trial in [RFC 0031](../../docs/rfcs/0031-subagents-and-long-tool-calls.md)'s
 ```sh
 SLOW=330 python3 slow_mcp.py &   # on 18997
 python3 model.py &               # on 18996
-./run.sh goose pi kodelet opencode claude-code   # needs aw built into this folder
+./run.sh goose pi opencode claude-code   # needs aw built into this folder
 ```
 
 | File | What |

@@ -131,9 +131,9 @@ var SubagentHarnesses = []string{"claude-code", "opencode", "goose"}
 
 // CommandHarnesses are the harnesses that can have their shell's commands
 // checked by a tool service: Claude Code by its hooks (RFC 0027), OpenCode,
-// Kodelet, goose and Codex by a shell of agent-workspace's in place of their
+// goose and Codex by a shell of agent-workspace's in place of their
 // own (RFC 0028, RFC 0030, RFC 0038).
-var CommandHarnesses = []string{"claude-code", "opencode", "kodelet", "goose", "codex"}
+var CommandHarnesses = []string{"claude-code", "opencode", "goose", "codex"}
 
 // Commands configures checking the harness's shell commands (RFC 0027).
 type Commands struct {
@@ -318,10 +318,6 @@ var KnownHarnesses = map[string]string{
 	// pi is started through aw-pi, in its image, which writes pi's model
 	// configuration for the session first (RFC 0012).
 	"pi": "aw-pi",
-	// kodelet is started through aw-kodelet, in its image, which writes
-	// Kodelet's model profile for the session and gives its answer as one
-	// JSON line (RFC 0021).
-	"kodelet": "aw-kodelet",
 	// goose is started through aw-goose, in its image, which writes goose's
 	// configuration for the session into an empty folder (RFC 0030).
 	"goose": "aw-goose",
@@ -336,7 +332,6 @@ var DefaultImages = map[string]string{
 	"claude-code": "agent-workspace/claude-code:latest",
 	"opencode":    "agent-workspace/opencode:latest",
 	"pi":          "agent-workspace/pi:latest",
-	"kodelet":     "agent-workspace/kodelet:latest",
 	"goose":       "agent-workspace/goose:latest",
 	"codex":       "agent-workspace/codex:latest",
 }

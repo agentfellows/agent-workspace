@@ -186,7 +186,7 @@ asked for again, or not, as the agent does:
 |---|---|
 | Claude Code, OpenCode, pi | Asked again by itself, and went on |
 | Codex | Not known. It opens at a terminal, and this was not tried |
-| kodelet, goose | Not known. Their images start them for one question, not for a person at a terminal |
+| goose | Not known. Its image starts it for one question, not for a person at a terminal |
 
 An agent gives up after some tries. After a longer stop, the participant may have to type
 "go on".

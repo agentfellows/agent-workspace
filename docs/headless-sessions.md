@@ -58,7 +58,7 @@ Three things to take from it:
 | How it ends | You quit, or a limit stops it | The harness exits, or a limit stops it |
 | Result for a caller | Read the ledger | The exit code, then `harness.out` |
 
-Claude Code, OpenCode, pi, Kodelet, goose and Codex can run headless ([RFC 0012](rfcs/0012-thin-harnesses.md), [RFC 0021](rfcs/0021-kodelet-harness.md), [RFC 0030](rfcs/0030-goose-harness.md), [RFC 0038](rfcs/0038-openai-models-and-codex.md)).
+Claude Code, OpenCode, pi, goose and Codex can run headless ([RFC 0012](rfcs/0012-thin-harnesses.md), [RFC 0030](rfcs/0030-goose-harness.md), [RFC 0038](rfcs/0038-openai-models-and-codex.md)).
 All but Claude Code need `agent.model`. Asking for another harness headless is refused before
 anything is created.
 
@@ -212,7 +212,7 @@ model really answered.
 
 ## 8. What a headless session does not do
 
-- **Six harnesses.** Claude Code, OpenCode, pi, Kodelet, goose and Codex; others are refused headless.
+- **Five harnesses.** Claude Code, OpenCode, pi, goose and Codex; others are refused headless.
 - **A model call cut off by the session's end may be an estimate.** When the provider has not
   counted it within 3 seconds, the totals hold a guess that errs on the high side
   ([RFC 0003](rfcs/0003-model-gateway.md)).

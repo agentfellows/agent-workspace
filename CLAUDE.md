@@ -60,7 +60,7 @@ the cloud. [RFC 0007](docs/rfcs/0007-telemetry.md)
   `AW_TEST_DOCKER=1 go test ./internal/sandbox -run TestProvidersConform`, and with
   `AW_TEST_APPLE=1` on a Mac that has Apple's containers.
 - After changing an agent's version or how it is started: `make image`, then
-  `AW_TEST_AGENTS="claude-code opencode pi kodelet goose codex" go test ./internal/session -run 'TestAgents$'`. It runs a real session with each against a stand-in model. `images/versions.sh` lists the newest versions.
+  `AW_TEST_AGENTS="claude-code opencode pi goose codex" go test ./internal/session -run 'TestAgents$'`. It runs a real session with each against a stand-in model. `images/versions.sh` lists the newest versions.
 - The fleet's tests need a Postgres: `AW_TEST_POSTGRES=postgres://… go test ./internal/fleet`. They are skipped without one.
 - Environment: `AW_HOME` (state, default `~/.agent-workspace`), `AW_UPSTREAM_API_KEY`.
 - License: Apache 2.0. The repository is public: nothing private goes in it, its issues or its

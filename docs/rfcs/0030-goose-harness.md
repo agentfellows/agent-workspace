@@ -3,15 +3,15 @@
 - **Status:** Accepted · built (2026-12-16)
 - **Created:** 2026-12-16
 - **Component:** `internal/session`, `internal/manifest`, `cmd/aw-tool`, `images/goose`, `Makefile`
-- **Related:** [RFC 0021](0021-kodelet-harness.md) (Kodelet), [RFC 0012](0012-thin-harnesses.md) (OpenCode and pi), [RFC 0014](0014-mcp-tool-services.md) (tool services), [RFC 0023](0023-a-sessions-skills.md) (skills), [RFC 0028](0028-a-checked-shell-for-opencode-and-kodelet.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
+- **Related:** [RFC 0012](0012-thin-harnesses.md) (OpenCode and pi), [RFC 0014](0014-mcp-tool-services.md) (tool services), [RFC 0023](0023-a-sessions-skills.md) (skills), [RFC 0028](0028-a-checked-shell-for-opencode.md) (a checked shell), [RFC 0029](0029-built-in-tools-by-level.md) (built-in tools by level), [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md)
 
 ## Summary
 
-[goose](https://github.com/block/goose) (Apache 2.0, one Rust program) runs headless as `goose run`. Like Kodelet, it is started by a small script in its image, `aw-goose`, which writes goose's configuration for the session into an empty folder: the Anthropic Messages API on the session's gateway, every extension of goose's own off unless the session's level allows it, and each of the session's tool services as an MCP extension of its own. goose speaks MCP itself, so a model sees the application's tools as tools, with no shell command between.
+[goose](https://github.com/block/goose) (Apache 2.0, one Rust program) runs headless as `goose run`. Like pi, it is started by a small script in its image, `aw-goose`, which writes goose's configuration for the session into an empty folder: the Anthropic Messages API on the session's gateway, every extension of goose's own off unless the session's level allows it, and each of the session's tool services as an MCP extension of its own. goose speaks MCP itself, so a model sees the application's tools as tools, with no shell command between.
 
 ## Motivation
 
-An application that runs agents on local models wants a harness made for them. goose is one: it speaks MCP natively, runs on any model behind the Anthropic or OpenAI APIs, and is written in Rust, so it is one file in its image. Of the harnesses agent-workspace runs, OpenCode and Claude Code also speak MCP, but bring a coding agent's prompt and tools; pi reaches tools only through its shell; Kodelet through agent-workspace's extension.
+An application that runs agents on local models wants a harness made for them. goose is one: it speaks MCP natively, runs on any model behind the Anthropic or OpenAI APIs, and is written in Rust, so it is one file in its image. Of the harnesses agent-workspace runs, OpenCode and Claude Code also speak MCP, but bring a coding agent's prompt and tools; pi reaches tools only through its shell.
 
 Tried outside agent-workspace on 2026-12-16, on a small local model (qwen3.5:9b through Ollama's Anthropic-compatible API), with the same five support-desk tools as an MCP server and nothing else, goose 1.63.0 and OpenCode 1.18.34 each ran five tasks twice. Both called every tool right; goose finished all ten with an answer, on less than half OpenCode's prompt ([How it was checked](#how-it-was-checked)).
 
@@ -20,7 +20,7 @@ Tried outside agent-workspace on 2026-12-16, on a small local model (qwen3.5:9b 
 ```yaml
 agent:
   harnesses: [goose]
-  model: claude-sonnet-4-6   # required, as for pi, OpenCode and Kodelet
+  model: claude-sonnet-4-6   # required, as for pi and OpenCode
 ```
 
 ### 1. Launch
@@ -44,7 +44,7 @@ with the prompt on stdin, never in argv. `--no-session` keeps no conversation fi
 | `GOOSE_DISABLE_SESSION_NAMING` | `true` | No background model call to name the session |
 | `CONTEXT_FILE_NAMES` | `["AGENTS.md"]` | The workspace's `AGENTS.md` is read, as OpenCode reads it; `.goosehints` is not |
 
-`goose run` never asks for approval, so goose is in `neverAsks` and runs only in a sandbox that isolates the filesystem, as pi and Kodelet do.
+`goose run` never asks for approval, so goose is in `neverAsks` and runs only in a sandbox that isolates the filesystem, as pi does.
 
 ### 2. Only the extensions the level allows
 
@@ -87,7 +87,7 @@ goose fills `$AW_SESSION_TOKEN` from the environment when it connects, so the to
 
 ### 4. Skills
 
-`aw-goose` links `~/.agents/skills` to `/skills`, as `aw-kodelet` does (RFC 0023): goose reads its user's skills there. It also reads `.agents/skills` in the workspace, the agent's own files; those are instructions, as `AGENTS.md` is, and change no setting.
+`aw-goose` links `~/.agents/skills` to `/skills` (RFC 0023): goose reads its user's skills there. It also reads `.agents/skills` in the workspace, the agent's own files; those are instructions, as `AGENTS.md` is, and change no setting.
 
 ### 5. The checked shell
 
@@ -104,7 +104,7 @@ goose's `stream-json` is one JSON object a line: `message` events (an assistant'
 ## Alternatives considered
 
 - **goose's own permission rules** (`never_allow` per tool) in place of turning extensions off. They refuse a call after the model has chosen it; a tool that is not offered costs no prompt and cannot be chosen.
-- **Kodelet's way, the tools through an extension of agent-workspace's.** goose speaks MCP to a service over HTTP itself, so nothing is needed between.
+- **The tools through an extension of agent-workspace's.** goose speaks MCP to a service over HTTP itself, so nothing is needed between.
 - **The ACP server goose also ships** (`goose-acp`). It suits an editor driving goose; a headless session needs only `goose run`.
 
 ## How it was checked

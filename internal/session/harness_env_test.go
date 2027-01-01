@@ -83,18 +83,8 @@ func TestToolServiceSettings(t *testing.T) {
 	}
 }
 
-func TestKodeletEnvHoldsNoToken(t *testing.T) {
-	env := harnessEnv("kodelet", "", manifest.Agent{Model: "claude-sonnet-4-6"})
-	if env["AW_MODEL"] != "claude-sonnet-4-6" || env["AW_SMALL_MODEL"] != "claude-sonnet-4-6" {
-		t.Errorf("kodelet env: %v", env)
-	}
-	if _, ok := env["ANTHROPIC_API_KEY"]; ok {
-		t.Error("the kodelet env sets the key; the session sets it last")
-	}
-}
-
-// A session that checks its commands gives OpenCode and Kodelet
-// agent-workspace's shell in place of their own (RFC 0028).
+// A session that checks its commands gives OpenCode
+// agent-workspace's shell in place of its own (RFC 0028).
 func TestCheckedShellEnv(t *testing.T) {
 	a := manifest.Agent{Model: "m", Commands: manifest.Commands{Check: "desk"}}
 	env := harnessEnv("opencode", "", a)
@@ -110,12 +100,6 @@ func TestCheckedShellEnv(t *testing.T) {
 	}
 	if env["AW_COMMANDS_CHECK"] != "desk" || env["OPENCODE_DISABLE_PROJECT_CONFIG"] != "1" {
 		t.Errorf("opencode env: %v", env)
-	}
-	if env := harnessEnv("kodelet", "", a); env["AW_COMMANDS_CHECK"] != "desk" {
-		t.Errorf("kodelet env: %v", env)
-	}
-	if env := harnessEnv("kodelet", "", manifest.Agent{Model: "m"}); env["AW_COMMANDS_CHECK"] != "" {
-		t.Errorf("unchecked kodelet env: %v", env)
 	}
 }
 

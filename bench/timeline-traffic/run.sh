@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the five agents side by side against the stand-in model, from the
+# Runs the four agents side by side against the stand-in model, from the
 # repository's root. Needs Docker and the images of `make image`.
 set -eu
 tmp=$(mktemp -d)
@@ -26,5 +26,5 @@ YAML
   kill $model
   echo "$1: made.go $(find "$dir/home/sessions" -name made.go | grep -q . && echo made || echo missing)"
 }
-for h in claude-code opencode pi kodelet goose; do one $h & done
+for h in claude-code opencode pi goose; do one $h & done
 wait

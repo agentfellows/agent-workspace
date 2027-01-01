@@ -18,7 +18,6 @@ An application may run subagents of its own and want the harness's off, so that 
 | Claude Code 2.1.346 | `Agent` (formerly `Task`), and `Workflow`, which runs several | `shell` |
 | OpenCode 1.18.34 | `task` | `files`, `shell` |
 | goose 1.63.0 | the `summon` extension | `shell` with no check |
-| Kodelet | its subagent tool | never: `allowed_tools` leaves it out |
 | pi | none | |
 
 A tool call to a session's tool service is cut off well before a service may need: Claude Code and OpenCode give it 60 seconds.
@@ -34,7 +33,7 @@ agent:
   subagents: off
 ```
 
-`harness` is refused for pi and Kodelet, which have no subagent tool that can be kept to the level. Any other value than `harness` or `off` is refused.
+`harness` is refused for pi, which has no subagent tool that can be kept to the level. Any other value than `harness` or `off` is refused.
 
 ### 2. Each harness
 
@@ -53,7 +52,7 @@ A subagent of the harness's own inherits its parent's tools, so `harness` gives 
 | Claude Code | `MCP_TOOL_TIMEOUT`, now set to 5 minutes; 60 seconds unless set |
 | OpenCode | each MCP entry's `timeout`, now 5 minutes; 60 seconds unless set, and at most 5 minutes whatever is set |
 | goose | 21 minutes, set by `aw-goose` (RFC 0030) |
-| pi, Kodelet | `aw-tool`'s 5 minutes (`callTimeout`) |
+| pi | `aw-tool`'s 5 minutes (`callTimeout`) |
 
 ## How it was checked
 
@@ -65,15 +64,12 @@ On 2026-12-16, each harness's image in Docker, through `aw run`, with a stand-in
 |---|---|---|
 | goose | received | |
 | pi | received | |
-| Kodelet, `builtins: none` | received | |
 | OpenCode, before | cut off at 60 s | |
 | OpenCode, `timeout` set | cut off at 5 min | received |
 | Claude Code, before | cut off at 60 s | |
 | Claude Code, `MCP_TOOL_TIMEOUT` set | | received |
 
 With `builtins: files` and `subagents: off`, Claude Code was offered `Edit`, `Glob`, `Grep`, `NotebookEdit`, `Read`, `Skill`, `Write` and the session's tool, and OpenCode `edit`, `glob`, `grep`, `read`, `skill`, `todowrite`, `write` and the session's tool: neither offered its subagent tool.
-
-Kodelet with no level reaches the tools through its `bash` tool, which takes at most 120 seconds; with any level they are its own tools, through `aw-tool`.
 
 ## Not in this RFC
 

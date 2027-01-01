@@ -205,7 +205,6 @@ func TestAgentEffort(t *testing.T) {
 func TestDefaultImageFollowsTheHarness(t *testing.T) {
 	for harness, want := range map[string]string{
 		"pi": "agent-workspace/pi:latest", "opencode": "agent-workspace/opencode:latest",
-		"kodelet":     "agent-workspace/kodelet:latest",
 		"goose":       "agent-workspace/goose:latest",
 		"codex":       "agent-workspace/codex:latest",
 		"claude-code": "agent-workspace/claude-code:latest", "gemini-cli": "",
@@ -320,7 +319,6 @@ func TestSubagentsChecked(t *testing.T) {
 		{"claude-code", "harness", true},
 		{"goose", "off", true},
 		{"pi", "harness", false},
-		{"kodelet", "harness", false},
 		{"opencode", "sometimes", false},
 	} {
 		_, err := Parse([]byte(fmt.Sprintf(base, c.harness, c.subagents)))

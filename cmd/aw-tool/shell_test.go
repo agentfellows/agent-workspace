@@ -1,12 +1,10 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,107 +115,5 @@ func TestTailKeepsTheEnd(t *testing.T) {
 	short.Write([]byte("ok"))
 	if short.String() != "ok" {
 		t.Fatal(short.String())
-	}
-}
-
-// kodelet talks to the extension as Kodelet does, one request at a time.
-type kodelet struct {
-	t   *testing.T
-	in  io.WriteCloser
-	out *bufio.Reader
-	id  int
-}
-
-func startKodeletShell(t *testing.T, s session) *kodelet {
-	t.Helper()
-	return startKodelet(t, &kodeletSetup{shell: &s})
-}
-
-func startKodelet(t *testing.T, setup *kodeletSetup) *kodelet {
-	t.Helper()
-	inR, inW := io.Pipe()
-	outR, outW := io.Pipe()
-	done := make(chan error, 1)
-	go func() {
-		done <- kodeletShell(context.Background(), setup, inR, outW)
-		outW.Close()
-	}()
-	t.Cleanup(func() {
-		inW.Close()
-		if err := <-done; err != nil {
-			t.Errorf("the extension ended with %v", err)
-		}
-	})
-	return &kodelet{t: t, in: inW, out: bufio.NewReader(outR)}
-}
-
-func (k *kodelet) call(method string, params any) rpcMessage {
-	k.t.Helper()
-	k.id++
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": k.id, "method": method, "params": params})
-	fmt.Fprintf(k.in, "Content-Length: %d\r\n\r\n%s", len(b), b)
-	payload, err := readFrame(k.out)
-	if err != nil {
-		k.t.Fatal(err)
-	}
-	var m rpcMessage
-	if err := json.Unmarshal(payload, &m); err != nil {
-		k.t.Fatal(err)
-	}
-	if string(m.ID) != fmt.Sprint(k.id) {
-		k.t.Fatalf("answer to %s for request %d", m.ID, k.id)
-	}
-	return m
-}
-
-func TestKodeletShell(t *testing.T) {
-	base, reports := checker(t)
-	dir := t.TempDir()
-	k := startKodeletShell(t, session{base: base, token: "aw-sess-test", service: "desk", ok: true})
-
-	init := k.call("extension.initialize", map[string]any{"protocolVersion": "2026-05-30"})
-	b, _ := json.Marshal(init.Result)
-	var reg struct {
-		Name  string `json:"name"`
-		Tools []struct {
-			Name         string  `json:"name"`
-			TimeoutInSec float64 `json:"timeoutInSec"`
-		} `json:"tools"`
-	}
-	if err := json.Unmarshal(b, &reg); err != nil || len(reg.Tools) != 1 || reg.Tools[0].Name != "shell" || reg.Tools[0].TimeoutInSec < 600 {
-		t.Fatalf("registration: %s", b)
-	}
-
-	result := func(m rpcMessage) (content, errText string) {
-		r, _ := m.Result.(map[string]any)
-		content, _ = r["content"].(string)
-		errText, _ = r["error"].(string)
-		return content, errText
-	}
-	exec := func(command string) rpcMessage {
-		return k.call("extension.tool.execute", map[string]any{
-			"name": "shell", "input": map[string]any{"command": command}, "context": map[string]any{"cwd": dir},
-		})
-	}
-	if content, errText := result(exec("echo from kodelet; pwd")); errText != "" || !strings.Contains(content, "from kodelet") || !strings.Contains(content, filepath.Base(dir)) {
-		t.Fatalf("an allowed command: %q, %q", content, errText)
-	}
-	if _, errText := result(exec("exit 2")); !strings.Contains(errText, "exit status 2") {
-		t.Fatalf("a failing command: %q", errText)
-	}
-	if _, errText := result(exec("rm -rf " + dir)); !strings.Contains(errText, "did not run") || !strings.Contains(errText, "waits for a person") {
-		t.Fatalf("a refused command: %q", errText)
-	}
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatal("a refused command ran")
-	}
-	if got := reports(); len(got) != 2 {
-		t.Fatalf("reports: %v", got)
-	}
-	if m := k.call("extension.tool.execute", map[string]any{"name": "bash", "input": map[string]any{"command": "true"}}); m.Error == nil {
-		t.Fatal("another tool was run")
-	}
-	if m := k.call("extension.command.execute", map[string]any{}); m.Error == nil || m.Error.Code != -32601 {
-		t.Fatalf("an unknown method: %+v", m)
 	}
 }

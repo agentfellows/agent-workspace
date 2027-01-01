@@ -245,7 +245,7 @@ func readFile(roots []string, path string) (string, error) {
 	return text, nil
 }
 
-// shellInput is the checked shell's arguments, as Kodelet's has them.
+// shellInput is the checked shell's arguments.
 type shellInput struct {
 	Command string  `json:"command" jsonschema:"the command to run"`
 	Timeout float64 `json:"timeout,omitempty" jsonschema:"seconds it may run: 120 unless given, at most 600"`

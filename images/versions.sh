@@ -41,7 +41,7 @@ look() {
     ours=$(sed -n 's/^RUN npm install -g .*@\([^@]*\)$/\1/p' "$file")
     newest=$(npm_newest "$package")
     ;;
-  kodelet | goose)
+  goose)
     ours=$(sed -n 's/^ARG [A-Z]*_VERSION=//p' "$file")
     package=$(sed -n 's|.*https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' "$file")
     release=$(github "repos/$package/releases/latest")
@@ -65,7 +65,7 @@ put() {
 }
 
 if [ $# = 0 ]; then
-  for name in claude-code opencode pi kodelet goose codex; do
+  for name in claude-code opencode pi goose codex; do
     look $name
     echo "$name $ours $newest"
   done
@@ -74,7 +74,7 @@ fi
 
 look "$1"
 case $1 in
-kodelet | goose) put "_VERSION=$ours" "_VERSION=$newest" ;;
+goose) put "_VERSION=$ours" "_VERSION=$newest" ;;
 *) put "@$ours" "@$newest" ;;
 esac
 if [ "$1" = goose ]; then

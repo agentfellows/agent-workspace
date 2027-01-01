@@ -117,13 +117,7 @@ func block(tools []tool, results int) map[string]any {
 				return use(name, map[string]any{props[0]: "/workspace/made.go", props[1]: text})
 			}
 		}
-		if name := pick(tools, "input"); name != "" { // a patch, in Codex's format
-			return use(name, map[string]any{"input": "*** Begin Patch\n*** Add File: made.go\n+" + text + "*** End Patch"})
-		}
 	case len(tools) > 0 && results == 1:
-		if pick(tools, "input") != "" {
-			command["timeout"] = 30 // Kodelet's shell must have one, in seconds
-		}
 		if name := pick(tools, "command"); name != "" {
 			return use(name, command)
 		}

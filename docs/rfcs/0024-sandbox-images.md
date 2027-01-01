@@ -3,7 +3,7 @@
 - **Status:** Draft · step 1 built 2026-12-29, first published with 0.2.0 on 2026-12-31
 - **Created:** 2026-12-05
 - **Component:** `images/`, `internal/sandbox`, `internal/manifest`, `.github/workflows`
-- **Related:** [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md) (limits outside the harness), [RFC 0012](0012-thin-harnesses.md) (pi's start script), [RFC 0014](0014-mcp-tool-services.md) (aw-tool), [RFC 0016](0016-apple-container-sandbox.md) (Apple's containers), [RFC 0021](0021-kodelet-harness.md) (Kodelet's start script)
+- **Related:** [ADR 0004](../decisions/0004-enforce-boundaries-outside-the-harness.md) (limits outside the harness), [RFC 0012](0012-thin-harnesses.md) (pi's start script), [RFC 0014](0014-mcp-tool-services.md) (aw-tool), [RFC 0016](0016-apple-container-sandbox.md) (Apple's containers), [RFC 0030](0030-goose-harness.md) (goose's start script)
 
 ## Summary
 
@@ -17,7 +17,7 @@ This is step 1, and it is built. Step 2, for images of one's own, is a proposal:
 
 A sandboxed session needs two images: one with the agent, and the edge. Before step 1, the only way to get them was `make image`, which needs Go, Docker and this repository. Someone who installed `aw` from a package still had to do a developer's setup before their first sandboxed session.
 
-The images hold Linux, Node, git and one agent. An agent working on a Python, Go or Java project cannot run its tests in them. `workspace.image` already names another image, but a working one must also contain `aw-tool`, and for pi and Kodelet their start scripts, and nothing says so. Copying them in ties every image to a version of agent-workspace.
+The images hold Linux, Node, git and one agent. An agent working on a Python, Go or Java project cannot run its tests in them. `workspace.image` already names another image, but a working one must also contain `aw-tool`, and for pi and goose their start scripts, and nothing says so. Copying them in ties every image to a version of agent-workspace.
 
 The agents release often. Each image named one version of its agent, and it only changed when someone remembered to.
 
@@ -32,7 +32,6 @@ Each is for `linux/amd64` and `linux/arm64`, under `ghcr.io/agentfellows/agent-w
 | `edge` | The edge | |
 | `opencode` | OpenCode and our programs | MIT |
 | `pi` | pi and our programs | MIT |
-| `kodelet` | Kodelet and our programs | MIT |
 | `goose` | goose and our programs | Apache 2.0 |
 | `claude-code-base` | Our programs, without Claude Code | Claude Code: Anthropic's terms, not open source |
 
@@ -109,7 +108,7 @@ agent:
 An image works when it has:
 
 - Linux, for the sandbox's architecture, with `/bin/sh`.
-- The agent's program on `PATH`: `claude`, `opencode`, `pi` or `kodelet`.
+- The agent's program on `PATH`: `claude`, `opencode`, `pi`, `goose` or `codex`.
 - Whatever the project needs: its language, its build tools, `git`.
 
 It needs nothing from agent-workspace. A Dockerfile can be this short:
