@@ -67,7 +67,7 @@ make build    # bin/aw
 make image    # the sandbox images, for Docker
 ```
 
-`make image` builds an image for each agent: Claude Code, OpenCode, pi, goose and Codex. For Apple's containers, run `make image-apple` instead.
+`make image` builds an image for each agent: Claude Code, OpenCode, pi, goose and Codex. It also builds `base`, which holds no agent and is there to [build your own image on](docs/rfcs/0039-a-base-image-to-build-on.md). For Apple's containers, run `make image-apple` instead.
 
 You can also skip all of this and install the newest release with `go install github.com/agentfellows/agent-workspace/cmd/aw@latest`. A released `aw` downloads its images the first time a session needs them ([how](docs/rfcs/0024-sandbox-images.md)).
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pushes the images `make image` built to a registry, for this machine's
-# processor (RFC 0024). Claude Code's goes without Claude Code: see its
-# Dockerfile.
+# processor (RFC 0024). None holds Claude Code: `base` is what a released aw
+# builds Claude Code's image on (RFC 0039).
 #
 #   images/publish.sh REGISTRY TAG [IMAGE...]
 #
@@ -9,13 +9,10 @@
 set -euo pipefail
 registry=$1 tag=$2; shift 2
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- edge claude-code-base opencode pi goose codex
+[ $# -gt 0 ] || set -- edge base opencode pi goose codex
 source=https://github.com/agentfellows/agent-workspace
 push() {
   local name=$1 from=agent-workspace/$1:latest
-  if [ "$name" = claude-code-base ]; then
-    docker build -q --target base -t "$from" -f images/claude-code/Dockerfile images >/dev/null
-  fi
   # The label links the image to the repository on GitHub.
   echo "FROM $from" | docker build -q --provenance=false --label "org.opencontainers.image.source=$source" -t "$registry/$name:$tag" - >/dev/null
   docker push -q "$registry/$name:$tag"

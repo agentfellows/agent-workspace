@@ -11,7 +11,10 @@ test:
 vet:
 	go vet ./...
 
+# The base first: Claude Code's image starts with the same lines, so the two
+# share them.
 image: edge-image aw-tool aw-shim
+	docker build -t agent-workspace/base:latest -f images/base/Dockerfile images
 	docker build -t agent-workspace/claude-code:latest -f images/claude-code/Dockerfile images
 	docker build -t agent-workspace/opencode:latest -f images/opencode/Dockerfile images
 	docker build -t agent-workspace/pi:latest -f images/pi/Dockerfile images

@@ -52,7 +52,7 @@ func TestAReleaseGetsItsOwnImagesOnce(t *testing.T) {
 		{"from a copy", "agent-workspace/pi", "reg.acme.test/aw/pi:0.2.0", "image pull reg.acme.test/aw/pi:0.2.0\n",
 			Images{Release: "0.2.0", Registry: "reg.acme.test/aw"}},
 		{"Claude Code", "agent-workspace/claude-code:latest", "agent-workspace/claude-code:0.2.0",
-			"image pull " + at + "/claude-code-base:0.2.0\nbuild -t agent-workspace/claude-code:0.2.0\n", release},
+			"image pull " + at + "/base:0.2.0\nbuild -t agent-workspace/claude-code:0.2.0\n", release},
 	} {
 		cli, asked := fakeTool(t)
 		for range 2 { // the second time, it is there
@@ -107,7 +107,10 @@ func TestPublishedImages(t *testing.T) {
 	t.Setenv("AW_EDGE_IMAGE", "")
 	p := Docker{Images: Images{Release: release, Registry: registry, Log: os.Stderr}}
 	for name, program := range map[string]string{
-		"claude-code": "claude --version", "opencode": "opencode --version", "pi": "pi --version && command -v aw-pi",
+		// Claude Code's is built on the published base, which holds what
+		// starts every agent (RFC 0039).
+		"claude-code": "claude --version && command -v aw-pi && command -v aw-goose && command -v aw-codex && test -r /usr/local/lib/agent-workspace/opencode-shell.js",
+		"opencode":    "opencode --version", "pi": "pi --version && command -v aw-pi",
 		"goose": "goose --version && command -v aw-goose",
 		"codex": "codex --version && command -v aw-codex",
 	} {
