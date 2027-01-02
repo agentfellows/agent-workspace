@@ -2,6 +2,11 @@
 
 What changed for people who use Agent Workspace or its SDKs. `aw` and the SDKs have the same version number. Below 1.0, a new middle number (0.1 to 0.2) may change how something works, and this page says what to do.
 
+## Unreleased
+
+- **The image `claude-code-base` is now `base`, and it is for every agent.** It holds Linux, Node, git, Python and Agent Workspace's own programs, and no agent. A released `aw` gets it by itself, so most people have nothing to do. If you keep a copy of the images and name it with `AW_IMAGE_REGISTRY`, copy `base` in place of `claude-code-base`.
+- **Build your own image on `base`.** Add an agent's program to it, and you have a sandbox image with the version of the agent you chose: `FROM ghcr.io/agentfellows/agent-workspace/base:<version>`, then `USER root`, `RUN npm install -g opencode-ai`, `USER node`. It works for Claude Code, OpenCode, pi, goose and Codex ([how](docs/rfcs/0039-a-base-image-to-build-on.md)).
+
 ## 0.5.0, 2027-01-01
 
 - **The supported agents are Claude Code, OpenCode, pi, goose and Codex.** A session file that names any other for a headless session is refused. If yours does, change `agent.harnesses` to one of these.

@@ -33,7 +33,7 @@ Each is for `linux/amd64` and `linux/arm64`, under `ghcr.io/agentfellows/agent-w
 | `opencode` | OpenCode and our programs | MIT |
 | `pi` | pi and our programs | MIT |
 | `goose` | goose and our programs | Apache 2.0 |
-| `claude-code-base` | Our programs, without Claude Code | Claude Code: Anthropic's terms, not open source |
+| `base` | Our programs and no agent ([RFC 0039](0039-a-base-image-to-build-on.md)). Claude Code's image is built on it | Claude Code: Anthropic's terms, not open source |
 
 One version for all of them is simpler than a version for each agent, which the first draft proposed. An image and the `aw` that uses it were always tried together. The cost: a newer agent needs a new release of agent-workspace.
 
@@ -48,7 +48,7 @@ One version for all of them is simpler than a version for each agent, which the 
 ```
 
 - **A release** is an `aw` built from exactly a version tag. Any other build uses the local images, as before.
-- **Claude Code:** `aw` downloads `claude-code-base`, then runs the last part of `images/claude-code/Dockerfile`, which installs one fixed version from npm. The result is the local image `agent-workspace/claude-code:0.2.0`.
+- **Claude Code:** `aw` downloads `base`, then runs the last part of `images/claude-code/Dockerfile`, which installs one fixed version from npm. The result is the local image `agent-workspace/claude-code:0.2.0`.
 - **The session's clock** starts after the download. `aw` says on stderr what it is getting.
 - **Any other image** in `workspace.image` is left alone.
 - **`AW_IMAGE_REGISTRY`** names a copy of the images, for a company whose machines do not reach `ghcr.io`. `AW_EDGE_IMAGE` still overrides the edge.
@@ -149,4 +149,4 @@ A new guide, `docs/own-image.md`, holds this section, with a Dockerfile for each
 
 ## Implementation status
 
-Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, `internal/session/agents_test.go`, `.github/workflows/agents.yml`, and the `images` job in `.github/workflows/release.yml`. The images were first published with version 0.2.0, on 2026-12-31. Step 2 is not started.
+Step 1 is built: `internal/sandbox/images.go`, `images/*.sh`, `internal/session/agents_test.go`, `.github/workflows/agents.yml`, and the `images` job in `.github/workflows/release.yml`. The images were first published with version 0.2.0, on 2026-12-31. Up to 0.5.0 the base was named `claude-code-base`; [RFC 0039](0039-a-base-image-to-build-on.md) made it `base`, for every agent. Step 2 is not started.

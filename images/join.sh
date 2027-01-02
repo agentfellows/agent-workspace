@@ -4,6 +4,6 @@
 #
 #   images/join.sh REGISTRY VERSION
 set -euo pipefail
-for name in edge claude-code-base opencode pi goose codex; do
+for name in edge base opencode pi goose codex; do
   docker buildx imagetools create -t "$1/$name:$2" "$1/$name:$2-amd64" "$1/$name:$2-arm64"
 done

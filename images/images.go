@@ -10,9 +10,9 @@ import (
 //go:embed claude-code/Dockerfile
 var claudeCode string
 
-// ClaudeCode is the Dockerfile that adds Claude Code to the published image
-// base. Claude Code is not open source, and Anthropic sets conditions on a
-// product that preinstalls it, so each user's machine gets it from npm
+// ClaudeCode is the Dockerfile that adds Claude Code to the published base
+// (RFC 0039). Claude Code is not open source, and Anthropic sets conditions
+// on a product that preinstalls it, so each user's machine gets it from npm
 // (RFC 0024). It is the last part of the image's own Dockerfile, so the
 // version is written once.
 func ClaudeCode(base string) string {

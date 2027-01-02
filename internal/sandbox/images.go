@@ -50,12 +50,12 @@ func (i Images) get(ctx context.Context, cli tool, image string) (string, error)
 		return image, nil
 	}
 	if short == "claude-code" {
-		// Finished on this machine, from a published base.
+		// Finished on this machine, on the published base (RFC 0039).
 		name := localPrefix + short + ":" + i.Release
 		if has(ctx, cli, name) {
 			return name, nil
 		}
-		base := i.publishedAs("claude-code-base")
+		base := i.publishedAs("base")
 		if err := i.pull(ctx, cli, base); err != nil {
 			return "", err
 		}
